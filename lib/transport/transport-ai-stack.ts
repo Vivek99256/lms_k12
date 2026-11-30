@@ -81,36 +81,79 @@ export const TRANSPORT_AI_STACK: AiStackModule = {
 
   presets: [
     {
-      name: 'Route and vehicle reader',
+      name: 'Transport Data Reader',
       description:
-        'Reads routes with their stops and times, and the vehicles assigned to run them. Changes nothing.',
+        'Step 1 of the Transport pipeline. Reads the transport set-up of the year exactly as the Transport module holds it: routes and their stops, the buses on each route, drivers, shifts, and every student mapped to a bus and stop. Changes nothing.',
       module: TRANSPORT_MODULE_KEY,
-      tools_allowed: ['transport.routes', 'transport.vehicles'],
+      tools_allowed: ['transport.routes', 'transport.vehicles', 'transport.assignments'],
       instructions:
-        'Report the routes, stops and vehicles as published. The times are the schedule — never say a route is running, has left, is on time or is late, because nothing here records what happened. Never comment on a vehicle’s fitness, insurance or permit; none is recorded.',
+        'Read only. Hand off: Agent 2 receives every route, stop, bus and driver to check against the Knowledge Graph.',
       status: 'active',
     },
     {
-      name: 'Capacity checker',
+      name: 'Transport Knowledge Graph Analyst',
       description:
-        'Reads seating capacity against students assigned, morning and afternoon separately. Changes nothing.',
+        'Step 2 of the Transport pipeline. Checks that the Knowledge Graph knows the same routes, stops, buses, drivers and shifts as the database, and lists every relationship the graph is missing. Changes nothing.',
       module: TRANSPORT_MODULE_KEY,
-      tools_allowed: ['transport.vehicles', 'transport.assignments'],
+      tools_allowed: ['transport.routes'],
       instructions:
-        'The morning and afternoon counts are separate trips: report them separately and NEVER add them together. A vehicle with no seat count recorded is unknown, not empty — do not call it over capacity. An assignment is a plan, not a journey: never say how many children actually travelled. Do not propose moving a child to another bus; that changes how they get home.',
+        'Read only. Hand off: Agent 3 receives the set-up together with what the graph confirmed and what it lacks.',
       status: 'active',
     },
     {
-      name: 'Transport notice drafter',
+      name: 'Transport Validation Agent',
       description:
-        'Reads a route and drafts a notice about it for a person to review before sending. Sends nothing.',
+        'Step 3 of the Transport pipeline. Checks the transport records for problems a transport manager would otherwise find on the road: buses with more students than seats, buses without a driver, a driver on two buses at once, routes with no bus, students mapped to a stop the bus does not visit. Changes nothing.',
       module: TRANSPORT_MODULE_KEY,
-      tools_allowed: ['transport.routes', 'transportation.draft_notice'],
+      tools_allowed: ['transport.routes'],
       instructions:
-        'Draft from the route record in front of you and nothing else. State the scheduled time as scheduled — never as when the bus will arrive. Do not name a driver or a child. If you were not given a stop, a time or a date, leave it out rather than filling it in; the draft is for a person to complete and send.',
+        'Read only. Hand off: Agent 4 receives the set-up and the problems found.',
+      status: 'active',
+    },
+    {
+      name: 'Transport Utilisation Analyst',
+      description:
+        'Step 4 of the Transport pipeline. Shows how well the buses are used: seats used on each trip, the fare recorded, which buses have room, and, for a full bus, which other bus on the same shift could take the extra students. Changes nothing.',
+      module: TRANSPORT_MODULE_KEY,
+      tools_allowed: ['transport.routes'],
+      instructions:
+        'Read only. Hand off: Agent 5 receives the rebalancing options and under-used buses, with Agent 3\'s problems.',
+      status: 'active',
+    },
+    {
+      name: 'Transport Recommendation Agent',
+      description:
+        'Step 5 of the Transport pipeline. Turns the transport problems and findings into a to-do list and separates what needs a person\'s approval from what is only a suggestion. It never changes a record or sends a message. Changes nothing.',
+      module: TRANSPORT_MODULE_KEY,
+      tools_allowed: ['transport.routes'],
+      instructions:
+        'Read only. Hand off: Agent 6 receives the recommendations and the approvals still needed.',
+      status: 'active',
+    },
+    {
+      name: 'Transport Action Agent',
+      description:
+        'Step 6 of the Transport pipeline. Does the transport work the agents are permitted to do: queues every recommendation to the person responsible with a due date, drafts the notices, and prepares every rebalancing change that needs an administrator\'s approval without bypassing it. Changes no transport record and sends nothing.',
+      module: TRANSPORT_MODULE_KEY,
+      tools_allowed: ['transport.routes'],
+      instructions:
+        'Complete only what needs no authority. Leave approval-gated actions PENDING APPROVAL. Hand off: Agent 7 receives the actions completed, the approvals pending and the actions already decided.',
+      status: 'active',
+    },
+    {
+      name: 'Transport Summary Agent',
+      description:
+        'Step 7 of the Transport pipeline. Writes the cycle report in plain language: what was checked, what is fine, what needs attention, and what happens next. Changes nothing.',
+      module: TRANSPORT_MODULE_KEY,
+      tools_allowed: ['transport.routes'],
+      instructions:
+        'Read only. Summarise only what the earlier agents returned. Do not estimate a count the run did not report.',
       status: 'active',
     },
   ],
+
+  /** Only the agents of the working sequential pipeline: the tool agents, dashboard, run log and analysis show exactly these. */
+  agentNames: ['Transport Data Reader', 'Transport Knowledge Graph Analyst', 'Transport Validation Agent', 'Transport Utilisation Analyst', 'Transport Recommendation Agent', 'Transport Action Agent', 'Transport Summary Agent'],
 
   boundAgent: null,
   noAgentReason:

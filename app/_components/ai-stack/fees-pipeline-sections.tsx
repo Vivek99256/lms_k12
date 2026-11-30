@@ -6,11 +6,8 @@ import {
   CheckCircle2,
   Clock,
   Database,
-  FileCheck,
-  Lock,
   Send,
   Share2,
-  ShieldCheck,
   XCircle,
   RefreshCw,
   Network,
@@ -24,7 +21,6 @@ import {
 } from 'lucide-react';
 
 import type {
-  FeesAgentState,
   FeesCandidate,
   FeesGate,
   FeesHandoffStage,
@@ -32,13 +28,11 @@ import type {
   FeesPipelineReport,
   FeesPipelineStep,
   FeesRecentRun,
-  FeesSendResult,
   FeesStudentCollection,
   FeesSentReminderRecord,
   FeesPaymentModeSummary,
   FeesKnowledgeGraphCard,
 } from '@/lib/fees/fees-agent-client';
-import { FeesApprovalQueue } from '@/app/fees/ai-stack/_screens/fees-approval-queue';
 
 export type AgentUiStatus = 'Pending' | 'Running' | 'Completed' | 'Failed';
 
@@ -1354,177 +1348,6 @@ export function FeesActualDataInspector({
           )}
         </div>
       )}
-    </div>
-  );
-}
-
-/**
- * 4. Final Workflow Results, Storage Locations & Pending Approvals
- */
-export function FeesFinalResultsSection({
-  latestReport,
-  state,
-  dispatchResult,
-  onOpenApprovalModal,
-}: {
-  latestReport: FeesPipelineReport | null;
-  state: FeesAgentState | null;
-  dispatchResult: FeesSendResult | null;
-  onOpenApprovalModal: () => void;
-}) {
-  const draft = latestReport?.reminder_draft;
-  const storage = latestReport?.storage_locations;
-  const pendingCount = state?.summary_counts?.pending_approvals_count ?? 0;
-
-  return (
-    <div className="space-y-4">
-      <div className="rounded-2xl border border-emerald-200/80 bg-white p-5 shadow-xs space-y-4">
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 border-b border-slate-100 pb-3">
-          <div>
-            <h3 className="text-sm font-extrabold text-slate-900 flex items-center gap-2">
-              <FileCheck className="size-4 text-emerald-600" />
-              Final Workflow Output, Storage &amp; Pending Approvals
-            </h3>
-            <p className="text-xs text-slate-500 mt-0.5">
-              Complete outcome of the 3-agent pipeline, exact database tables where results are stored, and actions awaiting human approval.
-            </p>
-          </div>
-          {draft?.fingerprint && (
-            <button
-              type="button"
-              onClick={onOpenApprovalModal}
-              className="inline-flex items-center gap-2 rounded-xl bg-emerald-600 px-4 py-2 text-xs font-bold text-white shadow-sm hover:bg-emerald-500 transition shrink-0"
-            >
-              <Send className="size-3.5" />
-              Review &amp; Approve Reminders ({draft.recipient_count})
-            </button>
-          )}
-        </div>
-
-        {/* Final Output Summary */}
-        {latestReport ? (
-          <div className="space-y-4">
-            {latestReport.note && (
-              <div className="rounded-xl border border-blue-200 bg-blue-50/60 p-3 text-xs text-blue-900">
-                <strong>Workflow Result:</strong> {latestReport.note}
-              </div>
-            )}
-
-            <div className="grid grid-cols-2 gap-3 sm:grid-cols-5 text-xs">
-              <div className="rounded-xl border border-slate-200 bg-slate-50 p-3">
-                <span className="block text-[10px] font-bold uppercase text-slate-400">Drafted Recipients</span>
-                <strong className="mt-1 block text-lg font-black text-emerald-700">{draft?.recipient_count ?? 0}</strong>
-              </div>
-              <div className="rounded-xl border border-slate-200 bg-slate-50 p-3">
-                <span className="block text-[10px] font-bold uppercase text-slate-400">Total Dues Covered</span>
-                <strong className="mt-1 block text-lg font-black text-slate-900">{formatRupeesReal(draft?.total_outstanding ?? 0)}</strong>
-              </div>
-              <div className="rounded-xl border border-slate-200 bg-slate-50 p-3">
-                <span className="block text-[10px] font-bold uppercase text-slate-400">Unreachable Held Back</span>
-                <strong className="mt-1 block text-lg font-black text-amber-700">{draft?.unreachable_count ?? 0}</strong>
-              </div>
-              <div className="rounded-xl border border-slate-200 bg-slate-50 p-3">
-                <span className="block text-[10px] font-bold uppercase text-slate-400">Messages Sent</span>
-                <strong className="mt-1 block text-lg font-black text-indigo-700">
-                  {dispatchResult ? dispatchResult.sent : (draft?.sent ?? 0)}
-                </strong>
-              </div>
-              <div className="rounded-xl border border-slate-200 bg-slate-50 p-3">
-                <span className="block text-[10px] font-bold uppercase text-slate-400">Quality Score</span>
-                <strong className="mt-1 block text-lg font-black text-emerald-700">
-                  {latestReport.quality_scorecard?.composite_score ?? 0}/100
-                </strong>
-              </div>
-            </div>
-
-            {draft?.sample_message && (
-              <div className="rounded-xl border border-slate-200 bg-slate-50/60 p-3 space-y-1.5">
-                <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
-                  <span className="font-bold uppercase tracking-wider text-slate-500">
-                    Drafted Message Preview ({(draft.channel || 'email').toUpperCase()} · Due {draft.deadline || '—'})
-                  </span>
-                  {draft.fingerprint && (
-                    <span className="inline-flex items-center gap-1 font-mono text-[10px] text-emerald-800 bg-emerald-50 border border-emerald-200 rounded px-2 py-0.5">
-                      <Lock className="size-2.5" />
-                      {draft.fingerprint.slice(0, 16)}…
-                    </span>
-                  )}
-                </div>
-                {draft.sample_subject && (
-                  <div className="text-xs font-bold text-slate-900">Subject: {draft.sample_subject}</div>
-                )}
-                <p className="text-xs text-slate-700 whitespace-pre-wrap font-mono leading-relaxed">{draft.sample_message}</p>
-              </div>
-            )}
-          </div>
-        ) : (
-          <div className="rounded-xl border border-dashed border-slate-200 bg-slate-50/50 p-4 text-xs text-slate-600">
-            Run the sequential 3-agent pipeline above to generate a live fingerprinted reminder draft and view the final workflow output.
-          </div>
-        )}
-
-        {/* Where Results Are Stored */}
-        <div className="rounded-xl border border-slate-200 bg-slate-50/60 p-4 space-y-2.5">
-          <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 block">
-            Where Automation Results Are Stored (Live Database Tables)
-          </span>
-          <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3 text-xs">
-            <div className="rounded-lg border border-slate-200 bg-white p-3">
-              <span className="block text-[10px] font-bold uppercase text-slate-400">Step Execution Audit</span>
-              <code className="font-mono text-xs font-bold text-indigo-700">{storage?.audit_runs_table ?? 'ai_agent_runs'}</code>
-              <p className="mt-1 text-[11px] text-slate-500">
-                Stores every agent step run, inputs, outputs, gate outcome &amp; duration.
-                {storage?.logged_run_references && storage.logged_run_references.length > 0 && (
-                  <span className="block mt-1 font-mono text-[10px] text-slate-600">
-                    Refs: {storage.logged_run_references.join(', ')}
-                  </span>
-                )}
-              </p>
-            </div>
-
-            <div className="rounded-lg border border-slate-200 bg-white p-3">
-              <span className="block text-[10px] font-bold uppercase text-slate-400">Continuous Monitoring State</span>
-              <code className="font-mono text-xs font-bold text-indigo-700">{storage?.state_table ?? 'fees_agent_state'}</code>
-              <p className="mt-1 text-[11px] text-slate-500">
-                Stores loop status ({state?.is_active ? 'Active' : 'Paused'}), interval, last run status &amp; live summary counts.
-              </p>
-            </div>
-
-            <div className="rounded-lg border border-slate-200 bg-white p-3">
-              <span className="block text-[10px] font-bold uppercase text-slate-400">Dispatch Ledger (Post-Approval)</span>
-              <code className="font-mono text-xs font-bold text-emerald-700">
-                {storage?.dispatch_audit_table ?? 'ai_audit_logs'} + {storage?.sms_log_table ?? 'sms_sent_parents'}
-              </code>
-              <p className="mt-1 text-[11px] text-slate-500">
-                Written only after an administrator signs off on the SHA-256 fingerprint and dispatches reminders.
-              </p>
-            </div>
-          </div>
-        </div>
-
-        {/* Actions Awaiting Approval Summary */}
-        <div className="rounded-xl border border-amber-200/80 bg-amber-50/30 p-4 space-y-2">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <span className="text-xs font-extrabold text-amber-950 flex items-center gap-1.5">
-              <ShieldCheck className="size-4 text-amber-600" />
-              Actions Awaiting Human Approval
-            </span>
-            <span className="rounded-full bg-amber-100 px-2.5 py-0.5 text-[10px] font-extrabold text-amber-900">
-              {(draft?.fingerprint && !dispatchResult ? 1 : 0) + pendingCount} Pending Action(s)
-            </span>
-          </div>
-          <p className="text-xs text-amber-900">
-            {draft?.fingerprint && !dispatchResult
-              ? `1 drafted reminder batch (${draft.recipient_count} recipients, ${formatRupeesReal(draft.total_outstanding)}) is awaiting your fingerprint approval above.`
-              : dispatchResult
-                ? `Reminder batch ${dispatchResult.reference} has been authorized and dispatched (${dispatchResult.sent} accepted).`
-                : 'No reminder batch is currently awaiting approval from this session.'}
-          </p>
-        </div>
-      </div>
-
-      {/* Live Workflow Approvals Queue from /api/ai/approvals/pending */}
-      <FeesApprovalQueue />
     </div>
   );
 }

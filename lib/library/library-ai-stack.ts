@@ -98,6 +98,9 @@ export const LIBRARY_AI_STACK: AiStackModule = {
     },
   ],
 
+  /** Library has no sequential pipeline: its agents are exactly these two on-demand readers. */
+  agentNames: ['Circulation reader', 'Catalogue reader'],
+
   boundAgent: null,
   noAgentReason:
     'The catalogue and the loans are readable and overdue is an exact derivation, but the Library module has no agent manifest of its own. Chasing a child about a book is a librarian’s conversation, and no fine or escalation exists here for an agent to apply.',

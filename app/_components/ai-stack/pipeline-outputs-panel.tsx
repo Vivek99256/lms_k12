@@ -27,8 +27,11 @@ import {
   type PipelineRosterAgent,
 } from '@/lib/ai-pipeline/module-agent-pipeline-client';
 
-const AGENT_MODULE: Record<PipelineModule, string> = { users: 'user', attendance: 'attendance' };
-const LABEL: Record<PipelineModule, string> = { users: 'Users', attendance: 'Attendance' };
+import { DataTable } from './module-agent-pipeline-card';
+import { PipelineActionsPanel } from './pipeline-actions-panel';
+
+const AGENT_MODULE: Record<PipelineModule, string> = { users: 'user', attendance: 'attendance', fees: 'fees', exam: 'exam', timetable: 'timetable', admission: 'admissions', transport: 'transportation', inventory: 'inventory' };
+const LABEL: Record<PipelineModule, string> = { users: 'Users', attendance: 'Attendance', fees: 'Fees', exam: 'Exam & Assessment', timetable: 'Time Table', admission: 'Admission', transport: 'Transport', inventory: 'Inventory' };
 
 const when = (v?: string | null) => (v ? new Date(v.replace(' ', 'T')).toLocaleString() : '—');
 const human = (v?: string | null) => (v ? v.replace(/_/g, ' ').replace(/^./, (c) => c.toUpperCase()) : '—');
@@ -189,8 +192,67 @@ export function FinalOutputView({ module, output }: { module: PipelineModule; ou
             </div>
           )}
         </>
+      ) : module === 'exam' || module === 'timetable' || module === 'admission' || module === 'transport' || module === 'inventory' ? (
+        <ReportView f={f} />
       ) : (
         <QueueTable queue={f.queue ?? []} />
+      )}
+    </div>
+  );
+}
+
+/** Exam and Time Table: the stored final report — key facts, what to review, and what has no safe suggestion. */
+function ReportView({ f }: { f: NonNullable<PipelineOutput['final']> }) {
+  const sections = f.sections ?? [];
+  const reportTables = f.report_tables ?? [];
+  const recs = f.recommendations ?? [];
+  const unresolved = f.unresolved ?? [];
+  const facts = Object.entries(f.report ?? {}).filter(([, v]) => v === null || ['string', 'number'].includes(typeof v));
+  const sev = f.severity ?? {};
+  return (
+    <div className="space-y-4">
+      {sections.length > 0 && (
+        <div className="space-y-2 rounded-xl border border-slate-200 bg-slate-50/60 px-4 py-3">
+          {sections.map((line, i) => {
+            const m = line.match(/^([A-Z][A-Z ]+):\s*([\s\S]*)$/);
+            return m ? <p key={i} className="text-sm leading-6 text-slate-800"><b className="mr-1 text-[11px] font-bold uppercase tracking-wide text-indigo-700">{m[1]}</b>{m[2]}</p> : <p key={i} className="text-sm leading-6 text-slate-800">{line}</p>;
+          })}
+        </div>
+      )}
+      {facts.length > 0 && (
+        <dl className="grid gap-x-6 gap-y-1 text-xs sm:grid-cols-2 lg:grid-cols-3">
+          {facts.map(([k, v]) => (
+            <div key={k} className="flex justify-between gap-3 border-b border-slate-100 py-1"><dt className="text-slate-500">{human(k)}</dt><dd className="font-semibold tabular-nums text-slate-800">{v === null ? '—' : String(v)}</dd></div>
+          ))}
+        </dl>
+      )}
+      {Object.keys(sev).length > 0 && <p className="text-xs text-slate-600">Issues by severity: {Object.entries(sev).map(([k, v]) => `${v} ${k}`).join(' · ')}</p>}
+      {reportTables.length > 0 && <div className="space-y-4">{reportTables.map((t) => <DataTable key={t.key} table={t} />)}</div>}
+      {recs.length === 0 ? (
+        <p className="rounded-lg border border-dashed border-slate-200 px-4 py-3 text-sm text-slate-500">This run produced no recommendation: nothing needed correcting.</p>
+      ) : (
+        <div className="overflow-auto rounded-lg border border-slate-200">
+          <table className="min-w-full text-left text-xs">
+            <thead className="bg-slate-50 text-slate-600"><tr>{['Priority', 'Action', 'Why', 'Options (need authorization)'].map((h) => <th key={h} className="whitespace-nowrap px-3 py-2 font-semibold">{h}</th>)}</tr></thead>
+            <tbody className="divide-y divide-slate-100">
+              {recs.slice(0, 40).map((r, i) => (
+                <tr key={i} className="align-top">
+                  <td className="px-3 py-2"><Pill tone={sevTone(r.priority)}>{r.priority}</Pill></td>
+                  <td className="px-3 py-2 font-medium text-slate-800">{r.action}</td>
+                  <td className="px-3 py-2">{r.issue}</td>
+                  <td className="whitespace-pre-line px-3 py-2">{r.options.length ? r.options.map((o) => `• ${o}`).join('\n') : '—'}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          {recs.length > 40 && <p className="border-t border-slate-100 px-3 py-2 text-xs text-slate-500">Showing 40 of {recs.length} recommendations.</p>}
+        </div>
+      )}
+      {unresolved.length > 0 && (
+        <div className="rounded-lg border border-amber-200 bg-amber-50/60 px-4 py-3 text-xs text-amber-900">
+          <b>{unresolved.length} unresolved — no safe suggestion:</b>
+          <ul className="mt-1 list-disc space-y-0.5 pl-5">{unresolved.slice(0, 10).map((u, i) => <li key={i}>{u.issue} <span className="text-amber-800/80">— {u.why}</span></li>)}</ul>
+        </div>
       )}
     </div>
   );
@@ -383,6 +445,8 @@ export function PipelineOutputsPanel({ module, title }: { module: PipelineModule
           </button>
         </div>
       </div>
+
+      {(module === 'admission' || module === 'transport' || module === 'inventory') && <PipelineActionsPanel module={module} label={LABEL[module]} />}
 
       {error && <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-800">{error}</p>}
       {loading && !data && <p className="flex items-center gap-2 text-sm text-slate-500"><Loader2 className="h-4 w-4 animate-spin" /> Loading…</p>}

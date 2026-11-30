@@ -5,6 +5,8 @@ import { mintMcpToken, ensureClockSafeMcpToken } from '@/lib/security/session-to
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
+// Start Agents runs 3 pipeline steps against the Laravel backend; a step can outlast a serverless default limit, which ends it with a 504.
+export const maxDuration = 300;
 
 function getBackendBaseUrl(request?: NextRequest): string {
   const reqHost = request?.headers.get('x-laravel-base-url') || request?.headers.get('x-backend-url');
