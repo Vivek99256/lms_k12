@@ -644,7 +644,7 @@ export interface PendingResource {
   resource_type: string;
   /** Presentation only: the Course Presentation run to ask about. */
   run?: string;
-  /** Document only: revision_notes | remedial | activities. */
+  /** Document only: revision_notes | remedial | activities | assessment. */
   document_kind?: string;
   format_label?: string;
   status: 'generating';
@@ -682,12 +682,20 @@ export async function runTeachLearnPipeline(
   options: RunPipelineOptions = {}
 ): Promise<{ report: UnifiedTeachLearnReport; server_time: string }> {
   const url = resolveEndpoint(context, 'pipeline');
-  const res = await fetch(url, {
-    method: 'POST',
-    headers: buildHeaders(context),
-    body: JSON.stringify(options),
-    cache: 'no-store',
-  });
+  const send = () =>
+    fetch(url, {
+      method: 'POST',
+      headers: buildHeaders(context),
+      body: JSON.stringify(options),
+      cache: 'no-store',
+    });
+  let res = await send();
+  // A gateway can give up on a slow step (502/503/504) while the server finishes it. Every step is safe to repeat (stored
+  // content is found and reused, never duplicated), so ask once more and report what is really stored.
+  if (res.status === 502 || res.status === 503 || res.status === 504) {
+    await new Promise((resolve) => setTimeout(resolve, 3000));
+    res = await send();
+  }
   return handleResponse<{ report: UnifiedTeachLearnReport; server_time: string }>(res);
 }
 

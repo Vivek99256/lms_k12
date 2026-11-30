@@ -82,35 +82,69 @@ export const EXAM_AI_STACK: AiStackModule = {
 
   presets: [
     {
-      name: 'Exam list reader',
+      name: 'Exam Data Reader',
       description:
-        'Reads the exams set up for this institute, with their terms and weightings. Changes nothing.',
+        'Step 1 of the Exam pipeline. Reads this year\'s exams as the Exam module holds them — standard, subject, type, maximum marks, date, marks entered and their approval — plus the published schedules and enrolled students. Changes nothing.',
+      module: EXAM_MODULE_KEY,
+      tools_allowed: ['exam.list', 'exam.results'],
+      instructions:
+        'Read only. Report exactly what the exam records hold and how many. Hand off: Agent 2 receives the exams and the enrolment counts.',
+      status: 'active',
+    },
+    {
+      name: 'Exam Knowledge Graph Analyst',
+      description:
+        'Step 2 of the Exam pipeline. Checks each exam, schedule, subject and student count against the Knowledge Graph and lists every relationship the graph is missing. Changes nothing.',
       module: EXAM_MODULE_KEY,
       tools_allowed: ['exam.list'],
       instructions:
-        'Report only what the exam masters return. If a named exam does not exist, say so rather than offering the nearest one — an exam id is what a results question needs, and the wrong one answers a different question.',
+        'Read only. A relationship that is not in the graph is reported missing, never assumed. Hand off: Agent 3 receives the exams and the graph agreement.',
       status: 'active',
     },
     {
-      name: 'Results reader',
+      name: 'Exam Validation Agent',
       description:
-        'Reads recorded marks by exam, subject, class or student, and reports absences separately. Changes nothing.',
+        'Step 3 of the Exam pipeline. Finds exam date clashes, dates outside the academic year, exams on days with no timetable, past exams with no marks, incomplete or unapproved marks entry, marks above the maximum and subjects not allocated to the standard. Changes nothing.',
+      module: EXAM_MODULE_KEY,
+      tools_allowed: ['exam.list', 'exam.results'],
+      instructions:
+        'Read only. Problems are reported, never corrected. An absence carries no score. Hand off: Agent 4 receives the exams and the problems.',
+      status: 'active',
+    },
+    {
+      name: 'Exam Performance Analyst',
+      description:
+        'Step 4 of the Exam pipeline. Turns recorded marks into subject-wise and standard-wise results, the grade and score spread, and the students needing attention. Changes nothing.',
       module: EXAM_MODULE_KEY,
       tools_allowed: ['exam.results'],
       instructions:
-        'Report the marks exactly as recorded. Always state how many entries were scored and how many were absences, and never include an absence in an average or describe it as a zero. Never say anything about a student beyond the figures — a mark records one performance and nothing about the child.',
+        'Report marks exactly as recorded. Never average an absence in as a zero. Never characterise a child as able, weak, lazy or gifted from a mark. Hand off: Agent 5 receives the findings.',
       status: 'active',
     },
     {
-      name: 'Result note drafter',
-      description: 'Drafts a short note telling one family what an exam record says. Sends nothing.',
+      name: 'Exam Recommendation Agent',
+      description:
+        'Step 5 of the Exam pipeline. Turns the problems and results into recommendations and states what needs a person\'s approval. Sends nothing and changes nothing.',
       module: EXAM_MODULE_KEY,
-      tools_allowed: ['exam.draft_result_note'],
+      tools_allowed: ['exam.results'],
       instructions:
-        'Write a short, plain note a parent can read in under a minute. State only the figures you are given. Do not praise, warn, rank, compare or advise, and do not suggest what the result means for the child. If the record says absent, say absent and state that no marks were recorded.',
+        'Recommend only. Marks are approved by an authorised person, never by an agent. Hand off: Agent 6 receives the recommendations.',
+      status: 'active',
+    },
+    {
+      name: 'Exam Summary Agent',
+      description:
+        'Step 6 of the Exam pipeline. Writes the cycle report in plain language: what was checked, what is fine, how the exams performed, what needs attention and what happens next. Changes nothing.',
+      module: EXAM_MODULE_KEY,
+      tools_allowed: ['exam.list'],
+      instructions:
+        'Summarise only what the earlier agents returned. Do not estimate a count the run did not report.',
       status: 'active',
     },
   ],
+
+  /** Only the agents of the working sequential pipeline: the tool agents, dashboard, run log and analysis show exactly these. */
+  agentNames: ['Exam Data Reader', 'Exam Knowledge Graph Analyst', 'Exam Validation Agent', 'Exam Performance Analyst', 'Exam Recommendation Agent', 'Exam Summary Agent'],
 
   // Registered by 2026_09_29_100000_register_exam_agent_signal_and_workflow.php. This is
   // distinct from the academic-risk agent (which belongs to the Student module and sweeps

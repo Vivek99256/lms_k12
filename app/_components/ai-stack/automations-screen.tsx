@@ -73,18 +73,19 @@ import {
 import type { AgentRunResult, PendingApproval } from '@/lib/intelligence/types';
 import { logModuleOperation, readModuleWorkspaceSession } from '@/lib/module-ai/module-ai-stack';
 
+import { getPipelineEso, type PipelineAgentSpec, type PipelineModule } from '@/lib/ai-pipeline/module-agent-pipeline-client';
+
 import { ModuleApprovalQueue } from './module-approval-queue';
 import { AiStackCard, AiStackCardHeading, AiStackPill, formatWhen } from './ai-stack-chrome';
 import { aiStackRbacKey, type AiStackBoundAgent, type AiStackModule } from './ai-stack-module';
 import { CatalogueAgentControlCard } from './catalogue-agent-control-card';
-import { ExamAssessmentAgentControlCard } from './exam-assessment-agent-control-card';
 import { ModuleAgentPipelineCard } from './module-agent-pipeline-card';
 import { PipelineOutputsPanel } from './pipeline-outputs-panel';
 
 import { EngagementAgentControlCard } from './engagement-agent-control-card';
 import { CurriculumPlanningAgentControlCard } from './curriculum-planning-agent-control-card';
 import { PalAgentControlCard } from './pal-agent-control-card';
-import { FeesAgentControlCard } from './fees-agent-control-card';
+import { FeesLifecycleCard } from './fees-lifecycle-card';
 
 interface ToolAgentEsoInfo {
   name: string;
@@ -136,6 +137,19 @@ const FEES_TOOL_ESO_MAP: Record<string, ToolAgentEsoInfo> = {
   'fees.getPending': feesEso('Pending fee heads reader', 'fees.getPending', 'The fee heads and amounts still pending for one student.', ['fees_breackoff', 'fees_collect', 'fees_title'], FEES_READ_SAFEGUARDS, ['Take a student id', 'Compare scheduled heads with receipts', 'Return pending heads and amounts']),
   'fees.send_reminders': feesEso('Reminder preview drafter', 'fees.send_reminders', 'Reminder drafts for eligible students, locked under a fingerprint.', ['tblstudent', 'sms_api_details', 'ai_audit_logs'], ['Preview only: sends nothing', 'An administrator must approve the exact fingerprint before any message is sent'], ['Validate each parent contact', 'Draft the personalised message and amount', 'Lock the batch under a SHA-256 fingerprint', 'Wait for administrator approval']),
 };
+
+/** The details dialog for a pipeline agent, built from the backend pipeline's own specification of that agent. */
+function esoFromPipelineSpec(spec: PipelineAgentSpec, moduleLabel: string): ToolAgentEsoInfo {
+  return {
+    name: spec.name,
+    module: moduleLabel,
+    tool: spec.agent_id,
+    knowledge: { summary: spec.purpose, items: [...spec.tables.map((t) => `Records from ${t}`), ...spec.graph.map((g) => `Knowledge Graph: ${g}`)], tables: spec.tables },
+    activities: { summary: spec.purpose, items: spec.tasks },
+    abilities: { summary: spec.produces, skills: spec.tasks.slice(0, 3), safeguards: spec.safeguards },
+    usage: { summary: `Step ${spec.order} of the ${moduleLabel} pipeline. Receives: ${spec.receives} Passes on: ${spec.passes_to}`, step_by_step_flow: [...spec.tasks, ...spec.validation.map((v) => `Checks: ${v}`)] },
+  };
+}
 
 const TOOL_AGENT_ESO_MAP: Record<string, ToolAgentEsoInfo> = {
   ...FEES_TOOL_ESO_MAP,
@@ -1661,6 +1675,26 @@ export function AiStackAutomationsScreen({ module }: { module: AiStackModule }) 
   const [note, setNote] = useState<string | null>(null);
   const [running, setRunning] = useState<Agent | null>(null);
   const [selectedEso, setSelectedEso] = useState<ToolAgentEsoInfo | null>(null);
+  // Time Table: the five pipeline agents are described by the backend pipeline itself.
+  const [pipelineSpecs, setPipelineSpecs] = useState<PipelineAgentSpec[]>([]);
+  const pipelineModuleKey: PipelineModule | null = module.key === 'timetable' ? 'timetable' : module.key === 'exam' ? 'exam' : module.key === 'transportation' ? 'transport' : module.key === 'inventory' ? 'inventory' : null;
+  useEffect(() => {
+    if (!pipelineModuleKey) return;
+    const s = readModuleWorkspaceSession();
+    getPipelineEso(pipelineModuleKey, { token: s.token ?? undefined, instituteId: s.instituteId ?? undefined, academicYear: s.academicYear ?? undefined, baseUrl: s.baseUrl ?? undefined })
+      .then((eso) => setPipelineSpecs(eso.agents))
+      .catch(() => setPipelineSpecs([]));
+  }, [pipelineModuleKey]);
+  const pipelineSpecOf = (name: string) => (pipelineModuleKey ? pipelineSpecs.find((s) => s.name === name) : undefined);
+  /** A pipeline agent cannot run alone — it needs the previous agent's output — so its Run starts the whole sequence in the card above. */
+  const runAgentOrSequence = (agent: Agent) => {
+    if (pipelineSpecOf(agent.name)) {
+      window.dispatchEvent(new CustomEvent('pipeline:run-sweep', { detail: { module: pipelineModuleKey } }));
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      return;
+    }
+    setRunning(agent);
+  };
   // Remounts the scoped console after a preset action so its own lists refresh.
   const [consoleKey, setConsoleKey] = useState(0);
 
@@ -1794,8 +1828,46 @@ export function AiStackAutomationsScreen({ module }: { module: AiStackModule }) 
     <div className="space-y-6">
       {module.boundAgent?.agentKey === 'k12_course_catalogue' ? (
         <CatalogueAgentControlCard onValidated={refreshAll} />
-      ) : module.boundAgent?.agentKey === 'k12_exam_assessment' ? (
-        <ExamAssessmentAgentControlCard onValidated={refreshAll} />
+      ) : module.boundAgent?.agentKey === 'k12_exam_assessment' || module.key === 'exam' ? (
+        <div className="space-y-6">
+          <ModuleAgentPipelineCard
+            module="exam"
+            title="Exam automation"
+            description="Six agents run in order over this institute's real Exam module data: read the exams, marks and approvals; check them against the Knowledge Graph; validate dates, results and approvals; analyse subject-wise and standard-wise results; recommend corrections and support; then write the report. Nothing is sent and no exam, mark or approval is changed."
+            onRan={refreshAll}
+          />
+          <PipelineOutputsPanel key={`exam-outputs-${consoleKey}`} module="exam" title="Final report, recommendations and agent history" />
+        </div>
+      ) : module.key === 'transportation' ? (
+        <div className="space-y-6">
+          <ModuleAgentPipelineCard
+            module="transport"
+            title="Transport automation"
+            description="Six agents run in order over this institute's real Transport module data: read the routes, stops, buses, drivers and the students mapped to each bus; check them against the Knowledge Graph; validate seats, drivers and routes; analyse how well each bus is used; recommend verified rebalancing; then write the report. Nothing is moved, assigned or changed — every change stays with a person."
+            onRan={refreshAll}
+          />
+          <PipelineOutputsPanel key={`transport-outputs-${consoleKey}`} module="transport" title="Final report, recommendations and agent history" />
+        </div>
+      ) : module.key === 'inventory' ? (
+        <div className="space-y-6">
+          <ModuleAgentPipelineCard
+            module="inventory"
+            title="Inventory automation"
+            description="Six agents run in order over this institute's real Inventory module data: read the items, requisitions, purchase orders and quotations; check them against the Knowledge Graph; validate categories, amounts, approvals and receipts; analyse procurement and quotations; recommend what to approve or order; then write the report. Nothing is ordered or approved — every decision stays with a person."
+            onRan={refreshAll}
+          />
+          <PipelineOutputsPanel key={`inventory-outputs-${consoleKey}`} module="inventory" title="Final report, recommendations and agent history" />
+        </div>
+      ) : module.key === 'timetable' ? (
+        <div className="space-y-6">
+          <ModuleAgentPipelineCard
+            module="timetable"
+            title="Time Table automation"
+            description="Five agents run in order over this institute's real timetable: read the entries, check them against the Knowledge Graph, find teacher clashes and gaps, recommend corrections from real availability, then write the report. The timetable is never changed."
+            onRan={refreshAll}
+          />
+          <PipelineOutputsPanel key={`timetable-outputs-${consoleKey}`} module="timetable" title="Final report, recommendations and agent history" />
+        </div>
       ) : module.boundAgent?.agentKey === 'k12_engagement' ? (
         <EngagementAgentControlCard onValidated={refreshAll} />
       ) : module.boundAgent?.agentKey === 'k12_curriculum_planning' ? (
@@ -1803,7 +1875,7 @@ export function AiStackAutomationsScreen({ module }: { module: AiStackModule }) 
       ) : module.boundAgent?.agentKey === 'k12_new_pal' ? (
         <PalAgentControlCard onValidated={refreshAll} />
       ) : module.boundAgent?.agentKey === 'k12_fees' || module.key === 'fees' ? (
-        <FeesAgentControlCard onValidated={refreshAll} />
+        <FeesLifecycleCard onRan={refreshAll} />
       ) : module.key === 'user' ? (
         <div className="space-y-6">
           <ModuleAgentPipelineCard
@@ -1874,9 +1946,11 @@ export function AiStackAutomationsScreen({ module }: { module: AiStackModule }) 
               canRun={canRun === true}
               onEnable={() => void enable(preset)}
               onToggle={(agent) => void toggle(agent)}
-              onRun={setRunning}
+              onRun={runAgentOrSequence}
+              runTitle={pipelineSpecOf(preset.name) ? 'This agent needs the previous agent\'s output, so Run starts the whole sequence (above), one agent after another.' : undefined}
               onShowEso={() => {
-                const info = TOOL_AGENT_ESO_MAP[preset.tools_allowed[0]];
+                const spec = pipelineSpecOf(preset.name);
+                const info = spec ? esoFromPipelineSpec(spec, module.label) : TOOL_AGENT_ESO_MAP[preset.tools_allowed[0]];
                 if (info) setSelectedEso(info);
               }}
             />
@@ -2514,6 +2588,7 @@ function PresetCard({
   onEnable,
   onToggle,
   onRun,
+  runTitle,
   onShowEso,
 }: {
   preset: CreateAgentInput;
@@ -2526,6 +2601,7 @@ function PresetCard({
   onEnable: () => void;
   onToggle: (agent: Agent) => void;
   onRun: (agent: Agent) => void;
+  runTitle?: string;
   onShowEso?: () => void;
 }) {
   const tool = findTool(preset.tools_allowed[0]);
@@ -2568,6 +2644,7 @@ function PresetCard({
             <button
               type="button"
               onClick={() => onRun(agent)}
+              title={runTitle}
               disabled={busy || agent.status !== 'active' || !canRun}
               className="flex items-center gap-1.5 rounded-xl bg-indigo-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-50"
             >
@@ -2659,10 +2736,13 @@ export function ModuleToolAgentsSection({
   label,
   records,
   onChanged,
+  pipelineModule,
 }: {
   moduleKey: string;
   label: string;
   records: string;
+  /** When the module has a backend agent pipeline: Run starts the whole sequence and the details come from the pipeline's own spec. */
+  pipelineModule?: PipelineModule;
   /** Called after an agent is enabled, paused or run, so a sibling console can reload. */
   onChanged?: () => void;
 }) {
@@ -2677,6 +2757,23 @@ export function ModuleToolAgentsSection({
   const [running, setRunning] = useState<Agent | null>(null);
   const [selectedEso, setSelectedEso] = useState<ToolAgentEsoInfo | null>(null);
 
+  const [pipelineSpecs, setPipelineSpecs] = useState<PipelineAgentSpec[]>([]);
+  useEffect(() => {
+    if (!pipelineModule) return;
+    const s = readModuleWorkspaceSession();
+    getPipelineEso(pipelineModule, { token: s.token ?? undefined, instituteId: s.instituteId ?? undefined, academicYear: s.academicYear ?? undefined, baseUrl: s.baseUrl ?? undefined })
+      .then((eso) => setPipelineSpecs(eso.agents))
+      .catch(() => setPipelineSpecs([]));
+  }, [pipelineModule]);
+  const specOf = (name: string) => (pipelineModule ? pipelineSpecs.find((s) => s.name === name) : undefined);
+  const runOrSequence = (agent: Agent) => {
+    if (specOf(agent.name)) {
+      window.dispatchEvent(new CustomEvent('pipeline:run-sweep', { detail: { module: pipelineModule } }));
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      return;
+    }
+    setRunning(agent);
+  };
   const list = useMemo(() => (agents.data ?? []).filter((agent) => agent.status !== 'archived'), [agents.data]);
   const activeCount = list.filter((agent) => agent.status === 'active').length;
 
@@ -2800,9 +2897,11 @@ export function ModuleToolAgentsSection({
               canRun={canRun === true}
               onEnable={() => undefined}
               onToggle={(a) => void toggle(a)}
-              onRun={setRunning}
+              onRun={runOrSequence}
+              runTitle={specOf(agent.name) ? 'This agent needs the previous agent\'s output, so Run starts the whole sequence (above), one agent after another.' : undefined}
               onShowEso={() => {
-                const info = TOOL_AGENT_ESO_MAP[agent.tools_allowed[0]];
+                const spec = specOf(agent.name);
+                const info = spec ? esoFromPipelineSpec(spec, label) : TOOL_AGENT_ESO_MAP[agent.tools_allowed[0]];
                 if (info) setSelectedEso(info);
               }}
             />

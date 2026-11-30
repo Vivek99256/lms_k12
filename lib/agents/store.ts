@@ -3,6 +3,7 @@ import path from 'node:path';
 import mysql from 'mysql2/promise';
 import { mintMcpToken } from '@/lib/security/session-token';
 
+import { PIPELINE_AGENT_IDS, PIPELINE_RUN_MODULES, STRICT_TENANT_MODULES } from './pipeline-modules';
 import type { Agent, AgentModuleKey, AgentRun, AgentRunStatus, AgentRunTrigger } from './types';
 
 /**
@@ -127,7 +128,7 @@ export const BASELINE_AGENTS: Agent[] = [
     id: 'agt_master_fees',
     name: 'Fees Master Autonomous Agent',
     description:
-      'Autonomous master pipeline agent for Fees: continuously reads fee position and arrears, gathers line-item evidence, verifies duplicate reminder cooldowns, and drafts non-destructive reminder notices for administrator approval.',
+      'Master of the five-agent Fees pipeline: reads fee position and arrears, gathers evidence and reminder history, drafts reminder previews per enabled channel, delivers only what an administrator approved, and closes each cycle with a summary.',
     module: 'fees',
     tenant_id: '1',
     tools_allowed: [
@@ -139,7 +140,7 @@ export const BASELINE_AGENTS: Agent[] = [
       'fees.send_reminders',
     ],
     instructions:
-      'Run sequential 3-agent fees pipeline: scan fee position and arrears, corroborate collection evidence and reminder history, and synthesize personalized reminder drafts for human approval.',
+      'Run the sequential 5-agent fees pipeline: scan fee position and arrears, corroborate collection evidence and reminder history, preview reminders, deliver only the batch an administrator approved, and summarise the cycle.',
     trigger: 'scheduled',
     status: 'active',
     created_by: '7013',
@@ -516,6 +517,40 @@ export const BASELINE_AGENTS: Agent[] = [
     created_at: '2026-11-20T08:00:00.000Z',
     updated_at: '2026-11-20T08:00:00.000Z',
   },
+  {
+    id: 'agt_fees_reminder_delivery',
+    name: 'Reminder Delivery Agent',
+    description:
+      'Step 4 of the Fees pipeline. Sends the reminders an administrator approved, on the enabled channels only, retries what a provider could not reach, and records what the provider accepted. Sends nothing without that approval.',
+    module: 'fees',
+    tenant_id: '1',
+    tools_allowed: ['fees.send_reminders'],
+    instructions:
+      'Send only the exact batch an administrator approved. Report what the provider accepted, failed and skipped. Accepted is not delivered: call a message delivered only when the provider confirms it.',
+    trigger: 'manual',
+    status: 'active',
+    created_by: '7013',
+    created_by_name: 'System Admin',
+    created_at: '2026-11-30T08:00:00.000Z',
+    updated_at: '2026-11-30T08:00:00.000Z',
+  },
+  {
+    id: 'agt_fees_summary_master',
+    name: 'Automation Summary Agent',
+    description:
+      'Step 5 of the Fees pipeline. Closes each cycle with one summary: students analysed, eligible, excluded, reminders drafted, accepted by providers, confirmed delivered, failed, pending retries and whether approval is awaited. Changes nothing.',
+    module: 'fees',
+    tenant_id: '1',
+    tools_allowed: ['fees.reminder_history'],
+    instructions:
+      'Summarise only what the earlier agents returned. Do not turn accepted into delivered and do not estimate a count the run did not report.',
+    trigger: 'manual',
+    status: 'active',
+    created_by: '7013',
+    created_by_name: 'System Admin',
+    created_at: '2026-11-30T08:00:00.000Z',
+    updated_at: '2026-11-30T08:00:00.000Z',
+  },
   // Users and Attendance pipelines — same pattern as the Teach/Learn, Exam, Engagement and Fees entries above:
   // ids match the `agent_id` of each step in the backend pipeline service, so every step lands in the Library / Run Log under its agent.
   {
@@ -577,6 +612,554 @@ export const BASELINE_AGENTS: Agent[] = [
     created_by_name: 'System Admin',
     created_at: '2026-11-27T08:00:00.000Z',
     updated_at: '2026-11-27T08:00:00.000Z',
+  },
+  // Exam pipeline — ids match the `agent_id` of each step in the backend ExamSequencePipeline.
+  {
+    id: 'agt_exam_data_reader',
+    name: 'Exam Data Reader',
+    description:
+      'Step 1 of the Exam pipeline. Reads this year\'s exams as the Exam module holds them — standard, subject, type, maximum marks, date, marks entered and their approval — plus the published schedules and enrolled students. Changes nothing.',
+    module: 'exam',
+    tenant_id: '1',
+    tools_allowed: ['exam.list', 'exam.results'],
+    instructions:
+      'Read only. Report exactly what the exam records hold and how many. Hand off: Agent 2 receives the exams and the enrolment counts.',
+    trigger: 'manual',
+    status: 'active',
+    created_by: '7013',
+    created_by_name: 'System Admin',
+    created_at: '2026-11-30T10:00:00.000Z',
+    updated_at: '2026-11-30T10:00:00.000Z',
+  },
+  {
+    id: 'agt_exam_kg_analyst',
+    name: 'Exam Knowledge Graph Analyst',
+    description:
+      'Step 2 of the Exam pipeline. Checks each exam, schedule, subject and student count against the Knowledge Graph and lists every relationship the graph is missing. Changes nothing.',
+    module: 'exam',
+    tenant_id: '1',
+    tools_allowed: ['exam.list'],
+    instructions:
+      'Read only. A relationship that is not in the graph is reported missing, never assumed. Hand off: Agent 3 receives the exams and the graph agreement.',
+    trigger: 'manual',
+    status: 'active',
+    created_by: '7013',
+    created_by_name: 'System Admin',
+    created_at: '2026-11-30T10:00:00.000Z',
+    updated_at: '2026-11-30T10:00:00.000Z',
+  },
+  {
+    id: 'agt_exam_validator',
+    name: 'Exam Validation Agent',
+    description:
+      'Step 3 of the Exam pipeline. Finds exam date clashes, dates outside the academic year, exams on days with no timetable, past exams with no marks, incomplete or unapproved marks entry, marks above the maximum and subjects not allocated to the standard. Changes nothing.',
+    module: 'exam',
+    tenant_id: '1',
+    tools_allowed: ['exam.list', 'exam.results'],
+    instructions:
+      'Read only. Problems are reported, never corrected. An absence carries no score. Hand off: Agent 4 receives the exams and the problems.',
+    trigger: 'manual',
+    status: 'active',
+    created_by: '7013',
+    created_by_name: 'System Admin',
+    created_at: '2026-11-30T10:00:00.000Z',
+    updated_at: '2026-11-30T10:00:00.000Z',
+  },
+  {
+    id: 'agt_exam_performance_analyst',
+    name: 'Exam Performance Analyst',
+    description:
+      'Step 4 of the Exam pipeline. Turns recorded marks into subject-wise and standard-wise results, the grade and score spread, and the students needing attention. Changes nothing.',
+    module: 'exam',
+    tenant_id: '1',
+    tools_allowed: ['exam.results'],
+    instructions:
+      'Report marks exactly as recorded. Never average an absence in as a zero. Never characterise a child as able, weak, lazy or gifted from a mark. Hand off: Agent 5 receives the findings.',
+    trigger: 'manual',
+    status: 'active',
+    created_by: '7013',
+    created_by_name: 'System Admin',
+    created_at: '2026-11-30T10:00:00.000Z',
+    updated_at: '2026-11-30T10:00:00.000Z',
+  },
+  {
+    id: 'agt_exam_recommender',
+    name: 'Exam Recommendation Agent',
+    description:
+      'Step 5 of the Exam pipeline. Turns the problems and results into recommendations and states what needs a person\'s approval. Sends nothing and changes nothing.',
+    module: 'exam',
+    tenant_id: '1',
+    tools_allowed: ['exam.results'],
+    instructions:
+      'Recommend only. Marks are approved by an authorised person, never by an agent. Hand off: Agent 6 receives the recommendations.',
+    trigger: 'manual',
+    status: 'active',
+    created_by: '7013',
+    created_by_name: 'System Admin',
+    created_at: '2026-11-30T10:00:00.000Z',
+    updated_at: '2026-11-30T10:00:00.000Z',
+  },
+  {
+    id: 'agt_exam_summary',
+    name: 'Exam Summary Agent',
+    description:
+      'Step 6 of the Exam pipeline. Writes the cycle report in plain language: what was checked, what is fine, how the exams performed, what needs attention and what happens next. Changes nothing.',
+    module: 'exam',
+    tenant_id: '1',
+    tools_allowed: ['exam.list'],
+    instructions:
+      'Summarise only what the earlier agents returned. Do not estimate a count the run did not report.',
+    trigger: 'manual',
+    status: 'active',
+    created_by: '7013',
+    created_by_name: 'System Admin',
+    created_at: '2026-11-30T10:00:00.000Z',
+    updated_at: '2026-11-30T10:00:00.000Z',
+  },
+  // Admission, Transport and Inventory pipelines — ids match the `agent_id` of each step in the backend
+  // AdmissionSequencePipeline / TransportSequencePipeline / InventorySequencePipeline (generated from their own specs).
+  {
+    id: 'agt_admission_data_reader',
+    name: 'Admission Data Reader',
+    description:
+      'Step 1 of the Admission pipeline. Reads this year\'s admission enquiries and the registrations made from them exactly as the Admission module holds them, and works out which stage each enquiry has reached. Changes nothing.',
+    module: 'admissions',
+    tenant_id: '1',
+    tools_allowed: ['admissions.list_enquiries'],
+    instructions:
+      'Read only. Hand off: Agent 2 receives every enquiry and registration to check against the Knowledge Graph.',
+    trigger: 'manual',
+    status: 'active',
+    created_by: '7013',
+    created_by_name: 'System Admin',
+    created_at: '2026-11-30T12:00:00.000Z',
+    updated_at: '2026-11-30T12:00:00.000Z',
+  },
+  {
+    id: 'agt_admission_kg_analyst',
+    name: 'Admission Knowledge Graph Analyst',
+    description:
+      'Step 2 of the Admission pipeline. Checks that the Knowledge Graph knows the same enquiries as the database, that each is linked to its standard and to the staff member who created it, and how many admitted students are linked back to their enquiry. Changes nothing.',
+    module: 'admissions',
+    tenant_id: '1',
+    tools_allowed: ['admissions.list_enquiries'],
+    instructions:
+      'Read only. Hand off: Agent 3 receives the enquiries together with what the graph confirmed and what it lacks.',
+    trigger: 'manual',
+    status: 'active',
+    created_by: '7013',
+    created_by_name: 'System Admin',
+    created_at: '2026-11-30T12:00:00.000Z',
+    updated_at: '2026-11-30T12:00:00.000Z',
+  },
+  {
+    id: 'agt_admission_validator',
+    name: 'Admission Validation Agent',
+    description:
+      'Step 3 of the Admission pipeline. Checks the admission records for problems a registrar would otherwise find by hand: duplicates, missing contact details, follow-ups nobody made, and registrations that do not line up with their enquiry. Changes nothing.',
+    module: 'admissions',
+    tenant_id: '1',
+    tools_allowed: ['admissions.list_enquiries'],
+    instructions:
+      'Read only. Hand off: Agent 4 receives the enquiries and the problems found.',
+    trigger: 'manual',
+    status: 'active',
+    created_by: '7013',
+    created_by_name: 'System Admin',
+    created_at: '2026-11-30T12:00:00.000Z',
+    updated_at: '2026-11-30T12:00:00.000Z',
+  },
+  {
+    id: 'agt_admission_funnel_analyst',
+    name: 'Admission Funnel Analyst',
+    description:
+      'Step 4 of the Admission pipeline. Turns the records into the admission funnel an administrator can read: how many enquiries became registrations and admissions, by standard, source and month, and who should be called next. Changes nothing.',
+    module: 'admissions',
+    tenant_id: '1',
+    tools_allowed: ['admissions.list_enquiries'],
+    instructions:
+      'Read only. Hand off: Agent 5 receives the funnel, the low-converting standards and the follow-up list, with Agent 3\'s problems.',
+    trigger: 'manual',
+    status: 'active',
+    created_by: '7013',
+    created_by_name: 'System Admin',
+    created_at: '2026-11-30T12:00:00.000Z',
+    updated_at: '2026-11-30T12:00:00.000Z',
+  },
+  {
+    id: 'agt_admission_recommender',
+    name: 'Admission Recommendation Agent',
+    description:
+      'Step 5 of the Admission pipeline. Turns the admission problems and findings into a to-do list and separates what needs a person\'s approval from what is only a suggestion. It never changes a record or sends a message. Changes nothing.',
+    module: 'admissions',
+    tenant_id: '1',
+    tools_allowed: ['admissions.list_enquiries'],
+    instructions:
+      'Read only. Hand off: Agent 6 receives the recommendations and the approvals still needed.',
+    trigger: 'manual',
+    status: 'active',
+    created_by: '7013',
+    created_by_name: 'System Admin',
+    created_at: '2026-11-30T12:00:00.000Z',
+    updated_at: '2026-11-30T12:00:00.000Z',
+  },
+  {
+    id: 'agt_admission_action',
+    name: 'Admission Action Agent',
+    description:
+      'Step 6 of the Admission pipeline. Does the admission work the agents are permitted to do: queues every recommendation to the person responsible with a due date, drafts the call scripts, and prepares everything that needs an administrator\'s approval without bypassing it. Changes no admission record and sends nothing.',
+    module: 'admissions',
+    tenant_id: '1',
+    tools_allowed: ['admissions.list_enquiries'],
+    instructions:
+      'Complete only what needs no authority. Leave approval-gated actions PENDING APPROVAL. Hand off: Agent 7 receives the actions completed, the approvals pending and the actions already decided.',
+    trigger: 'manual',
+    status: 'active',
+    created_by: '7013',
+    created_by_name: 'System Admin',
+    created_at: '2026-11-30T12:00:00.000Z',
+    updated_at: '2026-11-30T12:00:00.000Z',
+  },
+  {
+    id: 'agt_admission_summary',
+    name: 'Admission Summary Agent',
+    description:
+      'Step 7 of the Admission pipeline. Writes the cycle report in plain language: what was checked, what is fine, what needs attention, and what happens next. Changes nothing.',
+    module: 'admissions',
+    tenant_id: '1',
+    tools_allowed: ['admissions.list_enquiries'],
+    instructions:
+      'Read only. Summarise only what the earlier agents returned. Do not estimate a count the run did not report.',
+    trigger: 'manual',
+    status: 'active',
+    created_by: '7013',
+    created_by_name: 'System Admin',
+    created_at: '2026-11-30T12:00:00.000Z',
+    updated_at: '2026-11-30T12:00:00.000Z',
+  },
+  {
+    id: 'agt_transport_data_reader',
+    name: 'Transport Data Reader',
+    description:
+      'Step 1 of the Transport pipeline. Reads the transport set-up of the year exactly as the Transport module holds it: routes and their stops, the buses on each route, drivers, shifts, and every student mapped to a bus and stop. Changes nothing.',
+    module: 'transportation',
+    tenant_id: '1',
+    tools_allowed: ['transport.routes', 'transport.vehicles', 'transport.assignments'],
+    instructions:
+      'Read only. Hand off: Agent 2 receives every route, stop, bus and driver to check against the Knowledge Graph.',
+    trigger: 'manual',
+    status: 'active',
+    created_by: '7013',
+    created_by_name: 'System Admin',
+    created_at: '2026-11-30T12:00:00.000Z',
+    updated_at: '2026-11-30T12:00:00.000Z',
+  },
+  {
+    id: 'agt_transport_kg_analyst',
+    name: 'Transport Knowledge Graph Analyst',
+    description:
+      'Step 2 of the Transport pipeline. Checks that the Knowledge Graph knows the same routes, stops, buses, drivers and shifts as the database, and lists every relationship the graph is missing. Changes nothing.',
+    module: 'transportation',
+    tenant_id: '1',
+    tools_allowed: ['transport.routes'],
+    instructions:
+      'Read only. Hand off: Agent 3 receives the set-up together with what the graph confirmed and what it lacks.',
+    trigger: 'manual',
+    status: 'active',
+    created_by: '7013',
+    created_by_name: 'System Admin',
+    created_at: '2026-11-30T12:00:00.000Z',
+    updated_at: '2026-11-30T12:00:00.000Z',
+  },
+  {
+    id: 'agt_transport_validator',
+    name: 'Transport Validation Agent',
+    description:
+      'Step 3 of the Transport pipeline. Checks the transport records for problems a transport manager would otherwise find on the road: buses with more students than seats, buses without a driver, a driver on two buses at once, routes with no bus, students mapped to a stop the bus does not visit. Changes nothing.',
+    module: 'transportation',
+    tenant_id: '1',
+    tools_allowed: ['transport.routes'],
+    instructions:
+      'Read only. Hand off: Agent 4 receives the set-up and the problems found.',
+    trigger: 'manual',
+    status: 'active',
+    created_by: '7013',
+    created_by_name: 'System Admin',
+    created_at: '2026-11-30T12:00:00.000Z',
+    updated_at: '2026-11-30T12:00:00.000Z',
+  },
+  {
+    id: 'agt_transport_utilisation_analyst',
+    name: 'Transport Utilisation Analyst',
+    description:
+      'Step 4 of the Transport pipeline. Shows how well the buses are used: seats used on each trip, the fare recorded, which buses have room, and, for a full bus, which other bus on the same shift could take the extra students. Changes nothing.',
+    module: 'transportation',
+    tenant_id: '1',
+    tools_allowed: ['transport.routes'],
+    instructions:
+      'Read only. Hand off: Agent 5 receives the rebalancing options and under-used buses, with Agent 3\'s problems.',
+    trigger: 'manual',
+    status: 'active',
+    created_by: '7013',
+    created_by_name: 'System Admin',
+    created_at: '2026-11-30T12:00:00.000Z',
+    updated_at: '2026-11-30T12:00:00.000Z',
+  },
+  {
+    id: 'agt_transport_recommender',
+    name: 'Transport Recommendation Agent',
+    description:
+      'Step 5 of the Transport pipeline. Turns the transport problems and findings into a to-do list and separates what needs a person\'s approval from what is only a suggestion. It never changes a record or sends a message. Changes nothing.',
+    module: 'transportation',
+    tenant_id: '1',
+    tools_allowed: ['transport.routes'],
+    instructions:
+      'Read only. Hand off: Agent 6 receives the recommendations and the approvals still needed.',
+    trigger: 'manual',
+    status: 'active',
+    created_by: '7013',
+    created_by_name: 'System Admin',
+    created_at: '2026-11-30T12:00:00.000Z',
+    updated_at: '2026-11-30T12:00:00.000Z',
+  },
+  {
+    id: 'agt_transport_action',
+    name: 'Transport Action Agent',
+    description:
+      'Step 6 of the Transport pipeline. Does the transport work the agents are permitted to do: queues every recommendation to the person responsible with a due date, drafts the notices, and prepares every rebalancing change that needs an administrator\'s approval without bypassing it. Changes no transport record and sends nothing.',
+    module: 'transportation',
+    tenant_id: '1',
+    tools_allowed: ['transport.routes'],
+    instructions:
+      'Complete only what needs no authority. Leave approval-gated actions PENDING APPROVAL. Hand off: Agent 7 receives the actions completed, the approvals pending and the actions already decided.',
+    trigger: 'manual',
+    status: 'active',
+    created_by: '7013',
+    created_by_name: 'System Admin',
+    created_at: '2026-11-30T12:00:00.000Z',
+    updated_at: '2026-11-30T12:00:00.000Z',
+  },
+  {
+    id: 'agt_transport_summary',
+    name: 'Transport Summary Agent',
+    description:
+      'Step 7 of the Transport pipeline. Writes the cycle report in plain language: what was checked, what is fine, what needs attention, and what happens next. Changes nothing.',
+    module: 'transportation',
+    tenant_id: '1',
+    tools_allowed: ['transport.routes'],
+    instructions:
+      'Read only. Summarise only what the earlier agents returned. Do not estimate a count the run did not report.',
+    trigger: 'manual',
+    status: 'active',
+    created_by: '7013',
+    created_by_name: 'System Admin',
+    created_at: '2026-11-30T12:00:00.000Z',
+    updated_at: '2026-11-30T12:00:00.000Z',
+  },
+  {
+    id: 'agt_inventory_data_reader',
+    name: 'Inventory Data Reader',
+    description:
+      'Step 1 of the Inventory pipeline. Reads the inventory exactly as the Inventory module holds it: the item register, and this year\'s requisitions, purchase orders, quotations and receipts, with the vendors and their status. Changes nothing.',
+    module: 'inventory',
+    tenant_id: '1',
+    tools_allowed: ['inventory.items', 'inventory.requisitions', 'inventory.purchase_orders'],
+    instructions:
+      'Read only. Hand off: Agent 2 receives every item, requisition and purchase order to check against the Knowledge Graph.',
+    trigger: 'manual',
+    status: 'active',
+    created_by: '7013',
+    created_by_name: 'System Admin',
+    created_at: '2026-11-30T12:00:00.000Z',
+    updated_at: '2026-11-30T12:00:00.000Z',
+  },
+  {
+    id: 'agt_inventory_kg_analyst',
+    name: 'Inventory Knowledge Graph Analyst',
+    description:
+      'Step 2 of the Inventory pipeline. Checks that the Knowledge Graph knows the same items, categories and vendors as the database, and the links between them: which category an item is in, which vendors quoted or supplied it, and who requisitioned it. Changes nothing.',
+    module: 'inventory',
+    tenant_id: '1',
+    tools_allowed: ['inventory.items'],
+    instructions:
+      'Read only. Hand off: Agent 3 receives the register together with what the graph confirmed and what it lacks.',
+    trigger: 'manual',
+    status: 'active',
+    created_by: '7013',
+    created_by_name: 'System Admin',
+    created_at: '2026-11-30T12:00:00.000Z',
+    updated_at: '2026-11-30T12:00:00.000Z',
+  },
+  {
+    id: 'agt_inventory_validator',
+    name: 'Inventory Validation Agent',
+    description:
+      'Step 3 of the Inventory pipeline. Checks the inventory records for problems a store keeper would otherwise find by hand: items with no category, duplicate items, purchase orders whose amount does not add up, decisions nobody has made, goods received beyond the order. Changes nothing.',
+    module: 'inventory',
+    tenant_id: '1',
+    tools_allowed: ['inventory.items'],
+    instructions:
+      'Read only. Hand off: Agent 4 receives the register and the problems found.',
+    trigger: 'manual',
+    status: 'active',
+    created_by: '7013',
+    created_by_name: 'System Admin',
+    created_at: '2026-11-30T12:00:00.000Z',
+    updated_at: '2026-11-30T12:00:00.000Z',
+  },
+  {
+    id: 'agt_inventory_procurement_analyst',
+    name: 'Inventory Procurement Analyst',
+    description:
+      'Step 4 of the Inventory pipeline. Turns the records into the procurement picture a store keeper can read: where requisitions stand, what was bought from whom, how quotations compare, and which approved requests have no purchase order yet. Changes nothing.',
+    module: 'inventory',
+    tenant_id: '1',
+    tools_allowed: ['inventory.items'],
+    instructions:
+      'Read only. Hand off: Agent 5 receives the approvals waiting, the items to order and the cheaper quotations, with Agent 3\'s problems.',
+    trigger: 'manual',
+    status: 'active',
+    created_by: '7013',
+    created_by_name: 'System Admin',
+    created_at: '2026-11-30T12:00:00.000Z',
+    updated_at: '2026-11-30T12:00:00.000Z',
+  },
+  {
+    id: 'agt_inventory_recommender',
+    name: 'Inventory Recommendation Agent',
+    description:
+      'Step 5 of the Inventory pipeline. Turns the inventory problems and findings into a to-do list and separates what needs a person\'s approval from what is only a suggestion. It never changes a record or sends a message. Changes nothing.',
+    module: 'inventory',
+    tenant_id: '1',
+    tools_allowed: ['inventory.items'],
+    instructions:
+      'Read only. Hand off: Agent 6 receives the recommendations and the approvals still needed.',
+    trigger: 'manual',
+    status: 'active',
+    created_by: '7013',
+    created_by_name: 'System Admin',
+    created_at: '2026-11-30T12:00:00.000Z',
+    updated_at: '2026-11-30T12:00:00.000Z',
+  },
+  {
+    id: 'agt_inventory_action',
+    name: 'Inventory Action Agent',
+    description:
+      'Step 6 of the Inventory pipeline. Does the inventory work the agents are permitted to do: queues every recommendation to the person responsible with a due date, drafts the vendor messages, and prepares every purchase decision that needs an administrator\'s approval without bypassing it. Changes no inventory record and sends nothing.',
+    module: 'inventory',
+    tenant_id: '1',
+    tools_allowed: ['inventory.items'],
+    instructions:
+      'Complete only what needs no authority. Leave approval-gated actions PENDING APPROVAL. Hand off: Agent 7 receives the actions completed, the approvals pending and the actions already decided.',
+    trigger: 'manual',
+    status: 'active',
+    created_by: '7013',
+    created_by_name: 'System Admin',
+    created_at: '2026-11-30T12:00:00.000Z',
+    updated_at: '2026-11-30T12:00:00.000Z',
+  },
+  {
+    id: 'agt_inventory_summary',
+    name: 'Inventory Summary Agent',
+    description:
+      'Step 7 of the Inventory pipeline. Writes the cycle report in plain language: what was checked, what is fine, what needs attention, and what happens next. Changes nothing.',
+    module: 'inventory',
+    tenant_id: '1',
+    tools_allowed: ['inventory.items'],
+    instructions:
+      'Read only. Summarise only what the earlier agents returned. Do not estimate a count the run did not report.',
+    trigger: 'manual',
+    status: 'active',
+    created_by: '7013',
+    created_by_name: 'System Admin',
+    created_at: '2026-11-30T12:00:00.000Z',
+    updated_at: '2026-11-30T12:00:00.000Z',
+  },
+  // Time Table pipeline — ids match the `agent_id` of each step in the backend TimetableSequencePipeline.
+  {
+    id: 'agt_tt_data_reader',
+    name: 'Timetable Data Reader',
+    description:
+      'Step 1 of the Time Table pipeline. Reads every timetable entry of the academic year with its periods, subjects, teachers, standards and divisions, and checks the register is complete. Changes nothing.',
+    module: 'timetable',
+    tenant_id: '1',
+    tools_allowed: ['timetable.schedule'],
+    instructions:
+      'Read only. Report exactly the entries the database holds and how many there are. Hand off: Agent 2 receives every entry and its class, subject and teacher ids.',
+    trigger: 'manual',
+    status: 'active',
+    created_by: '7013',
+    created_by_name: 'System Admin',
+    created_at: '2026-11-30T09:00:00.000Z',
+    updated_at: '2026-11-30T09:00:00.000Z',
+  },
+  {
+    id: 'agt_tt_kg_analyst',
+    name: 'Timetable Knowledge Graph Analyst',
+    description:
+      'Step 2 of the Time Table pipeline. Checks each timetabled standard, subject, division and teacher against the Knowledge Graph and lists every relationship the graph does not have. Changes nothing.',
+    module: 'timetable',
+    tenant_id: '1',
+    tools_allowed: ['timetable.schedule'],
+    instructions:
+      'Read only. A relationship that is not in the graph is reported missing, never assumed. Hand off: Agent 3 receives the entries and the graph agreement.',
+    trigger: 'manual',
+    status: 'active',
+    created_by: '7013',
+    created_by_name: 'System Admin',
+    created_at: '2026-11-30T09:00:00.000Z',
+    updated_at: '2026-11-30T09:00:00.000Z',
+  },
+  {
+    id: 'agt_tt_validator',
+    name: 'Timetable Validation Agent',
+    description:
+      'Step 3 of the Time Table pipeline. Finds teacher clashes, double-booked classes, overlapping periods, subjects not allocated to a standard and classes with no timetable, and re-checks the clashes against the database. Changes nothing.',
+    module: 'timetable',
+    tenant_id: '1',
+    tools_allowed: ['timetable.schedule', 'timetable.conflicts'],
+    instructions:
+      'Read only. The table records no room: never report a room conflict. Two rows for the same class are a merged or split session, not a clash. Hand off: Agent 4 receives the issues.',
+    trigger: 'manual',
+    status: 'active',
+    created_by: '7013',
+    created_by_name: 'System Admin',
+    created_at: '2026-11-30T09:00:00.000Z',
+    updated_at: '2026-11-30T09:00:00.000Z',
+  },
+  {
+    id: 'agt_tt_recommender',
+    name: 'Timetable Recommendation Agent',
+    description:
+      'Step 4 of the Time Table pipeline. Suggests corrections built only from who is actually free and which slots are actually empty, each re-checked in the database. Never changes the timetable.',
+    module: 'timetable',
+    tenant_id: '1',
+    tools_allowed: ['timetable.schedule'],
+    instructions:
+      'Suggest a teacher or slot only when no entry books it. Every suggestion needs an authorised person. Hand off: Agent 5 receives the recommendations and the unresolved issues.',
+    trigger: 'manual',
+    status: 'active',
+    created_by: '7013',
+    created_by_name: 'System Admin',
+    created_at: '2026-11-30T09:00:00.000Z',
+    updated_at: '2026-11-30T09:00:00.000Z',
+  },
+  {
+    id: 'agt_tt_summary',
+    name: 'Timetable Summary Agent',
+    description:
+      'Step 5 of the Time Table pipeline. Writes the cycle report: coverage, conflicts, validation results, recommendations, unresolved issues and the graph queries used. Changes nothing.',
+    module: 'timetable',
+    tenant_id: '1',
+    tools_allowed: ['timetable.schedule'],
+    instructions:
+      'Summarise only what the earlier agents returned. Do not estimate a count the run did not report.',
+    trigger: 'manual',
+    status: 'active',
+    created_by: '7013',
+    created_by_name: 'System Admin',
+    created_at: '2026-11-30T09:00:00.000Z',
+    updated_at: '2026-11-30T09:00:00.000Z',
   },
   {
     id: "agt_users_directory_reader",
@@ -663,8 +1246,14 @@ function mergeWithBaseline(agents: Agent[], tenantId?: string): Agent[] {
   return Array.from(map.values());
 }
 
+/**
+ * A module whose agents are a backend pipeline lists exactly those agents (see pipeline-modules.ts). Any other agent
+ * record under the module — an old standalone tool agent, a duplicate — is not part of the automation and is never
+ * listed. Nothing is deleted.
+ */
 function applyAgentFilter(agents: Agent[], tenantId: string, filter?: AgentListFilter): Agent[] {
   return agents
+    .filter((agent) => !PIPELINE_AGENT_IDS[agent.module] || PIPELINE_AGENT_IDS[agent.module].includes(agent.id))
     .filter((agent) => !tenantId || agent.tenant_id === tenantId || agent.tenant_id === '1')
     .filter((agent) => !filter?.module || agent.module === filter.module)
     .filter((agent) => !filter?.status || agent.status === filter.status)
@@ -674,7 +1263,10 @@ function applyAgentFilter(agents: Agent[], tenantId: string, filter?: AgentListF
 function applyRunFilter(runs: AgentRun[], tenantId: string, filter?: RunListFilter): AgentRun[] {
   const limit = filter?.limit && filter.limit > 0 ? filter.limit : 200;
   return runs
-    .filter((run) => !tenantId || run.tenant_id === tenantId || run.tenant_id === '1')
+    // A pipeline module's runs come only from the backend's own execution records (see pipeline-history.ts).
+    .filter((run) => !PIPELINE_RUN_MODULES[run.module])
+    // These modules never borrow another institute's rows, not even the shared tenant-1 baseline.
+    .filter((run) => !tenantId || run.tenant_id === tenantId || (run.tenant_id === '1' && !STRICT_TENANT_MODULES.has(run.module)))
     .filter((run) => !filter?.module || run.module === filter.module)
     .filter((run) => !filter?.agentId || run.agent_id === filter.agentId)
     .sort((a, b) => b.started_at.localeCompare(a.started_at))
@@ -877,6 +1469,14 @@ async function fetchDbRuns(tenantId: string, filter?: RunListFilter): Promise<Ag
         mod = 'fees';
         agtId = 'agt_fees_evidence_analyst';
         agtName = 'Collection Evidence & Reminder History Analyst';
+      } else if (key === 'agt_fees_reminder_delivery' || key === 'fees_pipeline_step_4') {
+        mod = 'fees';
+        agtId = 'agt_fees_reminder_delivery';
+        agtName = 'Reminder Delivery Agent';
+      } else if (key === 'agt_fees_summary_master' || key === 'fees.cycle_summary' || key === 'fees_pipeline_step_5') {
+        mod = 'fees';
+        agtId = 'agt_fees_summary_master';
+        agtName = 'Automation Summary Agent';
       } else if (key === 'fees.send_reminders' || key === 'fees.draft_reminder' || key === 'agt_fees_reminder_drafter' || key === 'fees_pipeline_step_3') {
         mod = 'fees';
         agtId = 'agt_fees_reminder_drafter';
@@ -1126,8 +1726,19 @@ export class JsonFileAgentStore implements AgentStore {
 /**
  * The process-wide store the API routes use.
  */
+/**
+ * The store lives on `globalThis` so every route shares one instance — but a hot reload keeps that old instance, with the
+ * old class and the old agent / run filters, alive after this file changes. The version below changes whenever the rules
+ * for which agents and runs are listed change, so a stale instance is replaced instead of silently serving old behaviour.
+ */
+const STORE_CODE_VERSION = 'pipeline-agents-and-backend-runs-v7';
+
 export function getAgentStore(): AgentStore {
-  const holder = globalThis as typeof globalThis & { __agentStore?: AgentStore };
+  const holder = globalThis as typeof globalThis & { __agentStore?: AgentStore; __agentStoreVersion?: string };
+  if (holder.__agentStore && holder.__agentStoreVersion !== STORE_CODE_VERSION) {
+    holder.__agentStore = undefined;
+  }
+  holder.__agentStoreVersion = STORE_CODE_VERSION;
   if (!holder.__agentStore) {
     const filePath = (process.env.AGENTS_STORE_PATH || '').trim() || path.join(process.cwd(), '.data', 'agents.json');
     holder.__agentStore = new JsonFileAgentStore(filePath);

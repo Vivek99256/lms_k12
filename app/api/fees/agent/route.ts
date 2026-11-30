@@ -1,4 +1,5 @@
 import { type NextRequest, NextResponse } from 'next/server';
+import { PIPELINE_RUN_MODULES } from '@/lib/agents/pipeline-modules';
 import { getAgentStore } from '@/lib/agents/store';
 import { readRequestSession } from '@/lib/agents/acting-user';
 import { ensureClockSafeMcpToken, mintMcpToken } from '@/lib/security/session-token';
@@ -77,9 +78,14 @@ export async function GET(request: NextRequest) {
     if (actionParam === 'eso') action = 'eso';
     else if (actionParam === 'standards') action = 'standards';
     else if (actionParam === 'students') action = 'students';
+    else if (actionParam === 'channels') action = 'channels';
+    else if (actionParam === 'delivery-history') action = 'delivery-history';
+    else if (actionParam === 'history') action = 'history';
+    else if (actionParam === 'delivery-run') action = 'delivery-run';
+    else if (actionParam === 'message-activity') action = 'message-activity';
 
     const qs = new URLSearchParams();
-    for (const key of ['academic_year', 'explicit_academic_year', 'include_latest', 'limit', 'standard_id']) {
+    for (const key of ['academic_year', 'explicit_academic_year', 'include_latest', 'limit', 'standard_id', 'cycles', 'run_id', 'channel']) {
       const v = request.nextUrl.searchParams.get(key);
       if (v) qs.set(key, v);
     }
@@ -103,6 +109,8 @@ export async function POST(request: NextRequest) {
     else if (actionParam === 'interval') path = 'interval';
     else if (actionParam === 'run-now') path = 'run-now';
     else if (actionParam === 'send') path = 'send';
+    else if (actionParam === 'channels') path = 'channels';
+    else if (actionParam === 'approve-delivery') path = 'approve-delivery';
 
     const { upstream, json } = await forward(request, path, 'POST', body);
 
@@ -110,7 +118,9 @@ export async function POST(request: NextRequest) {
     // Each response carries the ONE step that request ran (`step_result`); the final response also
     // embeds all three in `pipeline_execution`, which would duplicate the earlier rows, so only the
     // single step is recorded.
-    if (actionParam === 'pipeline' && (upstream.ok || upstream.status === 422)) {
+    // Fees' run log is read from the backend's own step records (ai_agent_runs), which include cycles no browser drove;
+    // a second, browser-only copy here would only duplicate them.
+    if (actionParam === 'pipeline' && (upstream.ok || upstream.status === 422) && !PIPELINE_RUN_MODULES.fees) {
       try {
         const session = readRequestSession(request);
         const stepResult = json.data?.report?.step_result ?? json.errors?.details?.step_result;

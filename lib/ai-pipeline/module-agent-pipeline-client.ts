@@ -8,7 +8,7 @@ import type { IntelligenceContext } from '@/lib/intelligence/client';
  * `agents()`. Nothing here supplies data: every count, row and check is the backend's.
  */
 
-export type PipelineModule = 'users' | 'attendance';
+export type PipelineModule = 'users' | 'attendance' | 'fees' | 'exam' | 'timetable' | 'admission' | 'transport' | 'inventory';
 
 export interface PipelineGateCheck {
   status: 'passed' | 'failed';
@@ -43,6 +43,10 @@ export interface PipelineTable {
   rows: Array<Record<string, string | number | null>>;
   total: number;
   note?: string | null;
+  /** Draw bars from these row fields (label, numeric value, unit) above the table. */
+  chart?: { label: string; value: string; unit?: string } | null;
+  /** The table is data the agent hands to the next agent. */
+  handoff?: boolean;
 }
 
 export interface PipelineStepResult {
@@ -85,6 +89,21 @@ export interface PipelineFinalOutput {
   persist_error?: string;
   drafts?: PipelineDraft[];
   queue?: PipelineQueueItem[];
+  /** Exam and Time Table: the headline facts of the report, recommendations to review and what has no safe suggestion. */
+  report?: Record<string, unknown>;
+  /** Exam: the report in plain-language sections, and the detail tables behind it. */
+  sections?: string[];
+  report_tables?: PipelineTable[];
+  recommendations?: PipelineRecommendation[];
+  unresolved?: Array<{ severity: string; issue: string; why: string }>;
+}
+
+export interface PipelineRecommendation {
+  priority: string;
+  action: string;
+  issue: string;
+  type?: string;
+  options: string[];
 }
 
 /** What one `step` request returns (`data.report`). */
@@ -230,6 +249,49 @@ export async function getPipelineState(module: PipelineModule, context: Intellig
   return (await read<{ state: PipelineState }>(res)).state;
 }
 
+/** One line of an Admission / Transport / Inventory agent's action ledger. */
+export interface LedgerAction {
+  action_id: string;
+  type: 'work_item' | 'approval_request';
+  status: 'completed' | 'pending_approval' | 'approved' | 'rejected';
+  priority: 'high' | 'medium' | 'low';
+  title: string;
+  record: string;
+  detail: string;
+  owner: string;
+  due: string;
+  steps: string[];
+  draft: string | null;
+  result: string;
+  prepared_by: string;
+  run_id: string;
+  created_at?: string;
+  decided_by_name?: string;
+  decided_at?: string;
+  note?: string;
+  official_record_changed: boolean;
+  message_sent: boolean;
+  history: { status: string; at: string; by: string; note: string }[];
+  updated_at?: string | null;
+  first_seen?: string | null;
+}
+
+export interface LedgerActions {
+  counts: { completed: number; pending_approval: number; approved: number; rejected: number; total: number };
+  actions: LedgerAction[];
+}
+
+export async function getPipelineActions(module: PipelineModule, context: IntelligenceContext, status = ''): Promise<LedgerActions> {
+  const res = await fetch(`/api/ai-pipeline/${module}?action=actions&limit=300${status ? `&status=${status}` : ''}`, { method: 'GET', headers: headers(context), cache: 'no-store' });
+  return read<LedgerActions>(res);
+}
+
+/** An administrator's decision on ONE pending action. The agent never decides for them. */
+export async function decidePipelineAction(module: PipelineModule, context: IntelligenceContext, actionId: string, decision: 'approve' | 'reject', note = ''): Promise<LedgerAction> {
+  const res = await fetch(`/api/ai-pipeline/${module}?action=decide-action`, { method: 'POST', headers: headers(context), body: JSON.stringify({ action_id: actionId, decision, note }), cache: 'no-store' });
+  return (await read<{ action: LedgerAction }>(res)).action;
+}
+
 export async function getPipelineEso(module: PipelineModule, context: IntelligenceContext): Promise<PipelineEso> {
   const res = await fetch(`/api/ai-pipeline/${module}?action=eso`, { method: 'GET', headers: headers(context), cache: 'no-store' });
   return (await read<{ eso: PipelineEso }>(res)).eso;
@@ -318,6 +380,12 @@ export interface PipelineOutput {
     drafts?: PipelineDraft[];
     queue?: PipelineQueueItem[];
     active_accounts?: number;
+    /** Exam and Time Table. */
+    report?: Record<string, unknown>;
+    sections?: string[];
+    report_tables?: PipelineTable[];
+    recommendations?: PipelineRecommendation[];
+    unresolved?: Array<{ severity: string; issue: string; why: string }>;
   };
   steps: Array<{
     step: number;
@@ -362,6 +430,53 @@ export interface PipelineOutputs {
   module: PipelineModule;
   outputs: PipelineOutput[];
   roster: PipelineRosterAgent[];
+}
+
+/** One persisted agent execution, exactly as the backend stored it (works for cycles the browser ran and cycles the worker ran). */
+export interface PipelineRunStep {
+  step: number;
+  agent_id: string;
+  agent_name: string;
+  status: 'completed' | 'failed';
+  started_at: string | null;
+  finished_at: string | null;
+  duration_ms: number;
+  tool: string | null;
+  input: Record<string, unknown>;
+  records: { fetched: number; processed: number; produced: number } | null;
+  metrics: Array<{ label: string; value: string | number }>;
+  findings: string[];
+  sources: string[];
+  actions: PipelineAction[];
+  tables: PipelineTable[];
+  gate: PipelineGate | null;
+  received: PipelineHandoff | null;
+}
+
+export interface PipelineRunDetail {
+  pipeline_run_id: string;
+  started_at: string | null;
+  last_activity_at: string | null;
+  started_by: { id: number | null; name: string | null };
+  academic_year: number | null;
+  steps: PipelineRunStep[];
+  final: PipelineFinalOutput | null;
+  complete: boolean;
+  failed: boolean;
+  step_count: number;
+}
+
+export interface PipelineRunView {
+  module: string;
+  agents: PipelineAgentSpec[];
+  automation: PipelineAutomation;
+  run: PipelineRunDetail | null;
+}
+
+export async function getPipelineRun(module: PipelineModule, context: IntelligenceContext, runId?: string): Promise<PipelineRunView> {
+  const qs = runId ? `&run_id=${encodeURIComponent(runId)}` : '';
+  const res = await fetch(`/api/ai-pipeline/${module}?action=run${qs}`, { method: 'GET', headers: headers(context), cache: 'no-store' });
+  return read<PipelineRunView>(res);
 }
 
 export async function getPipelineOutputs(module: PipelineModule, context: IntelligenceContext, limit = 5): Promise<PipelineOutputs> {
