@@ -8,6 +8,7 @@ import {
   type ApiStatusPayload,
   type FeesSession,
 } from '@/app/fees/_lib/fees-api';
+import type { AttentionItem } from '@/app/modules/_components/attention-cards';
 
 /**
  * Client for the Library dashboard aggregate endpoint.
@@ -45,6 +46,8 @@ export type RecentIssueRow = {
 };
 
 export type LibraryDashboardPayload = ApiStatusPayload & {
+  /** Who this view is shaped for. When `people` is false the server sent no named people. */
+  audience?: { role: string; view: string; label: string; note: string; people: boolean };
   context: { sub_institute_id: number; syear: number; generated_at: string };
   summary: LibraryDashboardSummary;
   items_by_material_type: MaterialTypeRow[];
@@ -101,6 +104,74 @@ export async function fetchLibraryDashboardSummary(
   }
 
   assertApiSuccess(payload, "Couldn't load the library dashboard summary. Try again.");
+
+  return payload;
+}
+
+/* ---------------------------------------------------------------- insights */
+
+/**
+ * The Library dashboard's briefing: what needs the librarian first, how borrowing is going, how late the overdue books are and
+ * which titles are read most.
+ *
+ * Backend: next_lms_erp LibraryDashboardApiController::insights (POST /api/library-dashboard/insights). School, year and the
+ * caller come from the login token. It reads the circulation register the summary and the assistant's library.circulation tool
+ * read, so the figures agree. When names are not for the reader (`audience.people` false) `overdue_books` arrives empty.
+ */
+export type LibraryInsights = ApiStatusPayload & {
+  available: boolean;
+  /** Why there is nothing to show, when `available` is false. */
+  reason?: string;
+  audience?: { role: string; view: string; label: string; note: string; people: boolean };
+  kpis?: {
+    titles: number;
+    copies: number;
+    loans: number;
+    borrowers: number;
+    on_loan: number;
+    overdue: number;
+    due_week: number;
+    longest_late: number | null;
+    issued_30: number;
+    issued_prev_30: number;
+    returned_30: number;
+  };
+  ageing?: Array<{ label: string; count: number }>;
+  series?: Array<{ month: string; label: string; issued: number; returned: number }>;
+  top_titles?: Array<{ book_id: number; title: string; issues: number }>;
+  overdue_books?: Array<{ id: number; title: string; student: string; due_on: string; days_late: number }>;
+  attention?: AttentionItem[];
+};
+
+export async function fetchLibraryInsights(session: FeesSession, signal?: AbortSignal): Promise<LibraryInsights> {
+  const headers = new Headers();
+  headers.set('Accept', 'application/json');
+  headers.set('Content-Type', 'application/json');
+  headers.set('X-Requested-With', 'XMLHttpRequest');
+  if (session.token) headers.set('Authorization', `Bearer ${session.token}`);
+
+  const response = await fetch(`${getApiBaseUrl(session)}/api/library-dashboard/insights`, {
+    method: 'POST',
+    signal,
+    headers,
+    cache: 'no-store',
+    body: JSON.stringify({ type: 'JSON' }),
+  });
+
+  const text = await response.text();
+  let payload: LibraryInsights;
+
+  try {
+    payload = JSON.parse(text) as LibraryInsights;
+  } catch {
+    throw new Error(`The library briefing returned an invalid response (${response.headers.get('content-type') || 'unknown content type'}).`);
+  }
+
+  if (!response.ok) {
+    throw new Error(readString(asRecord(payload).message) || "Couldn't load the library briefing. Try again.");
+  }
+
+  assertApiSuccess(payload, "Couldn't load the library briefing. Try again.");
 
   return payload;
 }

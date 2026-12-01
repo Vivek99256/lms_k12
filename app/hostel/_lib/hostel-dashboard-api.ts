@@ -42,6 +42,8 @@ export type CategoryCountRow = {
 };
 
 export type HostelDashboardPayload = ApiStatusPayload & {
+  /** Who this view is shaped for. When `people` is false the server sent no named people. */
+  audience?: { role: string; view: string; label: string; note: string; people: boolean };
   context: { sub_institute_id: number; syear: number; generated_at: string };
   summary: HostelDashboardSummary;
   allocations_by_hostel: HostelCountRow[];

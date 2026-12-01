@@ -51,6 +51,17 @@ function percent(part: number, whole: number): string {
   return `${value >= 10 ? Math.round(value) : Number(value.toFixed(1))}%`;
 }
 
+/**
+ * Collected against a month's demand. Receipts dated to a month can exceed that month's own demand (advance payments, or
+ * arrears paid late into it), and "3254%" says nothing a bursar can use, so above 100% it says what it is.
+ */
+function againstDemand(collected: number, demand: number): string {
+  if (demand <= 0) return collected > 0 ? 'no demand this month' : '—';
+  if (collected > demand) return 'above this month\'s demand';
+
+  return percent(collected, demand);
+}
+
 /* ------------------------------------------------------------------ tooltip */
 
 type TipState = { x: number; y: number; rows: ReactNode } | null;
@@ -185,8 +196,10 @@ function DataTable({ head, rows }: { head: string[]; rows: (string | number)[][]
  * Bucket count is tenant-dependent (contract §3): a `yearly_fees` tenant
  * returns one row, monthly tenants up to twelve. Never assume 12.
  */
-export function CollectionVsTargetChart({ rows }: { rows: CollectionVsTargetRow[] }) {
+export function CollectionVsTargetChart({ rows: allRows }: { rows: CollectionVsTargetRow[] }) {
   const [tip, setTip] = useState<TipState>(null);
+  // A month with neither demand nor receipts has nothing to show, and twelve empty rows is what left the card mostly white.
+  const rows = allRows.filter((row) => row.target_amount > 0 || row.collected_amount > 0);
   const maxTarget = Math.max(...rows.map((row) => row.target_amount), 0);
 
   return (
@@ -215,14 +228,14 @@ export function CollectionVsTargetChart({ rows }: { rows: CollectionVsTargetRow[
                       <span className="tabular-nums">{lakh(row.target_amount)}</span>
                       {' · '}
                       <span className="tabular-nums">
-                        {percent(row.collected_amount, row.target_amount)}
+                        {againstDemand(row.collected_amount, row.target_amount)}
                       </span>
                     </span>
                   </div>
 
                   <div
                     tabIndex={0}
-                    aria-label={`${row.month_label}: collected ${inr(row.collected_amount)} of target ${inr(row.target_amount)}, ${percent(row.collected_amount, row.target_amount)}`}
+                    aria-label={`${row.month_label}: collected ${inr(row.collected_amount)} of target ${inr(row.target_amount)}, ${againstDemand(row.collected_amount, row.target_amount)}`}
                     className="flex h-6 items-center rounded outline-none focus-visible:ring-2 focus-visible:ring-slate-400"
                     onPointerMove={(event) =>
                       setTip({
@@ -243,7 +256,7 @@ export function CollectionVsTargetChart({ rows }: { rows: CollectionVsTargetRow[
                             />
                             <TipRow
                               label="collection rate"
-                              value={percent(row.collected_amount, row.target_amount)}
+                              value={againstDemand(row.collected_amount, row.target_amount)}
                             />
                           </>
                         ),
@@ -290,7 +303,7 @@ function collectionVsTargetTable(rows: CollectionVsTargetRow[]) {
       row.month_label,
       inr(row.target_amount),
       inr(row.collected_amount),
-      percent(row.collected_amount, row.target_amount),
+      againstDemand(row.collected_amount, row.target_amount),
     ]),
   };
 }
@@ -307,9 +320,13 @@ function collectionVsTargetTable(rows: CollectionVsTargetRow[]) {
  * is the real story, so it is not exaggerated. The legend, tooltip and table
  * carry the exact values.
  */
-export function HeadwiseChart({ rows }: { rows: HeadwiseRow[] }) {
+const HEADS_SHOWN = 10;
+
+export function HeadwiseChart({ rows: allRows }: { rows: HeadwiseRow[] }) {
   const [tip, setTip] = useState<TipState>(null);
-  const maxTarget = Math.max(...rows.map((row) => row.target_amount), 0);
+  const [showAll, setShowAll] = useState(false);
+  const rows = showAll ? allRows : allRows.slice(0, HEADS_SHOWN);
+  const maxTarget = Math.max(...allRows.map((row) => row.target_amount), 0);
 
   return (
     <ChartCard
@@ -328,6 +345,15 @@ export function HeadwiseChart({ rows }: { rows: HeadwiseRow[] }) {
         <EmptyPlot label="No fee heads for this selection." />
       ) : (
         <>
+          {allRows.length > HEADS_SHOWN ? (
+            <button
+              type="button"
+              onClick={() => setShowAll((value) => !value)}
+              className="mb-3 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-slate-600 hover:bg-slate-50 focus-visible:ring-2 focus-visible:ring-slate-400 focus-visible:outline-none"
+            >
+              {showAll ? `Show the first ${HEADS_SHOWN}` : `Show all ${allRows.length} fee heads`}
+            </button>
+          ) : null}
           <ul className="space-y-3">
             {rows.map((row) => {
               const width = maxTarget > 0 ? (row.target_amount / maxTarget) * 100 : 0;
@@ -604,6 +630,7 @@ export function FeesCharts({
   const showHeadwise = isVisible('chart.headwise');
   const showModes = isVisible('chart.payment_mode_mix');
   const columns = CHART_COLUMNS[[showCollection, showHeadwise, showModes].filter(Boolean).length];
+  const chartColumns = (showCollection || showModes) && showHeadwise ? 'xl:grid-cols-2' : '';
 
   return (
     <section className="fees-viz space-y-3">
@@ -648,7 +675,7 @@ export function FeesCharts({
 
       <div
         id={panelId}
-        className={`grid grid-cols-1 gap-4 transition-opacity ${columns} ${
+        className={`grid grid-cols-1 items-start gap-4 transition-opacity ${showTable ? columns : chartColumns} ${
           stale ? 'opacity-60' : 'opacity-100'
         }`}
       >
@@ -678,9 +705,13 @@ export function FeesCharts({
           </>
         ) : (
           <>
-            {showCollection ? <CollectionVsTargetChart rows={collectionVsTarget} /> : null}
+            {showCollection || showModes ? (
+              <div className="space-y-4">
+                {showCollection ? <CollectionVsTargetChart rows={collectionVsTarget} /> : null}
+                {showModes ? <PaymentModeMixChart rows={paymentModeMix} /> : null}
+              </div>
+            ) : null}
             {showHeadwise ? <HeadwiseChart rows={headwise} /> : null}
-            {showModes ? <PaymentModeMixChart rows={paymentModeMix} /> : null}
           </>
         )}
       </div>
