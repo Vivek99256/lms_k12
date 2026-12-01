@@ -23,6 +23,7 @@ import { DocumentDetailPanel } from '@/app/documents/_components/document-detail
 import { UploadReviewModal } from '@/app/documents/_components/upload-review-modal';
 import { TrashDialog } from '@/app/documents/_components/trash-dialog';
 import { QuestionPapersPanel } from '@/app/documents/_components/question-papers-panel';
+import { ImageLibraryPanel } from '@/app/documents/_components/image-library-panel';
 import {
   IdmsApi,
   type BrowseTreeItem,
@@ -45,7 +46,11 @@ import {
  * a tree number or a snippet that was fetched first and filtered after.
  */
 
-type LibraryTab = 'library' | 'question-papers' | 'audit';
+/**
+ * `images` is the Image Library: pictures for decks and videos. It sits on this screen as a tab but is a separate system
+ * (own tables, API, search and storage); nothing below this file's `images` branch touches documents.
+ */
+type LibraryTab = 'library' | 'images' | 'question-papers' | 'audit';
 
 /** The structured filters a chip can carry. Keys are search-service params. */
 interface ActiveFilters {
@@ -195,14 +200,15 @@ export function IdmsLibrary() {
   const [tab, setTab] = useState<LibraryTab>('library');
   const [focusJob, setFocusJob] = useState<string | null>(null);
 
-  // A notification links to ?tab=question-papers&job=<id>; honour it once on arrival.
+  // A notification links to ?tab=question-papers&job=<id>, and ?tab=images opens the Image Library; honour either once on arrival.
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
-    if (params.get('tab') === 'question-papers') {
+    const requested = params.get('tab');
+    if (requested === 'images' || requested === 'question-papers') {
       // eslint-disable-next-line react-hooks/set-state-in-effect -- the URL is only readable after hydration
-      setTab('question-papers');
+      setTab(requested);
       const job = params.get('job');
-      if (job && /^[0-9a-f-]{36}$/i.test(job)) setFocusJob(job);
+      if (requested === 'question-papers' && job && /^[0-9a-f-]{36}$/i.test(job)) setFocusJob(job);
     }
   }, []);
   const [query, setQuery] = useState('');
@@ -358,24 +364,33 @@ export function IdmsLibrary() {
       <Toaster />
       <PageHeader
         title="Document Library"
-        description="Upload once and the system reads, classifies, tags and files it. Search by name, tag, metadata or plain English."
+        description={
+          tab === 'images'
+            ? 'Real, licensed pictures for slides and videos. Search by what a picture shows, filter by topic, and see how each one may be used.'
+            : 'Upload once and the system reads, classifies, tags and files it. Search by name, tag, metadata or plain English.'
+        }
         action={
-          <div className="flex gap-2">
-            <Button variant="outline" onClick={() => setTrashOpen(true)}>
-              <Trash2 className="mr-2 size-4" />
-              Trash
-            </Button>
-            <Button onClick={() => setUploadOpen(true)} className="bg-indigo-600 hover:bg-indigo-700 text-white">
-              <UploadCloud className="mr-2 size-4" />
-              Upload documents
-            </Button>
-          </div>
+          // The Images tab has its own Add picture button: documents' Trash and Upload do not apply to it.
+          tab === 'images' ? undefined : (
+            <div className="flex gap-2">
+              <Button variant="outline" onClick={() => setTrashOpen(true)}>
+                <Trash2 className="mr-2 size-4" />
+                Trash
+              </Button>
+              <Button onClick={() => setUploadOpen(true)} className="bg-indigo-600 hover:bg-indigo-700 text-white">
+                <UploadCloud className="mr-2 size-4" />
+                Upload documents
+              </Button>
+            </div>
+          )
         }
       />
 
-      {error && <InlineMessage type="error" text={error} />}
-      {uploadNotice && <InlineMessage type={uploadNotice.type} text={uploadNotice.text} />}
+      {tab !== 'images' && error && <InlineMessage type="error" text={error} />}
+      {tab !== 'images' && uploadNotice && <InlineMessage type={uploadNotice.type} text={uploadNotice.text} />}
 
+      {/* This box searches DOCUMENTS. The Images tab has its own search, so it is not shown there. */}
+      {tab !== 'images' && (
       <section className="rounded-lg border border-slate-200 bg-white p-4 shadow-sm">
         <div className="flex flex-col gap-2 md:flex-row">
           <div className="relative flex-1">
@@ -427,9 +442,10 @@ export function IdmsLibrary() {
           </div>
         )}
       </section>
+      )}
 
       <div className="flex gap-1 border-b border-slate-200">
-        {(['library', 'question-papers', 'audit'] as LibraryTab[]).map((value) => (
+        {(['library', 'images', 'question-papers', 'audit'] as LibraryTab[]).map((value) => (
           <button
             key={value}
             type="button"
@@ -441,7 +457,7 @@ export function IdmsLibrary() {
                 : 'border-transparent text-slate-500 hover:text-slate-800'
             }`}
           >
-            {value === 'library' ? 'Library' : value === 'question-papers' ? 'Question papers' : 'Activity'}
+            {value === 'library' ? 'Library' : value === 'images' ? 'Images' : value === 'question-papers' ? 'Question papers' : 'Activity'}
           </button>
         ))}
       </div>
@@ -620,6 +636,8 @@ export function IdmsLibrary() {
             )}
           </section>
         </div>
+      ) : tab === 'images' ? (
+        <ImageLibraryPanel />
       ) : tab === 'question-papers' ? (
         <QuestionPapersPanel focusJobId={focusJob} />
       ) : (
