@@ -23,6 +23,7 @@ import {
 } from 'lucide-react';
 
 import { usePermissions } from '@/app/hooks/usePermission';
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import {
   createWorkflow,
   deleteWorkflow,
@@ -277,7 +278,7 @@ export function WorkflowConsole({ module: pinnedModule, breadcrumb, title, descr
         <ComponentFilter components={componentsOfModule} selected={componentKey} onSelect={setComponentKey} counts={componentCounts} />
       )}
 
-      {moduleKey === 'fees' && <FeesKgIntelligenceWidget />}
+      {/* Moved to Fees → Recommendation (FeesRecommendationScreen) by request — this tab no longer mounts it. */}
 
       {summary && (
         <StatTiles
@@ -658,7 +659,14 @@ function Unavailable({ reason }: { reason: string }) {
  */
 type FeesPanelKey = 'families' | 'arrears' | 'queue' | 'escalation';
 
-function FeesKgIntelligenceWidget() {
+/**
+ * Exported so Fees → Recommendation can embed this widget directly — it
+ * moved there from this module's own Workflow tab (where it used to mount
+ * unconditionally below) by request, and is fully self-contained (no props,
+ * manages its own fetch/state), so embedding it elsewhere needed no other
+ * change here beyond this export and removing its old mount point.
+ */
+export function FeesKgIntelligenceWidget() {
   const [data, setData] = useState<FeesIntelligenceData | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
@@ -761,13 +769,13 @@ function FeesKgIntelligenceWidget() {
           {!loading && !error && data && (
             <>
               {/*
-                Two separate grid rows, each followed immediately by its own
-                drill-down panel(s) — not one grid of all six cards with every
-                panel pooled below it. A panel used to render after the WHOLE
-                grid regardless of which card opened it, so opening row 1's
-                "Family & Sibling Groups" panel appeared below row 2 too,
-                forcing a scroll past cards the operator never touched. Now
-                each row's expand target lands right under that same row.
+                Two grid rows, kept as separate blocks (an earlier version
+                pooled all six cards into one grid, which put every
+                drill-down below the whole grid regardless of which card
+                opened it). The drill-downs themselves are now popups
+                (Dialog, below), not inline sections, so this split no
+                longer changes where a panel appears — only the row
+                structure for the cards themselves.
               */}
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
                 <div className="animate-in fade-in-0 slide-in-from-bottom-2 [--tw-animation-duration:350ms] [animation-fill-mode:backwards] rounded-xl border border-slate-200/80 bg-white p-3 shadow-xs transition-all duration-150 hover:shadow-md hover:border-indigo-200/80">
@@ -829,21 +837,36 @@ function FeesKgIntelligenceWidget() {
               </div>
 
               {/* Row 1's drill-downs — right under row 1, never under row 2. */}
-              {activePanel === 'families' && data.siblings.available && (
-                <div className="animate-in fade-in-0 slide-in-from-top-2 [--tw-animation-duration:300ms] mt-3 rounded-xl border border-indigo-100 bg-white p-3">
-                  <FamilyGroupsPanel
-                    ambiguous={data.siblings.ambiguous}
-                    chainActiveConcession={chainActiveConcession}
-                    refreshToken={refreshToken}
-                    onRequestConcession={openConcessionDialog}
-                    focusAnchor={focusAnchor}
-                    onClearFocus={() => setFocusAnchor(null)}
-                  />
-                </div>
-              )}
+              {/*
+                These four drill-downs open as a popup (Dialog), not inline —
+                a Radix Dialog portals to the document body regardless of
+                where it's mounted in the tree, so keeping them here (rather
+                than moving them next to each row) doesn't affect where they
+                visually appear; it only matters for `activePanel` wiring.
+              */}
+              <Dialog open={activePanel === 'families'} onOpenChange={(open) => !open && setActivePanel(null)}>
+                <DialogContent className="max-w-4xl max-h-[85vh] overflow-y-auto">
+                  <DialogHeader>
+                    <DialogTitle>Family & Sibling Groups</DialogTitle>
+                  </DialogHeader>
+                  {data.siblings.available && (
+                    <FamilyGroupsPanel
+                      ambiguous={data.siblings.ambiguous}
+                      chainActiveConcession={chainActiveConcession}
+                      refreshToken={refreshToken}
+                      onRequestConcession={openConcessionDialog}
+                      focusAnchor={focusAnchor}
+                      onClearFocus={() => setFocusAnchor(null)}
+                    />
+                  )}
+                </DialogContent>
+              </Dialog>
 
-              {activePanel === 'arrears' && (
-                <div className="animate-in fade-in-0 slide-in-from-top-2 [--tw-animation-duration:300ms] mt-3 rounded-xl border border-indigo-100 bg-white p-3">
+              <Dialog open={activePanel === 'arrears'} onOpenChange={(open) => !open && setActivePanel(null)}>
+                <DialogContent className="max-w-4xl max-h-[85vh] overflow-y-auto">
+                  <DialogHeader>
+                    <DialogTitle>Largest Fee Arrears</DialogTitle>
+                  </DialogHeader>
                   <ArrearsRankedPanel
                     chainActiveConcession={chainActiveConcession}
                     refreshToken={refreshToken}
@@ -853,14 +876,19 @@ function FeesKgIntelligenceWidget() {
                       setActivePanel('families');
                     }}
                   />
-                </div>
-              )}
+                </DialogContent>
+              </Dialog>
 
-              {activePanel === 'queue' && data.concession_queue.available && (
-                <div className="animate-in fade-in-0 slide-in-from-top-2 [--tw-animation-duration:300ms] mt-3 rounded-xl border border-indigo-100 bg-white p-3">
-                  <ConcessionQueuePanel summary={data.concession_queue} refreshToken={refreshToken} onRefresh={reloadSummary} />
-                </div>
-              )}
+              <Dialog open={activePanel === 'queue'} onOpenChange={(open) => !open && setActivePanel(null)}>
+                <DialogContent className="max-w-4xl max-h-[85vh] overflow-y-auto">
+                  <DialogHeader>
+                    <DialogTitle>Concession / Refund Queue</DialogTitle>
+                  </DialogHeader>
+                  {data.concession_queue.available && (
+                    <ConcessionQueuePanel summary={data.concession_queue} refreshToken={refreshToken} onRefresh={reloadSummary} />
+                  )}
+                </DialogContent>
+              </Dialog>
 
               <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-3">
                 <div className="animate-in fade-in-0 slide-in-from-bottom-2 [--tw-animation-duration:350ms] [animation-fill-mode:backwards] rounded-xl border border-slate-200/80 bg-white p-3 shadow-xs transition-all duration-150 hover:shadow-md hover:border-indigo-200/80">
@@ -910,12 +938,14 @@ function FeesKgIntelligenceWidget() {
                 </div>
               </div>
 
-              {/* Row 2's only drill-down — right under row 2. */}
-              {activePanel === 'escalation' && data.escalation.available && (
-                <div className="animate-in fade-in-0 slide-in-from-top-2 [--tw-animation-duration:300ms] mt-3 rounded-xl border border-indigo-100 bg-white p-3">
-                  <EscalationReportPanel data={data.escalation} />
-                </div>
-              )}
+              <Dialog open={activePanel === 'escalation'} onOpenChange={(open) => !open && setActivePanel(null)}>
+                <DialogContent className="max-w-3xl max-h-[85vh] overflow-y-auto">
+                  <DialogHeader>
+                    <DialogTitle>Escalation Rule</DialogTitle>
+                  </DialogHeader>
+                  {data.escalation.available && <EscalationReportPanel data={data.escalation} />}
+                </DialogContent>
+              </Dialog>
             </>
           )}
         </div>

@@ -31,6 +31,9 @@ import {
   ModuleIntelligenceContractScreen,
 } from '@/app/_components/module-intelligence-contract';
 import { PalRecommendationScreen } from '@/app/pal/recommendation/_components/PalRecommendationScreen';
+import { ExamAssessmentRecommendationScreen } from '@/app/exam-assessment/recommendation/_components/ExamAssessmentRecommendationScreen';
+import { CurriculumPlanningRecommendationScreen } from '@/app/curriculum-planning/recommendation/_components/CurriculumPlanningRecommendationScreen';
+import { EngagementRecommendationScreen } from '@/app/engagement/recommendation/_components/EngagementRecommendationScreen';
 import { AddProcessPage } from '@/app/general/add_process/AddProcessPage';
 import { ModuleJourney } from '@/app/general/onboarding/_components/ModuleJourney';
 import { SchedulerConsole } from '@/app/platform-services/scheduler/_components/SchedulerConsole';
@@ -174,6 +177,27 @@ const KNOWLEDGE_GRAPH_CATEGORY_KEY = 'knowledge-graph';
  * `recommendationScreens` below.
  */
 const RECOMMENDATION_CATEGORY_KEY = 'recommendation';
+
+/**
+ * Which module's "Recommendation" tab renders which screen — keyed by
+ * `moduleName` exactly as the menu-category route segment spells it
+ * (hyphenated for exam-assessment/curriculum-planning, underscored for
+ * teach_learn — an existing inconsistency in this app's module keys, not
+ * something this map should paper over). A module is added here only once
+ * its own backend five-capability aggregator
+ * (`*RecommendationIntelligenceController`) actually exists.
+ */
+const RECOMMENDATION_SCREENS_BY_MODULE: Record<string, () => ReactNode> = {
+  teach_learn: () => <PalRecommendationScreen />,
+  'exam-assessment': () => <ExamAssessmentRecommendationScreen />,
+  'curriculum-planning': () => <CurriculumPlanningRecommendationScreen />,
+  engagement: () => <EngagementRecommendationScreen />,
+  // New PAL (`/pal/new/*`, module_name='new-pal') is a second Tree Strip
+  // door into the same PAL recommendation backend Teach/Learn already
+  // uses — New PAL itself (content-extraction coverage) has no distinct
+  // recommendation signal of its own to surface yet.
+  'new-pal': () => <PalRecommendationScreen />,
+};
 
 /**
  * The categories that are a console rather than a group of menus.
@@ -788,19 +812,22 @@ export function ModuleCategoryPage({
       return [];
     }
 
-    // Scoped to Teach/Learn only this phase — see the PAL Recommendation
-    // Intelligence plan. Other modules get this tab only once their own
-    // backend capability engines exist.
-    if (moduleName !== 'teach_learn') {
+    // One entry per module whose own five-capability backend
+    // (CrossModuleInsightEngine/GraphReasoningEngine/PredictiveInsightReader/
+    // NextBestActionResolver/RecommendationIntelligenceController) actually
+    // exists — other modules get this tab only once their own engines ship.
+    const screen = RECOMMENDATION_SCREENS_BY_MODULE[moduleName];
+
+    if (!screen) {
       return [];
     }
 
     return [
       {
-        id: 'pal-recommendation',
+        id: `${moduleName}-recommendation`,
         label: 'Recommendation',
         icon: Lightbulb,
-        render: () => <PalRecommendationScreen />,
+        render: screen,
       },
     ];
   }, [categoryKey, category, moduleName]);
