@@ -1,12 +1,12 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { CheckCircle2, Loader2, TriangleAlert } from 'lucide-react';
+import { CheckCircle2, Clock, Loader2, RotateCcw, TriangleAlert } from 'lucide-react';
 
 import type { IntelligenceContext } from '@/lib/intelligence/client';
 import { pendingSummary, type PendingProgress } from '@/lib/teach-learn/pending-summary';
 import { resourceKey } from '@/lib/teach-learn/pending-store';
-import { getResourceStatus, type PendingResource, type ResourceStatusItem } from '@/lib/teach-learn/catalogue-agent-client';
+import { getResourceStatus, retryResource, type PendingResource, type ResourceStatusItem } from '@/lib/teach-learn/catalogue-agent-client';
 
 const POLL_MS = 8000;
 // A deck or document takes minutes; stop asking after this long and say so rather than spin for ever.
@@ -27,6 +27,8 @@ interface Props {
   onSummary?: (text: string, progress: PendingProgress) => void;
   /** The heading above the cards. */
   title?: string;
+  /** A retried presentation is a NEW draft (new run id): the page swaps it in so a refresh tracks the new run, not the failed one. */
+  onReplace?: (previous: PendingResource, next: PendingResource) => void;
 }
 
 /**
@@ -34,9 +36,15 @@ interface Props {
  * resource is stored by the server once it passes generation and validation, and this panel only reports the truth, asking the
  * server every few seconds until each one is stored (with a link) or failed (with the reason).
  */
-export function PendingResourcesPanel({ resources, readContext, onSummary, title = 'Generating and storing automatically' }: Props) {
+export function PendingResourcesPanel({ resources, readContext, onSummary, title = 'Generating and storing automatically', onReplace }: Props) {
   const [states, setStates] = useState<Record<string, ResourceStatusItem>>({});
   const [gaveUp, setGaveUp] = useState(false);
+  // Bumped by a retry so the poll loop, which stops once nothing is open, starts again.
+  const [pollRound, setPollRound] = useState(0);
+  const [retrying, setRetrying] = useState<Record<string, boolean>>({});
+  const [retryError, setRetryError] = useState<Record<string, string>>({});
+  // A retried presentation's new run, by the key of the run it replaces.
+  const [replaced, setReplaced] = useState<Record<string, PendingResource>>({});
   const startedAt = useRef(0);
   // Read inside the poll loop and the summary effect, which outlive the render that started them (refs are written in effects).
   const statesRef = useRef(states);
@@ -46,7 +54,14 @@ export function PendingResourcesPanel({ resources, readContext, onSummary, title
     summaryRef.current = onSummary;
   });
 
-  const watched = useMemo(() => resources.map((r) => ({ r, key: keyOf(r) })), [resources]);
+  const watched = useMemo(
+    () =>
+      resources.map((original) => {
+        const r = replaced[keyOf(original)] ?? original;
+        return { r, key: keyOf(r), originalKey: keyOf(original) };
+      }),
+    [resources, replaced]
+  );
 
   useEffect(() => {
     let stopped = false;
@@ -54,7 +69,8 @@ export function PendingResourcesPanel({ resources, readContext, onSummary, title
     startedAt.current = Date.now();
 
     const tick = async () => {
-      const open = watched.filter(({ key }) => (statesRef.current[key]?.state ?? 'running') === 'running');
+      // Queued and running both still change on their own; only stored and failed are final.
+      const open = watched.filter(({ key }) => ['running', 'queued'].includes(statesRef.current[key]?.state ?? 'running'));
       if (stopped || open.length === 0) return;
       if (Date.now() - startedAt.current > GIVE_UP_MS) {
         setGaveUp(true);
@@ -84,17 +100,41 @@ export function PendingResourcesPanel({ resources, readContext, onSummary, title
       stopped = true;
       if (timer) clearTimeout(timer);
     };
-    // Restart only when the set of watched resources changes; `readContext` is read fresh at each tick.
+    // Restart only when the set of watched resources changes or a retry asks for it; `readContext` is read fresh at each tick.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [watched]);
+  }, [watched, pollRound]);
+
+  const retry = async (r: PendingResource, key: string, originalKey: string) => {
+    setRetrying((p) => ({ ...p, [key]: true }));
+    setRetryError((p) => Object.fromEntries(Object.entries(p).filter(([k]) => k !== key)));
+    try {
+      const item = await retryResource(readContext(), r);
+      if (item?.kind === 'presentation' && item.run && item.run !== r.run) {
+        const next: PendingResource = { ...r, run: item.run };
+        setReplaced((p) => ({ ...p, [originalKey]: next }));
+        setStates((p) => Object.fromEntries(Object.entries(p).filter(([k]) => k !== key)));
+        onReplace?.(r, next);
+      } else if (item) {
+        setStates((p) => ({ ...p, [key]: item }));
+      }
+      setGaveUp(false);
+      setPollRound((n) => n + 1);
+    } catch (e) {
+      setRetryError((p) => ({ ...p, [key]: e instanceof Error ? e.message : 'The retry could not be started.' }));
+    } finally {
+      setRetrying((p) => ({ ...p, [key]: false }));
+    }
+  };
 
   const counts = useMemo(() => {
     let stored = 0;
     let failed = 0;
     const failures: { label: string; reason: string }[] = [];
     const finishedKeys: string[] = [];
+    let queued = 0;
     for (const { r, key } of watched) {
       const s = states[key]?.state;
+      if (s === 'queued') queued += 1;
       if (s === 'stored') {
         stored += 1;
         finishedKeys.push(key);
@@ -104,24 +144,25 @@ export function PendingResourcesPanel({ resources, readContext, onSummary, title
         failures.push({ label: r.resource_type, reason: states[key]?.error || 'It could not be generated.' });
       }
     }
-    return { stored, failed, failures, finishedKeys };
+    return { stored, failed, failures, finishedKeys, queued };
   }, [watched, states]);
 
   // Reported to the page (badge, Agent 3 box, counters, summary) whenever the numbers, a failure reason or the give-up changes.
   const failuresKey = counts.failures.map((f) => `${f.label}:${f.reason}`).join('|');
   const finishedKey = counts.finishedKeys.join('|');
   useEffect(() => {
-    summaryRef.current?.(pendingSummary(watched.length, counts.stored, counts.failed, counts.failures), {
+    summaryRef.current?.(pendingSummary(watched.length, counts.stored, counts.failed, counts.failures, counts.queued), {
       total: watched.length,
       stored: counts.stored,
       failed: counts.failed,
+      queued: counts.queued,
       gaveUp,
       failures: counts.failures,
       finishedKeys: counts.finishedKeys,
     });
     // `failuresKey` stands for the contents of `counts.failures`.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [watched.length, counts.stored, counts.failed, gaveUp, failuresKey, finishedKey]);
+  }, [watched.length, counts.stored, counts.failed, counts.queued, gaveUp, failuresKey, finishedKey]);
 
   if (watched.length === 0) return null;
 
@@ -129,7 +170,7 @@ export function PendingResourcesPanel({ resources, readContext, onSummary, title
     <div className="space-y-2" data-testid="pending-resources">
       <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500">{title}</p>
       <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
-        {watched.map(({ r, key }) => {
+        {watched.map(({ r, key, originalKey }) => {
           const state = states[key]?.state ?? 'running';
           const status = states[key];
           const href = status?.url || classroomResourceHref(r);
@@ -151,6 +192,10 @@ export function PendingResourcesPanel({ resources, readContext, onSummary, title
                   <span className="inline-flex shrink-0 items-center gap-1 rounded-md border border-rose-300 bg-rose-50 px-2 py-0.5 text-[10px] font-bold text-rose-800">
                     <TriangleAlert className="size-3" aria-hidden="true" /> Not stored
                   </span>
+                ) : state === 'queued' ? (
+                  <span className="inline-flex shrink-0 items-center gap-1 rounded-md border border-amber-300 bg-amber-50 px-2 py-0.5 text-[10px] font-bold text-amber-800">
+                    <Clock className="size-3" aria-hidden="true" /> Queued
+                  </span>
                 ) : (
                   <span className="inline-flex shrink-0 items-center gap-1 rounded-md border border-sky-300 bg-sky-50 px-2 py-0.5 text-[10px] font-bold text-sky-800">
                     <Loader2 className="size-3 animate-spin motion-reduce:animate-none" aria-hidden="true" /> Generating
@@ -158,9 +203,26 @@ export function PendingResourcesPanel({ resources, readContext, onSummary, title
                 )}
               </div>
               {state === 'failed' ? (
-                <p className="text-[11px] leading-4 text-rose-700">{status?.error || 'It could not be generated.'}</p>
+                <>
+                  <p className="text-[11px] leading-4 text-rose-700">{status?.error || 'It could not be generated.'}</p>
+                  {status?.retryable ? (
+                    <button
+                      type="button"
+                      onClick={() => void retry(r, key, originalKey)}
+                      disabled={retrying[key]}
+                      className="inline-flex items-center gap-1 rounded-lg border border-rose-300 bg-white px-2.5 py-1 text-xs font-bold text-rose-800 hover:bg-rose-50 disabled:opacity-60 focus-visible:outline focus-visible:outline-2 focus-visible:outline-rose-500"
+                    >
+                      <RotateCcw className="size-3" aria-hidden="true" /> {retrying[key] ? 'Retrying' : 'Retry'}
+                    </button>
+                  ) : null}
+                  {retryError[key] ? <p className="text-[11px] leading-4 text-rose-700">{retryError[key]}</p> : null}
+                </>
               ) : state === 'stored' ? (
                 <p className="text-[11px] leading-4 text-slate-600">Available in Classroom Resource.</p>
+              ) : state === 'queued' ? (
+                <p className="text-[11px] leading-4 text-slate-600">
+                  Waiting for a worker to pick it up. It starts by itself; if it waits more than 30 minutes you can retry it here.
+                </p>
               ) : (
                 <p className="text-[11px] leading-4 text-slate-600">
                   {gaveUp ? 'Still not finished after a long wait. It may still appear in Classroom Resource; check there.' : 'It is stored automatically once it passes validation.'}

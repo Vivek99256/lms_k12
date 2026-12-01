@@ -145,6 +145,9 @@ export async function POST(request: NextRequest) {
     } else if (action === 'resource-status') {
       // Read-only: where each resource AI Stack started in the background has got to. Must be named: an unknown action runs the agent.
       endpoint = '/api/ai/teach-learn/catalogue-agent/resource-status';
+    } else if (action === 'resource-retry') {
+      // Must be named: an unknown action runs the agent. Retries only a job whose worker never started.
+      endpoint = '/api/ai/teach-learn/catalogue-agent/resource-retry';
     } else if (action === 'subjects') {
       endpoint = '/api/ai/teach-learn/catalogue-agent/subjects';
     } else if (action === 'chapters') {
