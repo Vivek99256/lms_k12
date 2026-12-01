@@ -14,6 +14,7 @@ import {
   type FeesRecommendationPayload,
 } from '@/app/fees/recommendation/_lib/fees-recommendation-api';
 import { ModuleApprovalQueue } from '@/app/_components/ai-stack/module-approval-queue';
+import { FeesKgIntelligenceWidget } from '@/app/platform-services/workflow/_components/WorkflowConsole';
 import { FeesRecommendationCardView } from './recommendation-card';
 import { AgenticStatusCard, NextBestActionCard } from './intelligence-sections';
 
@@ -116,6 +117,13 @@ export function FeesRecommendationScreen() {
           Refresh
         </button>
       </header>
+
+      {/*
+        Moved here from Fees → Workflow by request — it's fully self-contained
+        (own fetch, own state, no props), so embedding it here is just this
+        one render call.
+      */}
+      <FeesKgIntelligenceWidget />
 
       {(() => {
         const coverageCard = data.legacy.cards.find((card) => card.id === 'fees.platform_coverage');

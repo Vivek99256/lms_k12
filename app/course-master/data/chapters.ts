@@ -1151,12 +1151,20 @@ export async function fetchSemanticIntelligenceResult(
 export async function fetchNewChapterMaster(
   request: NewChapterMasterRequest
 ): Promise<NewChapterMasterResponse> {
+  const { token } = buildSessionContext();
+
   const url = new URL(`${API_BASE_URL}/lms/new_chapter_master`);
+  url.searchParams.set('type', 'API');
   url.searchParams.set('sub_institute_id', String(request.sub_institute_id));
   url.searchParams.set('standard_id', String(request.standard_id));
   url.searchParams.set('subject_id', String(request.subject_id));
 
-  const res = await fetch(url.toString());
+  const res = await fetch(url.toString(), {
+    headers: {
+      Accept: 'application/json',
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    },
+  });
 
   const raw = await readApiJson(res, 'Failed to fetch chapters');
   if (!res.ok) {
