@@ -55,7 +55,7 @@ function readStoredJson(storage: Storage, key: string): Record<string, unknown> 
   }
 }
 
-function getStoredSessionDetails() {
+export function getStoredSessionDetails() {
   if (typeof window === "undefined") {
     return { token: "", subInstituteId: "" };
   }
