@@ -176,7 +176,7 @@ export function ImageLibraryPanel() {
       {view === 'topics' ? (
         <TopicBriefsPanel canEdit={facets?.can_publish_to_platform ?? false} facets={facets} />
       ) : (
-        <div className="grid grid-cols-1 gap-4 lg:grid-cols-[260px_1fr]">
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-[260px_minmax(0,1fr)]">
           <ImageFilters facets={facets} value={filters} onChange={changeFilters} />
 
           <section className="min-w-0 space-y-3">
