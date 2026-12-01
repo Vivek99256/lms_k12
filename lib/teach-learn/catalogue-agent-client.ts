@@ -647,6 +647,9 @@ export interface PendingResource {
   /** Document only: revision_notes | remedial | activities. */
   document_kind?: string;
   format_label?: string;
+  /** Presentation only: what a retry needs to start the same draft again. */
+  format?: string;
+  teaching_approach?: string;
   status: 'generating';
   message?: string;
 }
@@ -656,10 +659,25 @@ export interface ResourceStatusItem {
   chapter_id: number;
   run?: string;
   document_kind?: string;
-  state: 'running' | 'stored' | 'failed';
+  /** queued = waiting for a worker; running = a worker has it; stored / failed are final. */
+  state: 'queued' | 'running' | 'stored' | 'failed';
   content_id?: number;
   url?: string | null;
   error?: string;
+  /** Failed only because no worker took the job, so trying again is meaningful. */
+  retryable?: boolean;
+}
+
+/** Try again an item whose worker never started. The server keeps a still-queued job (no duplicate) or queues a new one. */
+export async function retryResource(context: IntelligenceContext, item: PendingResource): Promise<ResourceStatusItem | null> {
+  const res = await fetch(resolveEndpoint(context, 'resource-retry'), {
+    method: 'POST',
+    headers: buildHeaders(context),
+    body: JSON.stringify({ item }),
+    cache: 'no-store',
+  });
+  const data = await handleResponse<{ item?: ResourceStatusItem }>(res);
+  return data?.item ?? null;
 }
 
 /** Where each background resource has got to: running, stored (with its content id) or failed (with the reason). Read-only. */
