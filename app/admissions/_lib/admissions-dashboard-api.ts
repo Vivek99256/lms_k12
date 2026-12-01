@@ -8,6 +8,8 @@ import {
   type ApiStatusPayload,
   type FeesSession,
 } from '@/app/fees/_lib/fees-api';
+import type { AttentionItem } from '@/app/modules/_components/attention-cards';
+import { postInsights, type InsightsAudience } from '@/app/modules/_lib/insights-client';
 
 /**
  * Client for the Admissions dashboard aggregate endpoint.
@@ -65,6 +67,8 @@ export type RecentEnquiryRow = {
 };
 
 export type AdmissionsDashboardPayload = ApiStatusPayload & {
+  /** Who this view is shaped for. When `people` is false the server sent no named people. */
+  audience?: { role: string; view: string; label: string; note: string; people: boolean };
   context: AdmissionsDashboardContext;
   summary: AdmissionsDashboardSummary;
   registrations_by_status: StatusCountRow[];
@@ -124,4 +128,40 @@ export async function fetchAdmissionsDashboardSummary(
   assertApiSuccess(payload, "Couldn't load the admissions dashboard summary. Try again.");
 
   return payload;
+}
+
+/* ---------------------------------------------------------------- insights */
+
+/**
+ * The Admissions dashboard's briefing: which families are waiting for a call, how enquiries become registrations, where they
+ * come from and whether enquiries are slowing.
+ *
+ * Backend: next_lms_erp AdmissionsDashboardApiController::insights (POST /api/admissions-dashboard/insights). School, year and the
+ * caller come from the login token. When names are not for the reader (`audience.people` false) `overdue_followups` arrives empty.
+ */
+export type AdmissionsInsights = ApiStatusPayload & {
+  available: boolean;
+  reason?: string;
+  audience?: InsightsAudience;
+  kpis?: {
+    enquiries: number;
+    applications: number;
+    registrations: number;
+    conversion: number | null;
+    overdue_followups: number;
+    oldest_overdue: number | null;
+    no_followup: number;
+    new_30: number;
+    new_prev_30: number;
+  };
+  funnel?: Array<{ label: string; count: number; kept: number | null }>;
+  series?: Array<{ month: string; label: string; enquiries: number }>;
+  by_source?: Array<{ label: string; total: number }>;
+  by_standard?: Array<{ label: string; total: number }>;
+  overdue_followups?: Array<{ id: number; enquiry_no: string; student: string; standard: string; source: string; followup_on: string; days_overdue: number }>;
+  attention?: AttentionItem[];
+};
+
+export function fetchAdmissionsInsights(session: FeesSession, signal?: AbortSignal) {
+  return postInsights<AdmissionsInsights>(session, '/api/admissions-dashboard/insights', 'admissions briefing', signal);
 }

@@ -215,6 +215,7 @@ export async function fetchCurriculumData(
   standardId?: string
 ): Promise<CurriculumApiResult> {
   const query = new URLSearchParams({
+    type: 'API',
     subject_id: subjectId,
     sub_institute_id: session.subInstituteId,
     syear: session.academicYearId,

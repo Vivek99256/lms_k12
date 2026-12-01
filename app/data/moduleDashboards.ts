@@ -32,6 +32,29 @@ export const MODULE_DASHBOARD_ROUTES: Record<string, string> = {
   // Engagement lands on New PAL Gamification: staff are asked to pick a learner
   // there, a student sees their own record straight away.
   engagement: '/pal/new/gamification',
+
+  // Modules whose dashboard page already exists but was never listed, so choosing them in the menu skipped it.
+  'alumni management': '/alumni/dashboard',
+  'task management': '/task-management/dashboard',
+  'platform services': '/platform-services/dashboard',
+
+  // Every other module with a folder of screens opens on its own dashboard, one shared page
+  // (app/modules/[moduleKey]/dashboard) whose figures come from the module's own read tools. The slug is the module's
+  // `fees_menu_categories.module_name`; the key is the Level 2 menu label, lowercased and trimmed ("PTM " -> "ptm").
+  attendance: '/modules/attendance/dashboard',
+  exam: '/modules/exam/dashboard',
+  timetable: '/modules/timetable/dashboard',
+  inventory: '/modules/inventory/dashboard',
+  complaint: '/modules/complaint/dashboard',
+  'visitor management': '/modules/visitor-management/dashboard',
+  'petty cash': '/modules/petty-cash/dashboard',
+  ptm: '/modules/ptm/dashboard',
+  consent: '/modules/consent/dashboard',
+  'inward outward': '/modules/inward-outward/dashboard',
+  communication: '/modules/communication/dashboard',
+  'front desk': '/modules/front-desk/dashboard',
+  utility: '/modules/utility/dashboard',
+  'mobile apps': '/modules/mobile-apps/dashboard',
 };
 
 export function resolveModuleDashboardRoute(label: string | null | undefined): string | undefined {

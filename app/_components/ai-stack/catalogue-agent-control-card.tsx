@@ -1203,6 +1203,24 @@ export function CatalogueAgentControlCard({ onValidated }: CatalogueAgentControl
     setSavedPending(next);
     setEarlierFinished([]);
   };
+  // A retried presentation is a new draft: remember the new run instead of the failed one, here and in this run's own list.
+  const replacePending = (previous: PendingResource, next: PendingResource) => {
+    const kept = removePending(loadPending(window.localStorage, pendingScope()), [resourceKey(previous)]);
+    const merged = mergePending(kept, [next]);
+    savePending(window.localStorage, pendingScope(), merged);
+    setSavedPending(merged);
+    setPipelineResult((prev) =>
+      prev?.content_generation?.pending_resources
+        ? {
+            ...prev,
+            content_generation: {
+              ...prev.content_generation,
+              pending_resources: prev.content_generation.pending_resources.map((r) => (resourceKey(r) === resourceKey(previous) ? next : r)),
+            },
+          }
+        : prev
+    );
+  };
   const handleEarlierSummary = useCallback((_text: string, progress: PendingProgress) => {
     setEarlierFinished(progress.finishedKeys ?? []);
   }, []);
@@ -3393,6 +3411,7 @@ export function CatalogueAgentControlCard({ onValidated }: CatalogueAgentControl
                 resources={earlierResources}
                 readContext={readModuleWorkspaceSession}
                 onSummary={handleEarlierSummary}
+                onReplace={replacePending}
                 title="Status"
               />
             </div>
@@ -4364,6 +4383,7 @@ export function CatalogueAgentControlCard({ onValidated }: CatalogueAgentControl
                         resources={pipelineResult.content_generation.pending_resources}
                         readContext={readModuleWorkspaceSession}
                         onSummary={handlePendingSummary}
+                        onReplace={replacePending}
                       />
                     )}
 

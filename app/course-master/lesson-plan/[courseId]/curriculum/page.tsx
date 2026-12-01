@@ -4,10 +4,13 @@ import { useEffect, useMemo, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import {
   BookOpen,
+  Brain,
   ChevronDown,
   ChevronRight,
   FlaskConical,
 } from 'lucide-react';
+import { ConceptIntelligenceTabs } from '@/components/intelligence/ConceptIntelligenceTabs';
+import { useConceptIntelligenceEntry } from '@/app/course-master/[courseId]/chapters/_coherence-map/conceptIntelligence';
 import { getRequestContext, getSyear } from '../../../page';
 import { getSubjectAndChapters, type Chapter, type SubjectWithChapters } from '../../../data/chapters';
 import type { Course } from '../../../data/courses';
@@ -277,8 +280,25 @@ function TheoryTooltip({
  * — the flow's last two levels, both read from the real concept_id ->
  * outcome_id mapping (lms_concept_outcome), never inferred by name.
  */
-function ConceptRow({ concept }: { concept: CurriculumConcept }) {
+function ConceptRow({
+  concept,
+  chapterId,
+  chapterTitle,
+}: {
+  concept: CurriculumConcept;
+  chapterId: number | null;
+  chapterTitle: string;
+}) {
   const competencies = concept.competencies ?? [];
+  const [intelligenceOpen, setIntelligenceOpen] = useState(false);
+  // Same component the Chapters tab already renders for this concept, keyed by
+  // the same (chapterId, concept name) lookup — it was factored out precisely
+  // so the Curriculum tab could render it too (see ConceptIntelligenceTabs.tsx's
+  // own re-export comment), it just never got wired in here until now.
+  const { entry: intelligenceEntry, loading: intelligenceLoading } = useConceptIntelligenceEntry(
+    chapterId,
+    concept.name
+  );
 
   return (
     <li>
@@ -286,6 +306,32 @@ function ConceptRow({ concept }: { concept: CurriculumConcept }) {
         <span className="mt-[7px] h-1.5 w-1.5 shrink-0 rounded-full bg-[#4F46E5]" />
         <span className="text-[13px] leading-6 text-[#334155]">{concept.name}</span>
       </div>
+      {chapterId ? (
+        <div className="ml-3.5 mt-1.5">
+          <button
+            type="button"
+            onClick={() => setIntelligenceOpen((open) => !open)}
+            className="flex items-center gap-1.5 text-[11px] font-semibold text-emerald-700 hover:text-emerald-900"
+          >
+            <Brain size={12} strokeWidth={2.2} />
+            {intelligenceOpen ? 'Hide AI Concept Intelligence' : 'AI Concept Intelligence'}
+          </button>
+          {intelligenceOpen ? (
+            intelligenceLoading ? (
+              <p className="mt-1 text-[11px] text-[#94A3B8]">Loading…</p>
+            ) : intelligenceEntry ? (
+              <div className="mt-1.5 h-[420px] overflow-hidden rounded-xl border border-[#E2E8F0] bg-white">
+                <ConceptIntelligenceTabs entry={intelligenceEntry} chapterTitle={chapterTitle} />
+              </div>
+            ) : (
+              <p className="mt-1 flex items-center gap-1.5 rounded-lg border border-dashed border-[#E2E8F0] bg-[#F8FAFC] px-2.5 py-1.5 text-[11px] text-[#94A3B8]">
+                <Brain size={11} strokeWidth={2.2} />
+                Concept Intelligence — not generated yet for this concept
+              </p>
+            )
+          ) : null}
+        </div>
+      ) : null}
       {competencies.length > 0 ? (
         <ul className="ml-3.5 mt-1 space-y-2 border-l-2 border-[#EEF2FF] pl-3">
           {competencies.map((competency, index) => (
@@ -409,7 +455,12 @@ function ChapterRow({ chapter }: { chapter: UnitChapter }) {
                     ) : (
                       <ul className="space-y-2 border-t border-[#E2E8F0] px-3 py-3">
                         {topic.concepts.map((concept, conceptIndex) => (
-                          <ConceptRow key={`${concept.name}-${conceptIndex}`} concept={concept} />
+                          <ConceptRow
+                            key={`${concept.name}-${conceptIndex}`}
+                            concept={concept}
+                            chapterId={chapter.chapter_id}
+                            chapterTitle={chapter.chapter_name}
+                          />
                         ))}
                       </ul>
                     )
@@ -426,7 +477,12 @@ function ChapterRow({ chapter }: { chapter: UnitChapter }) {
                 <p className="text-[12px] font-semibold uppercase tracking-[0.14em] text-[#64748B]">Unassigned concepts</p>
                 <ul className="mt-2 space-y-2 border-l-2 border-[#E2E8F0] pl-3">
                   {chapter.concepts.map((concept, index) => (
-                    <ConceptRow key={`${concept.name}-${index}`} concept={concept} />
+                    <ConceptRow
+                      key={`${concept.name}-${index}`}
+                      concept={concept}
+                      chapterId={chapter.chapter_id}
+                      chapterTitle={chapter.chapter_name}
+                    />
                   ))}
                 </ul>
               </div>

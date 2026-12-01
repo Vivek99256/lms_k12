@@ -31,6 +31,7 @@ import {
   fetchPalLanding,
   fetchPalPreview,
   fetchPedagogySuggestedContent,
+  fetchPedagogySuggestedContentExplanation,
   generateMisconceptionContent,
   incrementContentVisit,
   type MisconceptionQuestion,
@@ -42,6 +43,7 @@ import {
   type PalSubject,
   type PedagogyContentItem,
   type PedagogyResult,
+  type PedagogySuggestedContentExplanation,
 } from '@/app/pal/data/pal';
 import { isStudentSession } from '@/app/pal/data/pal-lookups';
 import { getViewAsStudent, setViewAsStudent } from '@/app/pal/data/pal-view-as';
@@ -271,6 +273,15 @@ function PalEntryPageContent() {
               <Sparkles className="h-3.5 w-3.5" />
               Intelligence
             </Button>
+            <Button
+              variant="outline"
+              size="sm"
+              className="shrink-0 border-amber-200 text-amber-700 hover:bg-amber-50"
+              onClick={() => router.push('/pal/recommendation')}
+            >
+              <Lightbulb className="h-3.5 w-3.5" />
+              Recommendation
+            </Button>
           </div>
         </div>
 
@@ -284,15 +295,26 @@ function PalEntryPageContent() {
             audience={audienceMode}
             onExit={exitStudentView}
             actions={
-              <Button
-                size="sm"
-                variant="outline"
-                onClick={() => router.push('/pal/intelligence')}
-                className="border-indigo-200 bg-white text-indigo-700 hover:bg-indigo-100"
-              >
-                <Sparkles className="h-3.5 w-3.5" />
-                Intelligence
-              </Button>
+              <>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => router.push('/pal/intelligence')}
+                  className="border-indigo-200 bg-white text-indigo-700 hover:bg-indigo-100"
+                >
+                  <Sparkles className="h-3.5 w-3.5" />
+                  Intelligence
+                </Button>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => router.push('/pal/recommendation')}
+                  className="border-amber-200 bg-white text-amber-700 hover:bg-amber-100"
+                >
+                  <Lightbulb className="h-3.5 w-3.5" />
+                  Recommendation
+                </Button>
+              </>
             }
           />
         )}
@@ -812,6 +834,9 @@ function PedagogyModal({ modal, onClose }: { modal: ActiveModal; onClose: () => 
   const [result, setResult] = useState<PedagogyResult | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [explanationOpen, setExplanationOpen] = useState(false);
+  const [explanation, setExplanation] = useState<PedagogySuggestedContentExplanation | null>(null);
+  const [explanationLoading, setExplanationLoading] = useState(false);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -844,6 +869,29 @@ function PedagogyModal({ modal, onClose }: { modal: ActiveModal; onClose: () => 
   };
 
   const summary = result?.masterySummary;
+
+  const handleWhyToggle = () => {
+    const opening = !explanationOpen;
+    setExplanationOpen(opening);
+    if (opening && !explanation && !explanationLoading) {
+      setExplanationLoading(true);
+      fetchPedagogySuggestedContentExplanation(
+        modal.context,
+        result?.auditLogId ?? null,
+        modal.learnerId
+      )
+        .then(setExplanation)
+        .catch(() =>
+          setExplanation({
+            status: 'model_unavailable',
+            explanation: null,
+            message: 'Couldn’t load the explanation. Try again.',
+            evidence: [],
+          })
+        )
+        .finally(() => setExplanationLoading(false));
+    }
+  };
 
   return (
     <ModalShell
@@ -898,6 +946,60 @@ function PedagogyModal({ modal, onClose }: { modal: ActiveModal; onClose: () => 
               </div>
             </section>
           )}
+
+          <section>
+            <button
+              type="button"
+              onClick={handleWhyToggle}
+              className="flex items-center gap-1.5 text-xs font-semibold text-indigo-700 hover:text-indigo-900"
+            >
+              <ChevronDown
+                className={cn('h-3.5 w-3.5 transition-transform', explanationOpen && 'rotate-180')}
+              />
+              Why was this suggested?
+            </button>
+            {explanationOpen && (
+              <div className="mt-2 rounded-lg border border-indigo-100 bg-indigo-50/50 px-4 py-3">
+                {explanationLoading ? (
+                  <div className="flex items-center gap-2 text-xs text-slate-500">
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    Looking at what the knowledge graph found...
+                  </div>
+                ) : explanation?.status === 'ok' ? (
+                  <div className="space-y-2">
+                    <p className="text-xs text-slate-700">{explanation.explanation}</p>
+                    {explanation.evidence.length > 0 && (
+                      <div className="flex flex-wrap gap-1.5">
+                        {explanation.evidence.flatMap((item) => [
+                          ...item.rootCause.map((c) => (
+                            <span
+                              key={`concept-${c.id}`}
+                              className="rounded-full border border-indigo-200 bg-white px-2 py-0.5 text-[11px] text-indigo-700"
+                            >
+                              Prerequisite: {c.name}
+                            </span>
+                          )),
+                          ...item.graphContent.map((c) => (
+                            <span
+                              key={`content-${c.id}`}
+                              className="rounded-full border border-emerald-200 bg-white px-2 py-0.5 text-[11px] text-emerald-700"
+                            >
+                              Content: {c.title}
+                            </span>
+                          )),
+                        ])}
+                      </div>
+                    )}
+                  </div>
+                ) : (
+                  <p className="flex items-start gap-1.5 text-xs text-slate-500">
+                    <Info className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                    {explanation?.message ?? 'No explanation is available for this suggestion yet.'}
+                  </p>
+                )}
+              </div>
+            )}
+          </section>
 
           {result.recommendations.length > 0 && (
             <section>

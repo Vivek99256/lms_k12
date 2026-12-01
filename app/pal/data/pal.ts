@@ -255,6 +255,22 @@ export interface PedagogyResult {
   recommendations: PedagogyRecommendation[];
   teacherInsights: PalTeacherInsight[];
   content: PedagogyContentItem[];
+  /** The ai_audit_logs row this suggestion was recorded under, if any — pass to fetchPedagogySuggestedContentExplanation(). */
+  auditLogId: number | null;
+}
+
+export interface PedagogyExplanationEvidenceConcept {
+  conceptName: string | null;
+  masteryLevel: number | null;
+  rootCause: Array<{ id: number; name: string }>;
+  graphContent: Array<{ id: number; title: string }>;
+}
+
+export interface PedagogySuggestedContentExplanation {
+  status: 'ok' | 'insufficient_evidence' | 'model_unavailable';
+  explanation: string | null;
+  message: string | null;
+  evidence: PedagogyExplanationEvidenceConcept[];
 }
 
 export interface MisconceptionQuestion {
@@ -637,6 +653,60 @@ export async function fetchPedagogySuggestedContent(
       ...mapPedagogyContent(contentData.enrichment_content, 'enrichment'),
       ...mapPedagogyContent(contentData.misconception_content, 'misconception'),
     ],
+    auditLogId: payload.audit_log_id != null ? readNumber(payload.audit_log_id) : null,
+  };
+}
+
+/**
+ * "Why was this suggested?" — reads back the KG evidence
+ * PedagogySuggestedContentContextRecorder already recorded for a suggestion,
+ * plus an LLM-generated explanation grounded in it (GraphRAG: the retrieval
+ * already happened at suggestion time; this only reads it back and narrates
+ * it). Not auto-fetched by the caller — only called when the student opens
+ * the "Why was this suggested?" disclosure, to avoid an LLM call on every
+ * modal open.
+ */
+export async function fetchPedagogySuggestedContentExplanation(
+  context: PalChapterContext,
+  auditLogId: number | null,
+  learnerUserId?: string
+): Promise<PedagogySuggestedContentExplanation> {
+  const session = requireSession();
+  const params = commonEntryParams(session);
+  if (learnerUserId) params.set('user_id', learnerUserId);
+  params.set('chapter_id', context.chapterId);
+  if (auditLogId != null) params.set('audit_log_id', String(auditLogId));
+
+  const response = await fetch(
+    `${session.baseUrl}/lms/pedagogy-suggested-content/explanation?${params.toString()}`,
+    { headers: ajaxHeaders(session) }
+  );
+  if (!response.ok) {
+    throw new Error(`Couldn’t load the explanation. Try again.`);
+  }
+
+  const payload = toRecord(await response.json());
+  const status = readString(payload.explanation_status);
+
+  return {
+    status: status === 'ok' || status === 'model_unavailable' ? status : 'insufficient_evidence',
+    explanation: payload.explanation != null ? readString(payload.explanation) : null,
+    message: payload.message != null ? readString(payload.message) : null,
+    evidence: toArray(payload.evidence).map((entry) => {
+      const record = toRecord(entry);
+      return {
+        conceptName: record.concept_name != null ? readString(record.concept_name) : null,
+        masteryLevel: record.mastery_level != null ? readNumber(record.mastery_level) : null,
+        rootCause: toArray(record.root_cause).map((item) => {
+          const itemRecord = toRecord(item);
+          return { id: readNumber(itemRecord.id), name: readString(itemRecord.name) };
+        }),
+        graphContent: toArray(record.graph_content).map((item) => {
+          const itemRecord = toRecord(item);
+          return { id: readNumber(itemRecord.id), title: readString(itemRecord.title) };
+        }),
+      };
+    }),
   };
 }
 

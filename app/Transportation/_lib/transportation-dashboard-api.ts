@@ -39,6 +39,8 @@ export type VanSummaryRow = {
 };
 
 export type TransportationDashboardPayload = ApiStatusPayload & {
+  /** Who this view is shaped for. When `people` is false the server sent no named people. */
+  audience?: { role: string; view: string; label: string; note: string; people: boolean };
   context: { sub_institute_id: number; syear: number; generated_at: string };
   summary: TransportationDashboardSummary;
   van_summary: VanSummaryRow[];

@@ -121,6 +121,7 @@ import {
   PrayogshalaEditorDialog,
 } from './PrayogshalaDialogs';
 import { RunWatcher } from '@/components/coursePresentation/RunWatcher';
+import { buildHomeworkChapterHref } from '@/lib/homeworkChapterContext';
 import type { CpRun } from '@/lib/coursePresentation/api';
 import type { CpWatch } from '@/lib/coursePresentation/poller';
 import { draftAddress } from '@/lib/coursePresentation/previewAddress';
@@ -6740,7 +6741,18 @@ export default function ChapterListPage() {
                       <Button
                         type="button"
                         variant="outline"
-                        onClick={() => router.push('/lms/homework')}
+                        onClick={() =>
+                          // Section and division are only sent when the course catalogue knew them; the homework page re-validates every id.
+                          router.push(
+                            buildHomeworkChapterHref({
+                              section: subjectData?.subject?.section_id,
+                              division: subjectData?.subject?.division_id,
+                              standard: subjectData?.subject?.standard_id ?? standardId,
+                              subject: subjectData?.subject?.subject_id ?? subjectId,
+                              chapter: chapter.id,
+                            })
+                          )
+                        }
                         className="h-auto min-h-8 flex-1 shrink basis-0 flex-col gap-0.5 whitespace-normal break-words rounded-lg border-slate-300 bg-white px-1 py-1.5 text-center text-[11px] leading-tight font-semibold text-slate-900 shadow-sm hover:bg-slate-50"
                       >
                         <ClipboardList size={14} className="shrink-0" />

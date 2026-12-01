@@ -31,6 +31,9 @@ import {
   ModuleIntelligenceContractScreen,
 } from '@/app/_components/module-intelligence-contract';
 import { PalRecommendationScreen } from '@/app/pal/recommendation/_components/PalRecommendationScreen';
+import { ExamAssessmentRecommendationScreen } from '@/app/exam-assessment/recommendation/_components/ExamAssessmentRecommendationScreen';
+import { CurriculumPlanningRecommendationScreen } from '@/app/curriculum-planning/recommendation/_components/CurriculumPlanningRecommendationScreen';
+import { EngagementRecommendationScreen } from '@/app/engagement/recommendation/_components/EngagementRecommendationScreen';
 import { AddProcessPage } from '@/app/general/add_process/AddProcessPage';
 import { ModuleJourney } from '@/app/general/onboarding/_components/ModuleJourney';
 import { SchedulerConsole } from '@/app/platform-services/scheduler/_components/SchedulerConsole';
@@ -96,6 +99,23 @@ type Tab =
 type LoadState = 'loading' | 'ready' | 'error';
 
 const TAB_PARAM = 'tab';
+
+/** The Exam & Assessment bar's slug (the same screens also sit in the legacy Test bar). */
+const OPERATIONS_TAB_MODULES = ['exam-assessment', 'test'];
+
+/** Operations: the screens shown under one grouped tab, in sub-tab order. */
+const OPERATIONS_TAB_GROUPS = [
+  {
+    id: 'group-homework',
+    label: 'Homework',
+    routes: ['/lms/homework', '/lms/homework/submission', '/lms/homework/review'],
+  },
+  {
+    id: 'group-assignment',
+    label: 'Assignment',
+    routes: ['/lms/lmsassignment', '/lms/lmsassignment_submission', '/lms/lmsannotate_assignment'],
+  },
+];
 
 
 /**
@@ -174,6 +194,27 @@ const KNOWLEDGE_GRAPH_CATEGORY_KEY = 'knowledge-graph';
  * `recommendationScreens` below.
  */
 const RECOMMENDATION_CATEGORY_KEY = 'recommendation';
+
+/**
+ * Which module's "Recommendation" tab renders which screen — keyed by
+ * `moduleName` exactly as the menu-category route segment spells it
+ * (hyphenated for exam-assessment/curriculum-planning, underscored for
+ * teach_learn — an existing inconsistency in this app's module keys, not
+ * something this map should paper over). A module is added here only once
+ * its own backend five-capability aggregator
+ * (`*RecommendationIntelligenceController`) actually exists.
+ */
+const RECOMMENDATION_SCREENS_BY_MODULE: Record<string, () => ReactNode> = {
+  teach_learn: () => <PalRecommendationScreen />,
+  'exam-assessment': () => <ExamAssessmentRecommendationScreen />,
+  'curriculum-planning': () => <CurriculumPlanningRecommendationScreen />,
+  engagement: () => <EngagementRecommendationScreen />,
+  // New PAL (`/pal/new/*`, module_name='new-pal') is a second Tree Strip
+  // door into the same PAL recommendation backend Teach/Learn already
+  // uses — New PAL itself (content-extraction coverage) has no distinct
+  // recommendation signal of its own to surface yet.
+  'new-pal': () => <PalRecommendationScreen />,
+};
 
 /**
  * The categories that are a console rather than a group of menus.
@@ -788,19 +829,22 @@ export function ModuleCategoryPage({
       return [];
     }
 
-    // Scoped to Teach/Learn only this phase — see the PAL Recommendation
-    // Intelligence plan. Other modules get this tab only once their own
-    // backend capability engines exist.
-    if (moduleName !== 'teach_learn') {
+    // One entry per module whose own five-capability backend
+    // (CrossModuleInsightEngine/GraphReasoningEngine/PredictiveInsightReader/
+    // NextBestActionResolver/RecommendationIntelligenceController) actually
+    // exists — other modules get this tab only once their own engines ship.
+    const screen = RECOMMENDATION_SCREENS_BY_MODULE[moduleName];
+
+    if (!screen) {
       return [];
     }
 
     return [
       {
-        id: 'pal-recommendation',
+        id: `${moduleName}-recommendation`,
         label: 'Recommendation',
         icon: Lightbulb,
-        render: () => <PalRecommendationScreen />,
+        render: screen,
       },
     ];
   }, [categoryKey, category, moduleName]);
@@ -1028,6 +1072,51 @@ export function ModuleCategoryPage({
     if (requested && opensInOwnPage(requested)) router.replace(requested.route);
   }, [requestedTab, tabs, router]);
 
+  /*
+   * Test → Operations lists six homework/assignment screens as separate tabs.
+   * They are shown as two grouped tabs, each with a sub-tab row like the Exam
+   * screen's. Only the strip is regrouped: every member is still the same menu
+   * tab (same route, rights and `?tab=<menu id>` URL), so nothing below changes.
+   * A group needs two granted members, otherwise the tab is left as it was.
+   */
+  const tabGroups = useMemo(() => {
+    if (!OPERATIONS_TAB_MODULES.includes(moduleName) || categoryKey !== 'operations') return [];
+
+    return OPERATIONS_TAB_GROUPS.map((group) => ({
+      id: group.id,
+      label: group.label,
+      members: group.routes
+        .map((route) => tabs.find((tab): tab is MenuTab => tab.kind === 'menu' && normalizePath(tab.route) === route))
+        .filter((tab): tab is MenuTab => Boolean(tab)),
+    })).filter((group) => group.members.length > 1);
+  }, [moduleName, categoryKey, tabs]);
+
+  const activeGroup = tabGroups.find((group) => group.members.some((tab) => tab.id === activeTab?.id)) ?? null;
+
+  const stripItems = useMemo(() => {
+    const seen = new Set<string>();
+    const items: Array<{ id: string; label: string; disabled: boolean; icon?: LucideIcon }> = [];
+
+    for (const tab of tabs) {
+      const group = tabGroups.find((entry) => entry.members.some((member) => member.id === tab.id));
+      if (group) {
+        if (!seen.has(group.id)) {
+          seen.add(group.id);
+          items.push({ id: group.id, label: group.label, disabled: false });
+        }
+        continue;
+      }
+      items.push({
+        id: tab.id,
+        label: tab.label,
+        disabled: tab.kind === 'menu' && !tab.embeddable && !isResolvedRoute(tab.route),
+        icon: tab.kind === 'static' ? tab.icon : undefined,
+      });
+    }
+
+    return items;
+  }, [tabs, tabGroups]);
+
   const Outlet = screenRegistry.Outlet;
 
   // Process Builder is a screen, not a tab strip, for the same reason as
@@ -1170,19 +1259,43 @@ export function ModuleCategoryPage({
             */}
           {tabs.length > 1 && (
             <ScrollableTabStrip
-              items={tabs.map((tab) => ({
-                id: tab.id,
-                label: tab.label,
-                disabled: tab.kind === 'menu' && !tab.embeddable && !isResolvedRoute(tab.route),
-                icon: tab.kind === 'static' ? tab.icon : undefined,
-              }))}
-              activeId={activeTab?.id ?? null}
+              items={stripItems}
+              activeId={activeGroup?.id ?? activeTab?.id ?? null}
               onSelect={(id) => {
-                const tab = tabs.find((entry) => entry.id === id);
+                // A group opens on its first sub-tab.
+                const group = tabGroups.find((entry) => entry.id === id);
+                const tab = group ? group.members[0] : tabs.find((entry) => entry.id === id);
                 if (tab) selectTab(tab);
               }}
             />
           )}
+
+          {activeGroup ? (
+            <div className="rounded-2xl border border-[#D9E3F1] bg-white px-4 pt-3 shadow-sm">
+              <div role="tablist" aria-label={`${activeGroup.label} sections`} className="flex flex-wrap items-center gap-5">
+                {activeGroup.members.map((member) => {
+                  const isActive = member.id === activeTab?.id;
+
+                  return (
+                    <button
+                      key={member.id}
+                      type="button"
+                      role="tab"
+                      aria-selected={isActive}
+                      onClick={() => selectTab(member)}
+                      className={`inline-flex items-center gap-2 border-b-2 pb-2 text-[14px] font-semibold transition ${
+                        isActive
+                          ? 'border-[#5846EA] text-[#5846EA]'
+                          : 'border-transparent text-[#5F7087] hover:text-[#334155]'
+                      }`}
+                    >
+                      {member.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          ) : null}
 
           {activeTab?.kind === 'static' ? (
             activeTab.render()
