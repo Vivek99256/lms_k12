@@ -35,6 +35,8 @@ export type ExamPaperOption = {
   gradeName: string;
   totalMarks: number;
   totalQuestions: number;
+  /** `question_paper.created_on`, as the API sends it; empty when absent. */
+  createdOn: string;
 };
 
 function unwrap<T>(payload: (ApiEnvelope & { data?: T }) | null, fallbackMessage: string): T {
@@ -203,6 +205,7 @@ type ApiPaperRow = {
   grade_name?: string | null;
   total_marks?: number | string | null;
   total_ques?: number | string | null;
+  created_on?: string | null;
 };
 
 /** The profile the Exam module filters its own listings by. */
@@ -233,7 +236,10 @@ function readUserProfileName(): string {
  * requirement for the picker, not a display preference, so it does not rest on
  * the endpoint honouring the parameter.
  */
-export async function fetchExamPapers(examType?: string): Promise<ExamPaperOption[]> {
+export async function fetchExamPapers(
+  examType?: string,
+  scope: { chapterId?: string; standardId?: string; subjectId?: string } = {}
+): Promise<ExamPaperOption[]> {
   const session = requireSession();
   const params = new URLSearchParams();
   appendCommonParams(params, session);
@@ -243,6 +249,11 @@ export async function fetchExamPapers(examType?: string): Promise<ExamPaperOptio
   if (pinnedType) {
     params.set('exam_type', pinnedType);
   }
+
+  // The API narrows by chapter through the paper's questions; its own tenant/teacher scope still applies.
+  if (scope.chapterId) params.set('chapter_id', scope.chapterId);
+  if (scope.standardId) params.set('standard_id', scope.standardId);
+  if (scope.subjectId) params.set('subject_id', scope.subjectId);
 
   const profileName = readUserProfileName();
 
@@ -280,6 +291,7 @@ export async function fetchExamPapers(examType?: string): Promise<ExamPaperOptio
       gradeName: readString(row.grade_name).trim(),
       totalMarks: Number(row.total_marks) || 0,
       totalQuestions: Number(row.total_ques) || 0,
+      createdOn: readString(row.created_on).trim(),
     }))
     .filter((row) => row.id > 0)
     .filter((row) => !pinnedType || row.examType.toLowerCase() === pinnedType);

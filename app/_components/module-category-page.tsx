@@ -97,6 +97,23 @@ type LoadState = 'loading' | 'ready' | 'error';
 
 const TAB_PARAM = 'tab';
 
+/** The Exam & Assessment bar's slug (the same screens also sit in the legacy Test bar). */
+const OPERATIONS_TAB_MODULES = ['exam-assessment', 'test'];
+
+/** Operations: the screens shown under one grouped tab, in sub-tab order. */
+const OPERATIONS_TAB_GROUPS = [
+  {
+    id: 'group-homework',
+    label: 'Homework',
+    routes: ['/lms/homework', '/lms/homework/submission', '/lms/homework/review'],
+  },
+  {
+    id: 'group-assignment',
+    label: 'Assignment',
+    routes: ['/lms/lmsassignment', '/lms/lmsassignment_submission', '/lms/lmsannotate_assignment'],
+  },
+];
+
 
 /**
  * The one category that is a screen rather than a group of menus.
@@ -1028,6 +1045,51 @@ export function ModuleCategoryPage({
     if (requested && opensInOwnPage(requested)) router.replace(requested.route);
   }, [requestedTab, tabs, router]);
 
+  /*
+   * Test → Operations lists six homework/assignment screens as separate tabs.
+   * They are shown as two grouped tabs, each with a sub-tab row like the Exam
+   * screen's. Only the strip is regrouped: every member is still the same menu
+   * tab (same route, rights and `?tab=<menu id>` URL), so nothing below changes.
+   * A group needs two granted members, otherwise the tab is left as it was.
+   */
+  const tabGroups = useMemo(() => {
+    if (!OPERATIONS_TAB_MODULES.includes(moduleName) || categoryKey !== 'operations') return [];
+
+    return OPERATIONS_TAB_GROUPS.map((group) => ({
+      id: group.id,
+      label: group.label,
+      members: group.routes
+        .map((route) => tabs.find((tab): tab is MenuTab => tab.kind === 'menu' && normalizePath(tab.route) === route))
+        .filter((tab): tab is MenuTab => Boolean(tab)),
+    })).filter((group) => group.members.length > 1);
+  }, [moduleName, categoryKey, tabs]);
+
+  const activeGroup = tabGroups.find((group) => group.members.some((tab) => tab.id === activeTab?.id)) ?? null;
+
+  const stripItems = useMemo(() => {
+    const seen = new Set<string>();
+    const items: Array<{ id: string; label: string; disabled: boolean; icon?: LucideIcon }> = [];
+
+    for (const tab of tabs) {
+      const group = tabGroups.find((entry) => entry.members.some((member) => member.id === tab.id));
+      if (group) {
+        if (!seen.has(group.id)) {
+          seen.add(group.id);
+          items.push({ id: group.id, label: group.label, disabled: false });
+        }
+        continue;
+      }
+      items.push({
+        id: tab.id,
+        label: tab.label,
+        disabled: tab.kind === 'menu' && !tab.embeddable && !isResolvedRoute(tab.route),
+        icon: tab.kind === 'static' ? tab.icon : undefined,
+      });
+    }
+
+    return items;
+  }, [tabs, tabGroups]);
+
   const Outlet = screenRegistry.Outlet;
 
   // Process Builder is a screen, not a tab strip, for the same reason as
@@ -1170,19 +1232,43 @@ export function ModuleCategoryPage({
             */}
           {tabs.length > 1 && (
             <ScrollableTabStrip
-              items={tabs.map((tab) => ({
-                id: tab.id,
-                label: tab.label,
-                disabled: tab.kind === 'menu' && !tab.embeddable && !isResolvedRoute(tab.route),
-                icon: tab.kind === 'static' ? tab.icon : undefined,
-              }))}
-              activeId={activeTab?.id ?? null}
+              items={stripItems}
+              activeId={activeGroup?.id ?? activeTab?.id ?? null}
               onSelect={(id) => {
-                const tab = tabs.find((entry) => entry.id === id);
+                // A group opens on its first sub-tab.
+                const group = tabGroups.find((entry) => entry.id === id);
+                const tab = group ? group.members[0] : tabs.find((entry) => entry.id === id);
                 if (tab) selectTab(tab);
               }}
             />
           )}
+
+          {activeGroup ? (
+            <div className="rounded-2xl border border-[#D9E3F1] bg-white px-4 pt-3 shadow-sm">
+              <div role="tablist" aria-label={`${activeGroup.label} sections`} className="flex flex-wrap items-center gap-5">
+                {activeGroup.members.map((member) => {
+                  const isActive = member.id === activeTab?.id;
+
+                  return (
+                    <button
+                      key={member.id}
+                      type="button"
+                      role="tab"
+                      aria-selected={isActive}
+                      onClick={() => selectTab(member)}
+                      className={`inline-flex items-center gap-2 border-b-2 pb-2 text-[14px] font-semibold transition ${
+                        isActive
+                          ? 'border-[#5846EA] text-[#5846EA]'
+                          : 'border-transparent text-[#5F7087] hover:text-[#334155]'
+                      }`}
+                    >
+                      {member.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          ) : null}
 
           {activeTab?.kind === 'static' ? (
             activeTab.render()

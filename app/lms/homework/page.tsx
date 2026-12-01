@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   CheckCircle2,
   ClipboardList,
@@ -17,6 +17,7 @@ import {
   AlertCircle,
   UsersRound,
 } from "lucide-react";
+import { useSearchParams } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -49,6 +50,17 @@ import {
   type HomeworkQuestionType,
   type StudentRow,
 } from "@/app/lms/homework/api";
+import { getStoredSessionDetails } from "@/components/search-dropdown/SearchDropdown";
+import {
+  getAcademicSections,
+  getDivisions,
+  getStandards,
+  getSubjects,
+} from "@/components/search-dropdown/api";
+import {
+  chooseHomeworkPaper,
+  parseHomeworkChapterContext,
+} from "@/lib/homeworkChapterContext";
 import RequireStaff from "@/app/lms/_shared/RequireStaff";
 import { StudentScopeToggle, type StudentScope } from "@/app/lms/_shared/StudentScopeToggle";
 
@@ -119,6 +131,19 @@ function formatFileSize(bytes: number): string {
 }
 
 export default function StudentHomeworkPage() {
+  return (
+    <Suspense fallback={null}>
+      <StudentHomeworkForm />
+    </Suspense>
+  );
+}
+
+function StudentHomeworkForm() {
+  const searchParams = useSearchParams();
+  const urlContext = useMemo(
+    () => parseHomeworkChapterContext((key) => searchParams.get(key)),
+    [searchParams]
+  );
   const [filters, setFilters] = useState<Partial<SearchDropdownValues>>({
     section: "",
     standard: "",
@@ -154,6 +179,16 @@ export default function StudentHomeworkPage() {
   const [examPapersLoading, setExamPapersLoading] = useState(false);
   const [examPapersError, setExamPapersError] = useState("");
   const [selectedExamPaperId, setSelectedExamPaperId] = useState("");
+  // Chapter that narrows the homework paper list; "" means every chapter (the original behaviour).
+  const [paperChapterId, setPaperChapterId] = useState("");
+  // True once the teacher has picked (or cleared) a paper for the current chapter, so a reload never overrides it.
+  const paperChosenByTeacherRef = useRef(false);
+  const pendingChapterRef = useRef("");
+  const [contextPending, setContextPending] = useState(false);
+  // Bumped for every accepted link so the chapter list reloads even when the class is unchanged.
+  const [contextVersion, setContextVersion] = useState(0);
+  const [contextNotice, setContextNotice] = useState("");
+  const chapterScopeRef = useRef("");
   const [examPaperQuestions, setExamPaperQuestions] = useState<HomeworkQuestion[]>([]);
   const [examPaperQuestionsLoading, setExamPaperQuestionsLoading] = useState(false);
   const [examPaperQuestionsError, setExamPaperQuestionsError] = useState("");
@@ -177,26 +212,52 @@ export default function StudentHomeworkPage() {
   const fromExamPaper = source === "exam_paper";
 
   useEffect(() => {
-    if (!fromChapters || !standard) {
+    if (!(fromChapters || fromExamPaper) || !standard) {
       setChapters([]);
       setSelectedChapterIds([]);
       return;
+    }
+    // A new standard/subject invalidates the chosen chapter and paper; flipping the source tab does not.
+    const scope = `${standard}|${subject}`;
+    const scopeChanged = chapterScopeRef.current !== scope;
+    chapterScopeRef.current = scope;
+    const pending = pendingChapterRef.current;
+    if (scopeChanged && !pending) {
+      setPaperChapterId("");
+      setSelectedExamPaperId("");
+      paperChosenByTeacherRef.current = false;
     }
     let cancelled = false;
     setChaptersLoading(true);
     setChaptersError("");
     setSelectedChapterIds([]);
     listHomeworkChapters({ standardId: standard, subjectId: subject })
-      .then((rows) => { if (!cancelled) setChapters(rows); })
+      .then((rows) => {
+        if (cancelled) return;
+        setChapters(rows);
+        if (!pending) return;
+        pendingChapterRef.current = "";
+        if (rows.some((row) => String(row.id) === pending)) {
+          setPaperChapterId(pending);
+          setSelectedChapterIds([Number(pending)]);
+        } else {
+          setContextNotice("The chapter you came from isn't available for this standard and subject. Select a chapter manually.");
+        }
+      })
       .catch((loadError: unknown) => {
         if (!cancelled) {
           setChapters([]);
           setChaptersError(loadError instanceof Error ? loadError.message : "Chapters couldn't be loaded.");
+          if (pending) pendingChapterRef.current = "";
         }
       })
-      .finally(() => { if (!cancelled) setChaptersLoading(false); });
+      .finally(() => {
+        if (cancelled) return;
+        setChaptersLoading(false);
+        if (pending) setContextPending(false);
+      });
     return () => { cancelled = true; };
-  }, [fromChapters, standard, subject]);
+  }, [fromChapters, fromExamPaper, standard, subject, contextVersion]);
 
   useEffect(() => {
     if (!fromChapters) return;
@@ -235,15 +296,27 @@ export default function StudentHomeworkPage() {
     return () => { cancelled = true; };
   }, [fromChapters, subject, standard, selectedChapterIds, selectedQuestionTypeIds]);
 
+  // standard|subject only matter once a chapter narrows the list; without one the original unscoped list is used.
+  const paperScopeKey = paperChapterId ? [paperChapterId, standard, subject].join("|") : "";
+
   useEffect(() => {
-    if (!fromExamPaper) return;
+    // While the originating chapter is still being matched, wait instead of loading the unscoped list.
+    if (!fromExamPaper || contextPending) return;
     let cancelled = false;
     queueMicrotask(() => {
       if (cancelled) return;
       setExamPapersLoading(true);
       setExamPapersError("");
-      listHomeworkExamPapers()
-        .then((rows) => { if (!cancelled) setExamPapers(rows); })
+      const [chapterId, standardId, subjectId] = paperScopeKey.split("|");
+      listHomeworkExamPapers(chapterId ? { chapterId, standardId, subjectId } : {})
+        .then((rows) => {
+          if (cancelled) return;
+          setExamPapers(rows);
+          // Keep a still-valid choice; otherwise the newest paper of the chapter, unless the teacher chose.
+          setSelectedExamPaperId((current) =>
+            chooseHomeworkPaper(rows, current, paperChosenByTeacherRef.current || !chapterId)
+          );
+        })
         .catch((loadError: unknown) => {
           if (!cancelled) {
             setExamPapers([]);
@@ -253,7 +326,7 @@ export default function StudentHomeworkPage() {
         .finally(() => { if (!cancelled) setExamPapersLoading(false); });
     });
     return () => { cancelled = true; };
-  }, [fromExamPaper]);
+  }, [fromExamPaper, contextPending, paperScopeKey]);
 
   useEffect(() => {
     let cancelled = false;
@@ -278,6 +351,14 @@ export default function StudentHomeworkPage() {
     });
     return () => { cancelled = true; };
   }, [fromExamPaper, selectedExamPaperId]);
+
+  function handlePaperChapterChange(chapterId: string) {
+    setPaperChapterId(chapterId);
+    // The paper belonged to the previous chapter; the reload picks the new chapter's latest one.
+    setSelectedExamPaperId("");
+    paperChosenByTeacherRef.current = false;
+    setContextNotice("");
+  }
 
   function handleChapterSelect(event: React.ChangeEvent<HTMLSelectElement>) {
     const ids = Array.from(event.target.selectedOptions, (option) => Number(option.value));
@@ -364,6 +445,66 @@ export default function StudentHomeworkPage() {
     },
     []
   );
+
+  // Chapter context from the course page. Every id is checked against the same endpoints the dropdowns use,
+  // and the filters are filled in one go, so no dependent dropdown's own loading can reset them.
+  useEffect(() => {
+    if (!urlContext) return;
+    const { token, subInstituteId } = getStoredSessionDetails();
+    if (!token || !subInstituteId) return;
+    let cancelled = false;
+
+    async function resolve(context: NonNullable<typeof urlContext>) {
+      const sections = await getAcademicSections({ token, subInstituteId });
+      // The section from the link is tried first; the standard's own section is what counts.
+      const ordered = [
+        ...sections.filter((s) => String(s.id) === context.section),
+        ...sections.filter((s) => String(s.id) !== context.section),
+      ];
+      for (const section of ordered) {
+        const standards = await getStandards({ token, subInstituteId, gradeId: String(section.id) }).catch(() => []);
+        const matchedStandard = standards.find((s) => String(s.id) === context.standard);
+        if (!matchedStandard) continue;
+        const subjects = await getSubjects({ token, subInstituteId, standardId: context.standard }).catch(() => []);
+        const matchedSubject = subjects.find((s) => String(s.subject_id) === context.subject);
+        if (!matchedSubject) return null;
+        const divisions = context.division
+          ? await getDivisions({ token, subInstituteId, standardId: context.standard }).catch(() => [])
+          : [];
+        const division = divisions.some((d) => String(d.id) === context.division) ? context.division : "";
+        return { section: String(section.id), division, standardName: matchedStandard.name, subjectName: matchedSubject.subject_name };
+      }
+      return null;
+    }
+
+    resolve(urlContext)
+      .then((resolved) => {
+        if (cancelled) return;
+        if (!resolved) {
+          setContextNotice("The chapter you came from couldn't be matched to your classes. Select the class manually.");
+          return;
+        }
+        const next: Partial<SearchDropdownValues> = {
+          section: resolved.section,
+          standard: urlContext.standard,
+          division: resolved.division,
+          subject: urlContext.subject,
+        };
+        pendingChapterRef.current = urlContext.chapter;
+        setContextPending(true);
+        setContextVersion((v) => v + 1);
+        setContextNotice("");
+        setStandardName(resolved.standardName);
+        setSubjectName(resolved.subjectName);
+        setSource("exam_paper");
+        setFilters(next);
+        void runStudentSearch(next);
+      })
+      .catch(() => {
+        if (!cancelled) setContextNotice("The chapter context couldn't be loaded. Select the class manually.");
+      });
+    return () => { cancelled = true; };
+  }, [urlContext, runStudentSearch]);
 
   function toggle(id: number) {
     setSelected((prev) => {
@@ -545,6 +686,10 @@ export default function StudentHomeworkPage() {
               onSubjectChange={(_value, rows) => setSubjectName(rows[0]?.subject_name ?? "")}
               className="gap-x-5 gap-y-4"
             />
+
+            {contextNotice ? (
+              <p role="status" className="text-sm text-amber-700">{contextNotice}</p>
+            ) : null}
 
             <p className="flex items-center gap-2 text-sm text-slate-500">
               {loading ? (
@@ -870,6 +1015,30 @@ export default function StudentHomeworkPage() {
                       <FileText className="size-4 text-emerald-600" />
                       <p className="text-sm font-bold text-emerald-700">Homework paper</p>
                     </div>
+                    <div className="space-y-2">
+                      <Label htmlFor="hw-paper-chapter" className="text-sm font-semibold text-slate-700">
+                        Chapter
+                      </Label>
+                      <div className="relative">
+                        <select
+                          id="hw-paper-chapter"
+                          value={paperChapterId}
+                          onChange={(e) => handlePaperChapterChange(e.target.value)}
+                          disabled={chaptersLoading || chapters.length === 0}
+                          className="h-11 w-full max-w-xl appearance-none rounded-xl border border-emerald-200 bg-white px-4 pr-10 text-sm text-slate-700 outline-none transition focus:border-emerald-500 focus:ring-2 focus:ring-emerald-100 disabled:cursor-not-allowed disabled:bg-slate-100 disabled:text-slate-400"
+                        >
+                          <option value="">
+                            {chaptersLoading ? "Loading chapters…" : "All chapters"}
+                          </option>
+                          {chapters.map((chapter) => (
+                            <option key={chapter.id} value={chapter.id}>
+                              {chapter.name || `Chapter ${chapter.id}`}
+                            </option>
+                          ))}
+                        </select>
+                        <ChevronDown className="pointer-events-none absolute right-3 top-1/2 size-4 -translate-y-1/2 text-slate-400" />
+                      </div>
+                    </div>
                     {examPapersError ? (
                       <p className="text-sm text-red-600">{examPapersError}</p>
                     ) : (
@@ -877,12 +1046,15 @@ export default function StudentHomeworkPage() {
                         <select
                           id="hw-exam-paper"
                           value={selectedExamPaperId}
-                          onChange={(e) => setSelectedExamPaperId(e.target.value)}
+                          onChange={(e) => {
+                            paperChosenByTeacherRef.current = true;
+                            setSelectedExamPaperId(e.target.value);
+                          }}
                           disabled={examPapersLoading || examPapers.length === 0}
                           className="h-11 w-full max-w-xl appearance-none rounded-xl border border-emerald-200 bg-white px-4 pr-10 text-sm text-slate-700 outline-none transition focus:border-emerald-500 focus:ring-2 focus:ring-emerald-100 disabled:cursor-not-allowed disabled:bg-slate-100 disabled:text-slate-400"
                         >
                           <option value="">
-                            {examPapersLoading ? "Loading homework papers…" : examPapers.length === 0 ? "No homework papers available" : "Select a homework paper"}
+                            {examPapersLoading ? "Loading homework papers…" : examPapers.length === 0 ? (paperChapterId ? "No homework papers for this chapter" : "No homework papers available") : "Select a homework paper"}
                           </option>
                           {examPapers.map((paper) => (
                             <option key={paper.id} value={paper.id}>{examPaperLabel(paper)}</option>

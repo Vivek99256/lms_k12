@@ -12,6 +12,7 @@ import {
   fetchExamPapers,
   fetchPaperContext,
 } from "@/app/lms/exam/_question-paper-templates/api";
+import { sortPapersNewestFirst } from "@/lib/homeworkChapterContext";
 
 // ---------------------------------------------------------------------------
 // Shared types (mirror the Laravel `homework` table / StudentHomeworkApiController)
@@ -838,6 +839,8 @@ export type HomeworkExamPaper = {
   standardName: string;
   totalMarks: number;
   totalQuestions: number;
+  /** Creation time (`question_paper.created_on`); edits never change it. */
+  createdOn: string;
 };
 
 /**
@@ -845,9 +848,11 @@ export type HomeworkExamPaper = {
  * online papers are excluded by `fetchExamPapers`' exam-type pin. Sorted by
  * title so the dropdown reads the same way on every load.
  */
-export async function listHomeworkExamPapers(): Promise<HomeworkExamPaper[]> {
-  const rows = await fetchExamPapers(HOMEWORK_EXAM_TYPE);
-  return rows
+export async function listHomeworkExamPapers(
+  scope: { chapterId?: string; standardId?: string; subjectId?: string } = {}
+): Promise<HomeworkExamPaper[]> {
+  const rows = await fetchExamPapers(HOMEWORK_EXAM_TYPE, scope);
+  const papers = rows
     .map((row) => ({
       id: row.id,
       title: [row.paperName, row.paperDesc].filter(Boolean).join(" ").trim(),
@@ -855,8 +860,12 @@ export async function listHomeworkExamPapers(): Promise<HomeworkExamPaper[]> {
       standardName: row.standardName,
       totalMarks: row.totalMarks,
       totalQuestions: row.totalQuestions,
-    }))
-    .sort((a, b) => a.title.localeCompare(b.title));
+      createdOn: row.createdOn,
+    }));
+  // A chapter-scoped list reads newest first; the unscoped list keeps its title order.
+  return scope.chapterId
+    ? sortPapersNewestFirst(papers)
+    : papers.sort((a, b) => a.title.localeCompare(b.title));
 }
 
 /**
