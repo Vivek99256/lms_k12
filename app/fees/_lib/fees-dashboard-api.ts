@@ -176,3 +176,102 @@ export async function fetchFeesDashboardSummary(
 
   return payload;
 }
+
+/* ---------------------------------------------------------------- insights */
+
+/**
+ * The dashboard's briefing: the fee position, the classes that carry it, the pace of collection and what to do first.
+ *
+ * Backend: next_lms_erp FeesDashboardApiController::insights (POST /api/fees-dashboard/insights). School, year and the
+ * caller come from the login token, never from this request. It reads the same ledger the assistant's fees.position
+ * tool reads, so the dashboard and the chat give one figure.
+ */
+export type FeesAttentionItem = {
+  title: string;
+  detail: string;
+  do: string;
+  tone: 'danger' | 'warning' | 'neutral';
+  score: number;
+  /** The number the card leads with ("₹3.97 crore") and what it is. Absent from an older backend. */
+  figure?: string;
+  figure_label?: string;
+};
+
+export type FeesClassPending = {
+  standard_id: number;
+  label: string;
+  outstanding: number;
+  owing: number;
+  accounts: number;
+  collection_rate: number | null;
+};
+
+export type FeesTrend = {
+  available: boolean;
+  days: Array<{ date: string; receipts: number; amount: number }>;
+  today: { amount: number; receipts: number } | null;
+  last_7_days: { amount: number; receipts: number } | null;
+  average_daily: number | null;
+  last_receipt_date: string | null;
+};
+
+export type FeesInsights = ApiStatusPayload & {
+  available: boolean;
+  /** Who this view is shaped for. The board sees totals only: `people` is false and no student is named. */
+  audience?: { role: string; view: string; label: string; note: string; people: boolean };
+  /** Why there is nothing to show, when `available` is false. */
+  reason?: string;
+  syear?: string;
+  kpis?: {
+    demand: number;
+    collected: number;
+    outstanding: number;
+    overdue: number;
+    collection_rate: number | null;
+    students_owing: number;
+    students_paying: number;
+    fully_paid: number;
+    accounts: number;
+    receipts: number;
+    average_owed: number | null;
+  };
+  aging?: Array<{ label: string; amount: number }>;
+  classes?: FeesClassPending[];
+  classes_total?: number;
+  trend?: FeesTrend;
+  top_accounts?: Array<{ student_id: number; name: string; class: string; outstanding: number }>;
+  attention?: FeesAttentionItem[];
+};
+
+export async function fetchFeesInsights(session: FeesSession, signal?: AbortSignal): Promise<FeesInsights> {
+  const headers = new Headers();
+  headers.set('Accept', 'application/json');
+  headers.set('Content-Type', 'application/json');
+  headers.set('X-Requested-With', 'XMLHttpRequest');
+  if (session.token) headers.set('Authorization', `Bearer ${session.token}`);
+
+  const response = await fetch(`${getApiBaseUrl(session)}/api/fees-dashboard/insights`, {
+    method: 'POST',
+    signal,
+    headers,
+    cache: 'no-store',
+    body: JSON.stringify({ type: 'JSON' }),
+  });
+
+  const text = await response.text();
+  let payload: FeesInsights;
+
+  try {
+    payload = JSON.parse(text) as FeesInsights;
+  } catch {
+    throw new Error(`The fees briefing returned an invalid response (${response.headers.get('content-type') || 'unknown content type'}).`);
+  }
+
+  if (!response.ok) {
+    throw new Error(readString(asRecord(payload).message) || "Couldn't load the fees briefing. Try again.");
+  }
+
+  assertApiSuccess(payload, "Couldn't load the fees briefing. Try again.");
+
+  return payload;
+}
