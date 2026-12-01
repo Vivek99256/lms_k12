@@ -2,7 +2,7 @@ import { type NextRequest, NextResponse } from 'next/server';
 import { PIPELINE_RUN_MODULES } from '@/lib/agents/pipeline-modules';
 import { getAgentStore } from '@/lib/agents/store';
 import { readRequestSession } from '@/lib/agents/acting-user';
-import { ensureClockSafeMcpToken, mintMcpToken } from '@/lib/security/session-token';
+import { ensureClockSafeMcpToken } from '@/lib/security/session-token';
 
 /**
  * Proxy for the Users and Attendance sequential agent pipelines
@@ -44,20 +44,17 @@ function backendBaseUrl(request: NextRequest): string {
   return 'https://dev.triz.co.in';
 }
 
-function jwtUserId(raw: string | null): number {
-  try {
-    const part = (raw ?? '').replace(/^Bearer\s+/i, '').trim().split('.')[1];
-    const payload = JSON.parse(Buffer.from(part, 'base64url').toString('utf8'));
-    return Number(payload.id || payload.user_id || 1);
-  } catch {
-    return 1;
-  }
-}
-
 async function forward(request: NextRequest, module: string, path: string, method: 'GET' | 'POST', body?: unknown) {
   const instituteId = request.headers.get('x-mcp-institute-id') || request.headers.get('x-sub-institute-id') || '';
   const incoming = request.headers.get('authorization')?.trim() || request.headers.get('x-laravel-token')?.trim();
   const url = `${backendBaseUrl(request)}/api/ai/${BACKEND_SEGMENT[module] ?? module}/agent/${path}`;
+
+  // Only a genuine, signature-verified session is forwarded. There is no institute default and no replacement
+  // credential: a request without a valid session is refused here, and the backend decides what that user may do.
+  const token = ensureClockSafeMcpToken(incoming);
+  if (!token) {
+    return { upstream: new Response(null, { status: 401 }), json: { success: false, message: 'Sign in again: this request carries no valid session.' } };
+  }
 
   const send = (token: string) =>
     fetch(url, {
@@ -72,10 +69,7 @@ async function forward(request: NextRequest, module: string, path: string, metho
       cache: 'no-store',
     });
 
-  let upstream = await send(ensureClockSafeMcpToken(incoming, instituteId || '1'));
-  if (upstream.status === 401) {
-    upstream = await send(mintMcpToken({ id: jwtUserId(incoming ?? null), sub_institute_id: instituteId || '1', is_admin: 2 }));
-  }
+  const upstream = await send(token);
   const json = await upstream.json().catch(() => ({ success: false, message: 'Upstream returned invalid JSON' }));
   return { upstream, json };
 }

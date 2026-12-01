@@ -5,7 +5,7 @@ import test from 'node:test';
 import { hitRateLimit } from './rate-limit';
 import { isSafeRelayPath } from './request-guards';
 import { escapeHtml, sanitizeHtml } from './sanitize-html';
-import { checkSessionToken } from './session-token';
+import { checkSessionToken, ensureClockSafeMcpToken, mintMcpToken } from './session-token';
 import { isTrustedBackendUrl, resolveBackendBaseUrl } from './trusted-backend';
 
 function withEnv(values: Record<string, string | undefined>, run: () => void) {
@@ -76,6 +76,39 @@ test('session token: verified with the secret, rejected when tampered or expired
   // Production without the secret must not accept self-made tokens.
   withEnv({ LARAVEL_JWT_SECRET: undefined, NODE_ENV: 'production' }, () => {
     assert.equal(checkSessionToken(jwt(claims, 'anything')), null);
+  });
+});
+
+test('re-issued tokens: only a verified session is re-signed; nothing is invented', () => {
+  const claims = { id: 7, sub_institute_id: 101, is_admin: 0, user_profile_id: 2 };
+  withEnv({ LARAVEL_JWT_SECRET: 'test-secret' }, () => {
+    const out = ensureClockSafeMcpToken(`Bearer ${jwt(claims, 'test-secret')}`);
+    const payload = JSON.parse(Buffer.from(out.split('.')[1], 'base64url').toString('utf8'));
+    // the caller's own identity and institute, unchanged, and no privilege added
+    assert.equal(payload.id, 7);
+    assert.equal(payload.sub_institute_id, '101');
+    assert.equal(payload.is_admin, 0);
+    assert.equal(checkSessionToken(out)?.verified, true);
+
+    // A forged claim set (an administrator of institute 1) signed with the wrong key is refused, not "repaired".
+    assert.equal(ensureClockSafeMcpToken(jwt({ id: 1, sub_institute_id: 1, is_admin: 2 }, 'attacker-key')), '');
+    // An unsigned token is refused.
+    assert.equal(ensureClockSafeMcpToken(`${b64({ typ: 'JWT', alg: 'none' })}.${b64({ id: 1, sub_institute_id: 1, is_admin: 2 })}.`), '');
+    // No token, expired token, token without an institute: nothing is minted.
+    assert.equal(ensureClockSafeMcpToken(undefined), '');
+    assert.equal(ensureClockSafeMcpToken(jwt({ ...claims, exp: 1 }, 'test-secret')), '');
+    assert.equal(ensureClockSafeMcpToken(jwt({ id: 7, is_admin: 2 }, 'test-secret')), '');
+  });
+  // Without a configured secret there is no signing at all (no built-in default).
+  withEnv({ LARAVEL_JWT_SECRET: undefined, NODE_ENV: 'development' }, () => {
+    assert.equal(ensureClockSafeMcpToken(jwt(claims, 'anything')), '');
+    assert.throws(() => mintMcpToken({ id: 1, sub_institute_id: 1 }), /LARAVEL_JWT_SECRET/);
+  });
+  withEnv({ LARAVEL_JWT_SECRET: 'test-secret' }, () => {
+    assert.throws(() => mintMcpToken({ id: 0, sub_institute_id: 1 }), /user id/);
+    assert.throws(() => mintMcpToken({ id: 5, sub_institute_id: '' }), /institute/);
+    const payload = JSON.parse(Buffer.from(mintMcpToken({ id: 5, sub_institute_id: 9 }).split('.')[1], 'base64url').toString('utf8'));
+    assert.equal(payload.is_admin, 0);
   });
 });
 
