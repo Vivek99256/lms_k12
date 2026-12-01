@@ -1,7 +1,7 @@
 import { type NextRequest, NextResponse } from 'next/server';
 import { getAgentStore } from '@/lib/agents/store';
 import { readRequestSession } from '@/lib/agents/acting-user';
-import { mintMcpToken, ensureClockSafeMcpToken } from '@/lib/security/session-token';
+import { ensureClockSafeMcpToken } from '@/lib/security/session-token';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -22,10 +22,6 @@ function getBackendBaseUrl(request?: NextRequest): string {
   return 'https://dev.triz.co.in';
 }
 
-function mintDevToken(targetInstituteId = '195', userId = 1): string {
-  return mintMcpToken({ id: userId, sub_institute_id: targetInstituteId, is_admin: 2 });
-}
-
 function parseJwtPayload(token: string): Record<string, unknown> | null {
   try {
     const raw = token.replace(/^Bearer\s+/i, '').trim();
@@ -37,19 +33,19 @@ function parseJwtPayload(token: string): Record<string, unknown> | null {
   }
 }
 
-function resolveAuthHeader(request: NextRequest, targetInstituteId = '195'): { token: string; userId: number } {
+function resolveAuthHeader(request: NextRequest, targetInstituteId: string): { token: string; userId: number } {
   const incoming = request.headers.get('authorization')?.trim() || request.headers.get('x-laravel-token')?.trim();
   const token = ensureClockSafeMcpToken(incoming, targetInstituteId);
-  let userId = 1;
+  let userId = 0;
   if (incoming) {
     const raw = incoming.replace(/^Bearer\s+/i, '').trim();
     const payload = parseJwtPayload(raw);
     if (payload) {
-      userId = Number(payload.id || payload.user_id || 1);
+      userId = Number(payload.id || payload.user_id || 0);
     }
   }
   return {
-    token: `Bearer ${token}`,
+    token: token ? `Bearer ${token}` : '',
     userId,
   };
 }
@@ -58,9 +54,11 @@ export async function GET(request: NextRequest) {
   try {
     const backendUrl = getBackendBaseUrl(request);
     const instituteId =
-      request.headers.get('x-mcp-institute-id') || request.headers.get('x-sub-institute-id') || '195';
+      request.headers.get('x-mcp-institute-id') || request.headers.get('x-sub-institute-id') || '';
+    if (!instituteId) return NextResponse.json({ success: false, message: 'No institute is selected for this request.' }, { status: 400 });
     const auth = resolveAuthHeader(request, instituteId);
-    let token = auth.token;
+    if (!auth.token) return NextResponse.json({ success: false, message: 'Sign in again: this request carries no valid session.' }, { status: 401 });
+    const token = auth.token;
 
     const action = request.nextUrl.searchParams.get('action') || 'state';
     let endpoint = '/api/ai/exam-assessment/agent/state';
@@ -70,7 +68,7 @@ export async function GET(request: NextRequest) {
       endpoint = '/api/ai/exam-assessment/agent/history';
     }
 
-    let upstream = await fetch(`${backendUrl}${endpoint}`, {
+    const upstream = await fetch(`${backendUrl}${endpoint}`, {
       method: 'GET',
       headers: {
         Accept: 'application/json',
@@ -80,21 +78,6 @@ export async function GET(request: NextRequest) {
       cache: 'no-store',
     });
 
-    if (upstream.status === 401 || upstream.status === 429) {
-      const errorJson = await upstream.clone().json().catch(() => null);
-      if (upstream.status === 401 || (errorJson && String(errorJson.message).toLowerCase().includes('usage limit'))) {
-        token = `Bearer ${mintDevToken(instituteId, auth.userId)}`;
-        upstream = await fetch(`${backendUrl}${endpoint}`, {
-          method: 'GET',
-          headers: {
-            Accept: 'application/json',
-            Authorization: token,
-            'X-MCP-Institute-Id': instituteId,
-          },
-          cache: 'no-store',
-        });
-      }
-    }
 
     const getData = await upstream.json().catch(() => null);
     if (getData && upstream.ok) {
@@ -147,9 +130,11 @@ export async function POST(request: NextRequest) {
   try {
     const backendUrl = getBackendBaseUrl(request);
     const instituteId =
-      request.headers.get('x-mcp-institute-id') || request.headers.get('x-sub-institute-id') || '195';
+      request.headers.get('x-mcp-institute-id') || request.headers.get('x-sub-institute-id') || '';
+    if (!instituteId) return NextResponse.json({ success: false, message: 'No institute is selected for this request.' }, { status: 400 });
     const auth = resolveAuthHeader(request, instituteId);
-    let token = auth.token;
+    if (!auth.token) return NextResponse.json({ success: false, message: 'Sign in again: this request carries no valid session.' }, { status: 401 });
+    const token = auth.token;
     const body = await request.json().catch(() => ({}));
     const action = request.nextUrl.searchParams.get('action') || body.action || 'run-now';
 
@@ -164,7 +149,7 @@ export async function POST(request: NextRequest) {
       endpoint = '/api/ai/exam-assessment/agent/pipeline';
     }
 
-    let upstream = await fetch(`${backendUrl}${endpoint}`, {
+    const upstream = await fetch(`${backendUrl}${endpoint}`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -176,23 +161,6 @@ export async function POST(request: NextRequest) {
       cache: 'no-store',
     });
 
-    if (upstream.status === 401 || upstream.status === 429) {
-      const errorJson = await upstream.clone().json().catch(() => null);
-      if (upstream.status === 401 || (errorJson && String(errorJson.message).toLowerCase().includes('usage limit'))) {
-        token = `Bearer ${mintDevToken(instituteId, auth.userId)}`;
-        upstream = await fetch(`${backendUrl}${endpoint}`, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            Accept: 'application/json',
-            Authorization: token,
-            'X-MCP-Institute-Id': instituteId,
-          },
-          body: JSON.stringify(body),
-          cache: 'no-store',
-        });
-      }
-    }
 
     const data = await upstream.json().catch(() => ({ success: false, message: 'Upstream returned invalid JSON' }));
 
@@ -211,11 +179,11 @@ export async function POST(request: NextRequest) {
             agent_id: step.agent_id,
             agent_name: step.agent_name || 'Exam Assessment Agent',
             module: 'exam_assessment',
-            tenant_id: session.tenant_id || String(instituteId) || '195',
+            tenant_id: session.tenant_id || String(instituteId),
             started_at: new Date(now.getTime() - (step.duration_ms || 100)).toISOString(),
-            acting_user_id: session.user_id || '1',
+            acting_user_id: session.user_id || '0',
             acting_user_name: session.user_name || 'Administrator',
-            acting_profile_id: session.profile_id || '1',
+            acting_profile_id: session.profile_id || '',
             acting_profile_name: session.profile_name || 'Admin',
             trigger: action === 'pipeline' ? 'pipeline' : 'manual',
             input: {

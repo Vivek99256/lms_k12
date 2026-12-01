@@ -1,7 +1,6 @@
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import mysql from 'mysql2/promise';
-import { mintMcpToken } from '@/lib/security/session-token';
 
 import { PIPELINE_AGENT_IDS, PIPELINE_RUN_MODULES, STRICT_TENANT_MODULES } from './pipeline-modules';
 import type { Agent, AgentModuleKey, AgentRun, AgentRunStatus, AgentRunTrigger } from './types';
@@ -1279,13 +1278,19 @@ function applyRunFilter(runs: AgentRun[], tenantId: string, filter?: RunListFilt
 
 let agentDbPool: mysql.Pool | null = null;
 
-function getDbPool(): mysql.Pool {
+/**
+ * The run-store connection comes from the environment ONLY. There are no built-in host, user, password or database: a
+ * credential in the source is in every clone of it. Without a complete configuration there is no pool (null), and the
+ * run store simply has no database to read — it does not guess one.
+ */
+function getDbPool(): mysql.Pool | null {
   if (!agentDbPool) {
-    const host = process.env.LIVE_CHAT_DB_HOST || process.env.DB_HOST || '202.47.117.220';
-    const user = process.env.LIVE_CHAT_DB_USER || process.env.DB_USERNAME || process.env.DB_USER || 'vivek_user';
-    const password = process.env.LIVE_CHAT_DB_PASSWORD || process.env.DB_PASSWORD || 'vivek@sql';
-    const database = process.env.LIVE_CHAT_DB_DATABASE || process.env.DB_DATABASE || 'vivek_erp';
+    const host = process.env.LIVE_CHAT_DB_HOST || process.env.DB_HOST || '';
+    const user = process.env.LIVE_CHAT_DB_USER || process.env.DB_USERNAME || process.env.DB_USER || '';
+    const password = process.env.LIVE_CHAT_DB_PASSWORD || process.env.DB_PASSWORD || '';
+    const database = process.env.LIVE_CHAT_DB_DATABASE || process.env.DB_DATABASE || '';
     const port = Number(process.env.LIVE_CHAT_DB_PORT || process.env.DB_PORT || 3306);
+    if (!host || !user || !password || !database) return null;
 
     agentDbPool = mysql.createPool({
       host,
@@ -1302,55 +1307,25 @@ function getDbPool(): mysql.Pool {
   return agentDbPool;
 }
 
-async function fetchHttpCapabilityRuns(tenantId: string, limit = 100): Promise<Array<Record<string, unknown>>> {
-  try {
-    const token = mintMcpToken({ id: 1, sub_institute_id: tenantId });
-    const aiBase = (process.env.NEXT_PUBLIC_AI_BASE_URL || 'https://dev.triz.co.in').trim().replace(/\/$/, '');
-    const url = `${aiBase}/api/ai/capabilities/agents?limit=${encodeURIComponent(limit)}`;
-    const res = await fetch(url, {
-      headers: { Authorization: `Bearer ${token}`, Accept: 'application/json' },
-      cache: 'no-store',
-    });
-    if (!res.ok) return [];
-    const json = (await res.json()) as { data?: { table?: { rows?: Array<Record<string, unknown>> } } };
-    return json.data?.table?.rows || [];
-  } catch {
-    return [];
-  }
-}
-
 async function fetchDbRuns(tenantId: string, filter?: RunListFilter): Promise<AgentRun[]> {
   const limit = Math.max(300, (filter?.limit && filter.limit > 0 ? filter.limit * 10 : 300));
   let rows: Array<Record<string, unknown>> = [];
 
+  // Strict tenant isolation: an institute sees ONLY its own runs. There is no "institute 1 is shared", no "rows with no
+  // institute", and no fall back to every institute's runs when the institute has none. With no institute, nothing is read.
+  const tenant = Number(tenantId);
+  if (!Number.isInteger(tenant) || tenant <= 0) return [];
+
   try {
     const pool = getDbPool();
-    if (tenantId && tenantId !== '1') {
-      const [scopedRows] = (await pool.query(
-        'SELECT * FROM ai_agent_runs WHERE sub_institute_id = ? OR sub_institute_id = 1 OR sub_institute_id IS NULL ORDER BY id DESC LIMIT ?',
-        [Number(tenantId) || tenantId, limit]
-      )) as [Array<Record<string, unknown>>, unknown];
-      rows = scopedRows || [];
-      if (rows.length === 0) {
-        const [allRows] = (await pool.query(
-          'SELECT * FROM ai_agent_runs ORDER BY id DESC LIMIT ?',
-          [limit]
-        )) as [Array<Record<string, unknown>>, unknown];
-        rows = allRows || [];
-      }
-    } else {
-      const [allRows] = (await pool.query(
-        'SELECT * FROM ai_agent_runs ORDER BY id DESC LIMIT ?',
-        [limit]
-      )) as [Array<Record<string, unknown>>, unknown];
-      rows = allRows || [];
-    }
+    if (!pool) return [];
+    const [scopedRows] = (await pool.query(
+      'SELECT * FROM ai_agent_runs WHERE sub_institute_id = ? ORDER BY id DESC LIMIT ?',
+      [tenant, limit]
+    )) as [Array<Record<string, unknown>>, unknown];
+    rows = scopedRows || [];
   } catch {
     rows = [];
-  }
-
-  if (!Array.isArray(rows) || rows.length === 0) {
-    rows = await fetchHttpCapabilityRuns(tenantId, limit);
   }
 
   if (!Array.isArray(rows) || rows.length === 0) {
@@ -1546,6 +1521,9 @@ async function fetchDbRuns(tenantId: string, filter?: RunListFilter): Promise<Ag
 async function insertDbRun(run: AgentRun): Promise<void> {
   try {
     const pool = getDbPool();
+    const runTenant = Number(run.tenant_id);
+    // A run with no real institute is not written: it would otherwise be filed under institute 1.
+    if (!pool || !Number.isInteger(runTenant) || runTenant <= 0) return;
     const tool = run.tools_used[0] || run.agent_name;
     await pool.query(
       `INSERT INTO ai_agent_runs (
@@ -1560,7 +1538,7 @@ async function insertDbRun(run: AgentRun): Promise<void> {
         tool,
         run.trigger || 'manual',
         run.agent_name,
-        Number(run.acting_user_id || 1),
+        Number(run.acting_user_id) || 0,
         JSON.stringify(run.input || {}),
         JSON.stringify(run.output || {}),
         JSON.stringify([{ tool, arguments: run.input || {} }]),
@@ -1568,7 +1546,7 @@ async function insertDbRun(run: AgentRun): Promise<void> {
         new Date(run.started_at),
         new Date(run.finished_at),
         run.duration_ms || 100,
-        Number(run.tenant_id || 1),
+        runTenant,
         1,
         run.acting_profile_name || 'admin',
       ]
