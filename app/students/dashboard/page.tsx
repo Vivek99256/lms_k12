@@ -26,6 +26,7 @@ import { Button } from '@/components/ui/button';
 import { AllWidgetsHiddenNotice, CustomizeDashboard } from '@/app/dashboard/_components/CustomizeDashboard';
 import { useDashboardPreferences } from '@/app/dashboard/_lib/useDashboardPreferences';
 import type { DashboardWidget } from '@/app/dashboard/_lib/dashboard-preferences';
+import { IntelligencePanel } from '@/app/modules/_components/intelligence-panel';
 
 /** Everything on this dashboard a user can hide for themselves. Ids are stored per user — don't rename them. */
 const STUDENTS_WIDGETS = [
@@ -119,6 +120,8 @@ export default function StudentsDashboardPage() {
               <AttentionCards items={live.attention ?? []} emptyText="Nothing stands out: no one has left, and no class is far above or below the average." />
             </SectionPanel>
           ) : null}
+
+          <IntelligencePanel intelligence={live.intelligence} />
 
           <KpiGrid items={kpiItems} />
 

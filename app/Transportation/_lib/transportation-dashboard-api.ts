@@ -8,6 +8,7 @@ import {
   type ApiStatusPayload,
   type FeesSession,
 } from '@/app/fees/_lib/fees-api';
+import { IntelligencePanel, type Intelligence } from '@/app/modules/_components/intelligence-panel';
 
 /**
  * Client for the Transportation dashboard aggregate endpoint.
@@ -41,6 +42,8 @@ export type VanSummaryRow = {
 export type TransportationDashboardPayload = ApiStatusPayload & {
   /** Who this view is shaped for. When `people` is false the server sent no named people. */
   audience?: { role: string; view: string; label: string; note: string; people: boolean };
+  /** What the Brain's nightly run found for this module; absent when it has no rules for it or the reader is not meant to see it. */
+  intelligence?: Intelligence | null;
   context: { sub_institute_id: number; syear: number; generated_at: string };
   summary: TransportationDashboardSummary;
   van_summary: VanSummaryRow[];

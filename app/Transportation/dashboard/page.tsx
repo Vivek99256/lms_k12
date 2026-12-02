@@ -19,6 +19,7 @@ import { Button } from '@/components/ui/button';
 import { AllWidgetsHiddenNotice, CustomizeDashboard } from '@/app/dashboard/_components/CustomizeDashboard';
 import { useDashboardPreferences } from '@/app/dashboard/_lib/useDashboardPreferences';
 import type { DashboardWidget } from '@/app/dashboard/_lib/dashboard-preferences';
+import { IntelligencePanel } from '@/app/modules/_components/intelligence-panel';
 
 /** Everything on this dashboard a user can hide for themselves. Ids are stored per user — don't rename them. */
 const TRANSPORTATION_WIDGETS = [
@@ -117,6 +118,8 @@ export default function TransportationDashboardPage() {
               <AttentionCards items={live.attention} emptyText="Nothing needs you: no vehicle carries more students than seats, and every vehicle is in use." />
             </SectionPanel>
           ) : null}
+
+          <IntelligencePanel intelligence={live.intelligence} />
 
           <KpiGrid items={kpiItems} />
 

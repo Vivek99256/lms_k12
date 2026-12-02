@@ -8,6 +8,7 @@ import {
   type ApiStatusPayload,
   type FeesSession,
 } from '@/app/fees/_lib/fees-api';
+import { IntelligencePanel, type Intelligence } from '@/app/modules/_components/intelligence-panel';
 
 /**
  * Client for the Fees dashboard aggregate endpoint.
@@ -219,6 +220,8 @@ export type FeesInsights = ApiStatusPayload & {
   available: boolean;
   /** Who this view is shaped for. The board sees totals only: `people` is false and no student is named. */
   audience?: { role: string; view: string; label: string; note: string; people: boolean };
+  /** What the Brain's nightly run found for this module; absent when it has no rules for it or the reader is not meant to see it. */
+  intelligence?: Intelligence | null;
   /** Why there is nothing to show, when `available` is false. */
   reason?: string;
   syear?: string;

@@ -1,6 +1,7 @@
 'use client';
 
-import { AlertTriangle, CheckCircle2 } from 'lucide-react';
+import { AlertTriangle, ArrowRight, CheckCircle2 } from 'lucide-react';
+import Link from 'next/link';
 
 /**
  * The "needs your attention" cards, shared by the Fees dashboard and every module dashboard.
@@ -16,6 +17,8 @@ export type AttentionItem = {
   tone: 'danger' | 'warning' | 'neutral';
   figure?: string;
   figure_label?: string;
+  /** The screen this card is about, for a reader who acts on it. */
+  link?: { label: string; href: string };
 };
 
 const TONE: Record<AttentionItem['tone'], { bar: string; figure: string; chip: string; label: string }> = {
@@ -82,6 +85,12 @@ export function AttentionCards({ items, emptyText }: { items: AttentionItem[]; e
               <span className="font-semibold">What to do: </span>
               {item.do}
             </p>
+            {item.link ? (
+              <Link href={item.link.href} className="mt-2 inline-flex items-center gap-1 text-sm font-medium text-indigo-600 hover:text-indigo-800 hover:underline">
+                {item.link.label}
+                <ArrowRight className="size-3.5" aria-hidden />
+              </Link>
+            ) : null}
           </li>
         );
       })}

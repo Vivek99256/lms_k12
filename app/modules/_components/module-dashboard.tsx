@@ -6,6 +6,7 @@ import { Info, Loader2, RefreshCw } from 'lucide-react';
 import { InlineMessage, PageFrame, PageHeader, SectionPanel } from '@/app/fees/_components/fees-shared';
 import { getFeesSession, type FeesSession } from '@/app/fees/_lib/fees-api';
 import { AttentionCards, AudienceStrip } from '@/app/modules/_components/attention-cards';
+import { IntelligencePanel } from '@/app/modules/_components/intelligence-panel';
 import { fetchModuleDashboard, type ModuleDashboard, type ModuleKpi } from '@/app/modules/_lib/module-dashboard-api';
 import { Button } from '@/components/ui/button';
 
@@ -149,6 +150,8 @@ export function ModuleDashboardView({ moduleKey }: { moduleKey: string }) {
               }
             />
           </SectionPanel>
+
+          <IntelligencePanel intelligence={data.intelligence} />
 
           {data.kpis.length > 0 ? (
             <div className={`grid grid-cols-1 gap-4 sm:grid-cols-2 ${data.kpis.length >= 4 ? 'xl:grid-cols-4' : data.kpis.length === 3 ? 'xl:grid-cols-3' : ''}`}>
