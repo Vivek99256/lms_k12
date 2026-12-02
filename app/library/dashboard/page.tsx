@@ -30,6 +30,7 @@ import { Button } from '@/components/ui/button';
 import { AllWidgetsHiddenNotice, CustomizeDashboard } from '@/app/dashboard/_components/CustomizeDashboard';
 import { useDashboardPreferences } from '@/app/dashboard/_lib/useDashboardPreferences';
 import type { DashboardWidget } from '@/app/dashboard/_lib/dashboard-preferences';
+import { IntelligencePanel } from '@/app/modules/_components/intelligence-panel';
 
 /** Everything on this dashboard a user can hide for themselves. Ids are stored per user — don't rename them. */
 const LIBRARY_WIDGETS = [
@@ -167,6 +168,8 @@ export default function LibraryDashboardPage() {
               <AttentionCards items={live.attention ?? []} emptyText="No book is overdue and nothing falls due this week. Borrowing is steady." />
             </SectionPanel>
           ) : null}
+
+          <IntelligencePanel intelligence={live.intelligence} />
 
           {prefs.hasVisible('kpi') ? <LibraryKpiRow kpis={live.kpis!} isVisible={show} /> : null}
 

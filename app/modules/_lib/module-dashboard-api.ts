@@ -2,6 +2,7 @@
 
 import { asRecord, assertApiSuccess, getApiBaseUrl, readString, type ApiStatusPayload, type FeesSession } from '@/app/fees/_lib/fees-api';
 import type { AttentionItem, Audience } from '@/app/modules/_components/attention-cards';
+import { IntelligencePanel, type Intelligence } from '@/app/modules/_components/intelligence-panel';
 
 /**
  * The dashboard a module opens on when it is chosen in the main menu.
@@ -28,6 +29,8 @@ export type ModuleDashboard = ApiStatusPayload & {
   module: { slug: string; label: string; description: string };
   /** Who this view is shaped for: leadership, the board, the module's own desk, a teacher's classes, or an overview. */
   audience: Audience;
+  /** What the Brain's nightly run found for this module; absent when it has no rules for it or the reader is not meant to see it. */
+  intelligence?: Intelligence | null;
   /** The module is not for this role at all. Nothing else is returned. */
   restricted?: boolean;
   /** A teacher with no class this year. */

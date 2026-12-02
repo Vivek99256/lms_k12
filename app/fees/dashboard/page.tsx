@@ -14,6 +14,7 @@ import {
   FeesTrendPanel,
 } from '@/app/fees/_components/fees-insights';
 import { AudienceStrip } from '@/app/modules/_components/attention-cards';
+import { IntelligencePanel } from '@/app/modules/_components/intelligence-panel';
 import { getFeesSession, type FeesSession } from '@/app/fees/_lib/fees-api';
 import {
   fetchFeesDashboardSummary,
@@ -170,6 +171,7 @@ export default function FeesDashboardPage() {
       <AudienceStrip audience={insights?.audience} />
 
       {insights && prefs.ready && prefs.isVisible('insight.attention') ? <FeesAttentionPanel insights={insights} /> : null}
+      {insights && prefs.ready ? <IntelligencePanel intelligence={insights.intelligence} /> : null}
 
       {insights?.available && insights.kpis && prefs.ready && prefs.hasVisible('kpi') ? (
         <FeesDashboard

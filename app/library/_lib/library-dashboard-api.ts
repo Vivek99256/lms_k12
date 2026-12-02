@@ -9,6 +9,7 @@ import {
   type FeesSession,
 } from '@/app/fees/_lib/fees-api';
 import type { AttentionItem } from '@/app/modules/_components/attention-cards';
+import { IntelligencePanel, type Intelligence } from '@/app/modules/_components/intelligence-panel';
 
 /**
  * Client for the Library dashboard aggregate endpoint.
@@ -48,6 +49,8 @@ export type RecentIssueRow = {
 export type LibraryDashboardPayload = ApiStatusPayload & {
   /** Who this view is shaped for. When `people` is false the server sent no named people. */
   audience?: { role: string; view: string; label: string; note: string; people: boolean };
+  /** What the Brain's nightly run found for this module; absent when it has no rules for it or the reader is not meant to see it. */
+  intelligence?: Intelligence | null;
   context: { sub_institute_id: number; syear: number; generated_at: string };
   summary: LibraryDashboardSummary;
   items_by_material_type: MaterialTypeRow[];
@@ -123,6 +126,8 @@ export type LibraryInsights = ApiStatusPayload & {
   /** Why there is nothing to show, when `available` is false. */
   reason?: string;
   audience?: { role: string; view: string; label: string; note: string; people: boolean };
+  /** What the Brain's nightly run found for this module; absent when it has no rules for it or the reader is not meant to see it. */
+  intelligence?: Intelligence | null;
   kpis?: {
     titles: number;
     copies: number;

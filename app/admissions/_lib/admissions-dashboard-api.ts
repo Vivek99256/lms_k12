@@ -10,6 +10,7 @@ import {
 } from '@/app/fees/_lib/fees-api';
 import type { AttentionItem } from '@/app/modules/_components/attention-cards';
 import { postInsights, type InsightsAudience } from '@/app/modules/_lib/insights-client';
+import { IntelligencePanel, type Intelligence } from '@/app/modules/_components/intelligence-panel';
 
 /**
  * Client for the Admissions dashboard aggregate endpoint.
@@ -69,6 +70,8 @@ export type RecentEnquiryRow = {
 export type AdmissionsDashboardPayload = ApiStatusPayload & {
   /** Who this view is shaped for. When `people` is false the server sent no named people. */
   audience?: { role: string; view: string; label: string; note: string; people: boolean };
+  /** What the Brain's nightly run found for this module; absent when it has no rules for it or the reader is not meant to see it. */
+  intelligence?: Intelligence | null;
   context: AdmissionsDashboardContext;
   summary: AdmissionsDashboardSummary;
   registrations_by_status: StatusCountRow[];
@@ -143,6 +146,8 @@ export type AdmissionsInsights = ApiStatusPayload & {
   available: boolean;
   reason?: string;
   audience?: InsightsAudience;
+  /** What the Brain's nightly run found for this module; absent when it has no rules for it or the reader is not meant to see it. */
+  intelligence?: Intelligence | null;
   kpis?: {
     enquiries: number;
     applications: number;
