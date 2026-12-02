@@ -32,7 +32,8 @@ function toggle(list: string[], key: string): string[] {
 
 function Group({ title, children }: { title: string; children: React.ReactNode }) {
   return (
-    <fieldset className="space-y-1.5">
+    // min-w-0: a fieldset's default minimum width is its widest content, so without this a long label stretches the group past the card.
+    <fieldset className="min-w-0 space-y-1.5">
       <legend className="mb-1 text-xs font-semibold uppercase tracking-wide text-slate-500">{title}</legend>
       {children}
     </fieldset>
@@ -41,10 +42,10 @@ function Group({ title, children }: { title: string; children: React.ReactNode }
 
 function CheckRow({ label, count, checked, onChange }: { label: string; count?: number; checked: boolean; onChange: () => void }) {
   return (
-    <label className="flex cursor-pointer items-center gap-2 text-sm text-slate-700">
-      <input type="checkbox" checked={checked} onChange={onChange} className="size-3.5 rounded border-slate-300 text-indigo-600 focus-visible:ring-2 focus-visible:ring-indigo-500" />
-      <span className="min-w-0 flex-1 truncate">{label}</span>
-      {count !== undefined && <span className="text-xs text-slate-400">{count}</span>}
+    <label className="flex cursor-pointer items-start gap-2 text-sm text-slate-700">
+      <input type="checkbox" checked={checked} onChange={onChange} className="mt-0.5 size-3.5 shrink-0 rounded border-slate-300 text-indigo-600 focus-visible:ring-2 focus-visible:ring-indigo-500" />
+      <span className="min-w-0 flex-1 break-words">{label}</span>
+      {count !== undefined && <span className="shrink-0 text-xs tabular-nums text-slate-400">{count}</span>}
     </label>
   );
 }
@@ -64,7 +65,7 @@ export function ImageFilters({
   onChange: (next: FilterState) => void;
 }) {
   return (
-    <aside className="space-y-5 rounded-lg border border-slate-200 bg-white p-4 shadow-sm" aria-label="Filters">
+    <aside className="min-w-0 space-y-5 rounded-lg border border-slate-200 bg-white p-4 shadow-sm" aria-label="Filters">
       <div className="flex items-center justify-between">
         <h2 className="text-sm font-bold text-slate-950">Filters</h2>
         {hasActiveFilters(value) && (
