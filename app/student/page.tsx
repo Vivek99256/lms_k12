@@ -92,6 +92,7 @@ import { QuestionBankQuestionCard } from '@/app/components/questionBank/Question
 import { groupConceptsByTopic } from '@/app/course-master/data/chapterTopics';
 import { getTotalKeyConceptCount } from '@/app/course-master/data/conceptCounts';
 import { getCurriculumLabel } from '@/app/course-master/data/curriculum';
+import { getStudentChapterFallback } from '@/lib/student-chapter-fallback';
 
 const CATEGORY_ICON_MAP: Record<string, LucideIcon> = {
   'My Course': BookOpen,
@@ -721,7 +722,12 @@ export default function StudentPage() {
 
         if (cancelled) return;
 
-        setSubjectData(subjectResult);
+        const fallbackChapters = getStudentChapterFallback(selectedSubject);
+        setSubjectData(
+          subjectResult.chapters.length > 0 || fallbackChapters.length === 0
+            ? subjectResult
+            : { ...subjectResult, subject: subjectResult.subject ?? selectedSubject, chapters: fallbackChapters }
+        );
         setCurriculumResponse(curriculumResult);
         setExpandedUnitId(curriculumResult.unit_data[0]?.unit_number ?? null);
       } catch {
