@@ -55,7 +55,7 @@ interface BackendHistory {
   agents: Array<{ order: number; agent_id: string; name: string }>;
   steps: BackendStep[];
   finals: BackendFinal[];
-  running?: { pipeline_run_id: string | null; step: number; agent_id: string | null; agent_name: string | null; since: string | null } | null;
+  running?: { pipeline_run_id: string | null; step: number; agent_id: string | null; agent_name: string | null; since: string | null; activity?: string | null } | null;
 }
 
 /** `2026-11-30 12:09:10` (server local time) -> ISO, the way every other run's timestamps are written. */
@@ -176,7 +176,7 @@ export async function fetchPipelineRuns(module: string, session: ToolSession | u
       acting_profile_name: '',
       trigger: 'pipeline',
       input: { tool: `${segment} pipeline · step ${running.step} of ${total}`, arguments: { pipeline_run_id: running.pipeline_run_id } },
-      output: { message: `Running now — agent ${running.step} of ${total} is working; its records appear here when it finishes.`, pipeline_step: running.step, pipeline_run_id: running.pipeline_run_id },
+      output: { message: running.activity || `Running now — agent ${running.step} of ${total} is working; its records appear here when it finishes.`, pipeline_step: running.step, pipeline_run_id: running.pipeline_run_id },
       tools_used: [],
       status: 'running',
       error: null,

@@ -42,6 +42,7 @@ import {
 
 import { readModuleWorkspaceSession } from '@/lib/module-ai/module-ai-stack';
 import { PendingResourcesPanel } from './pending-resources-panel';
+import { examAssessmentAgentsHref } from '@/lib/exam-assessment/exam-assessment-ai-stack';
 import { backgroundStatus, type BackgroundStatus, type PendingProgress } from '@/lib/teach-learn/pending-summary';
 import { loadPending, mergePending, removePending, resourceKey, savePending, type SavedPending } from '@/lib/teach-learn/pending-store';
 import { resolveAiBaseUrl } from '@/app/components/utils/api_url';
@@ -1185,6 +1186,7 @@ export function CatalogueAgentControlCard({ onValidated }: CatalogueAgentControl
   // running, asked about live; the server stays the truth about their state.
   const [savedPending, setSavedPending] = useState<SavedPending[]>([]);
   const [earlierFinished, setEarlierFinished] = useState<string[]>([]);
+  // The question-paper stage for a chapter whose Assessment is already listed as generated or verified (the pending cards have their own).
   const earlierResources = savedPending.map((e) => e.resource).filter((r) => !currentKeys.has(resourceKey(r)));
   const pendingScope = () => String(readModuleWorkspaceSession().instituteId ?? 'default');
   useEffect(() => {
@@ -4342,7 +4344,7 @@ export function CatalogueAgentControlCard({ onValidated }: CatalogueAgentControl
                                     #{res.content_id}
                                   </span>
                                   <span className="font-bold text-xs text-slate-900 truncate">
-                                    {res.resource_type}
+                                    {res.resource_type === 'Assessment' ? 'Questions' : res.resource_type}
                                   </span>
                                 </div>
                                 <p className="text-xs text-slate-800 mt-1 truncate font-semibold" title={res.title}>
@@ -4356,17 +4358,27 @@ export function CatalogueAgentControlCard({ onValidated }: CatalogueAgentControl
                                 <span className="rounded-md bg-emerald-50 border border-emerald-200 px-2 py-0.5 text-[10px] font-bold text-emerald-800 shrink-0">
                                   Generated
                                 </span>
-                                {res.content_id && (
+                                {res.resource_type === 'Assessment' && res.chapter_id ? (
                                   <a
-                                    href={resolveContentViewUrl(res.content_id, res.url)}
-                                    target="_blank"
-                                    rel="noopener noreferrer"
-                                    className="inline-flex items-center gap-1 rounded-lg border border-violet-300 bg-white px-2.5 py-1 text-xs font-bold text-violet-700 hover:bg-violet-100 transition shadow-2xs cursor-pointer"
-                                    title="Open and view content in responsive viewer"
+                                    href={examAssessmentAgentsHref(res.chapter_id as number)}
+                                    className="inline-flex items-center gap-1 rounded-lg border border-indigo-300 bg-indigo-50 px-2.5 py-1 text-xs font-bold text-indigo-800 hover:bg-indigo-100 transition shadow-2xs cursor-pointer"
+                                    title="Continue in Exam & Assessment: its agents check every question type, generate what is missing and build the paper"
                                   >
-                                    <Eye className="size-3.5 text-violet-600" />
-                                    <span>View Content</span>
+                                    <span>Create Question Paper</span>
                                   </a>
+                                ) : (
+                                  res.content_id && (
+                                    <a
+                                      href={resolveContentViewUrl(res.content_id, res.url)}
+                                      target="_blank"
+                                      rel="noopener noreferrer"
+                                      className="inline-flex items-center gap-1 rounded-lg border border-violet-300 bg-white px-2.5 py-1 text-xs font-bold text-violet-700 hover:bg-violet-100 transition shadow-2xs cursor-pointer"
+                                      title="Open and view content in responsive viewer"
+                                    >
+                                      <Eye className="size-3.5 text-violet-600" />
+                                      <span>View Content</span>
+                                    </a>
+                                  )
                                 )}
                               </div>
                             </div>
@@ -4387,6 +4399,7 @@ export function CatalogueAgentControlCard({ onValidated }: CatalogueAgentControl
                       />
                     )}
 
+
                     {/* Verified Existing Resources List */}
                     {pipelineResult.content_generation.verified_resources && pipelineResult.content_generation.verified_resources.length > 0 && (
                       <div className="space-y-2">
@@ -4404,7 +4417,7 @@ export function CatalogueAgentControlCard({ onValidated }: CatalogueAgentControl
                               <div className="min-w-0 flex items-center gap-2">
                                 <CheckCircle2 className="size-3.5 text-emerald-600 shrink-0" />
                                 <div className="truncate">
-                                  <span className="font-bold text-xs text-slate-800">{res.type}: </span>
+                                  <span className="font-bold text-xs text-slate-800">{res.type === 'Assessment' ? 'Questions' : res.type}: </span>
                                   <span className="text-xs text-slate-600 truncate">{res.title}</span>
                                 </div>
                               </div>
@@ -4412,17 +4425,27 @@ export function CatalogueAgentControlCard({ onValidated }: CatalogueAgentControl
                                 <span className="font-mono text-[10px] font-bold text-slate-500">
                                   #{res.content_id}
                                 </span>
-                                {res.content_id && (
+                                {res.type === 'Assessment' && res.chapter_id ? (
                                   <a
-                                    href={resolveContentViewUrl(res.content_id, res.url)}
-                                    target="_blank"
-                                    rel="noopener noreferrer"
-                                    className="inline-flex items-center gap-1 rounded-md border border-emerald-200 bg-white px-2 py-0.5 text-[10px] font-bold text-emerald-800 hover:bg-emerald-100 transition shadow-2xs cursor-pointer"
-                                    title="Open and view existing content in viewer"
+                                    href={examAssessmentAgentsHref(res.chapter_id as number)}
+                                    className="inline-flex items-center gap-1 rounded-md border border-indigo-300 bg-indigo-50 px-2 py-0.5 text-[10px] font-bold text-indigo-800 hover:bg-indigo-100 transition shadow-2xs cursor-pointer"
+                                    title="Continue in Exam & Assessment: its agents check every question type, generate what is missing and build the paper"
                                   >
-                                    <Eye className="size-3 text-emerald-700" />
-                                    <span>View</span>
+                                    <span>Create Question Paper</span>
                                   </a>
+                                ) : (
+                                  res.content_id && (
+                                    <a
+                                      href={resolveContentViewUrl(res.content_id, res.url)}
+                                      target="_blank"
+                                      rel="noopener noreferrer"
+                                      className="inline-flex items-center gap-1 rounded-md border border-emerald-200 bg-white px-2 py-0.5 text-[10px] font-bold text-emerald-800 hover:bg-emerald-100 transition shadow-2xs cursor-pointer"
+                                      title="Open and view existing content in viewer"
+                                    >
+                                      <Eye className="size-3 text-emerald-700" />
+                                      <span>View</span>
+                                    </a>
+                                  )
                                 )}
                               </div>
                             </div>

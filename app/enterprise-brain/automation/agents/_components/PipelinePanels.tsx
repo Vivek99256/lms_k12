@@ -28,7 +28,7 @@ import { readModuleWorkspaceSession } from '@/lib/module-ai/module-ai-stack';
 import { BreakdownBars, Card, Pill } from '../../../_components/primitives';
 
 /** Agent Management module key -> the pipeline module whose stored runs can be read in detail. */
-export const PIPELINE_DETAIL_MODULES: Record<string, PipelineModule> = { user: 'users', attendance: 'attendance', timetable: 'timetable', exam: 'exam', admissions: 'admission', transportation: 'transport', inventory: 'inventory' };
+export const PIPELINE_DETAIL_MODULES: Record<string, PipelineModule> = { user: 'users', attendance: 'attendance', timetable: 'timetable', exam: 'exam', exam_assessment: 'exam_assessment', admissions: 'admission', transportation: 'transport', inventory: 'inventory' };
 
 const stamp = (v?: string | null) => (v ? new Date(v.replace(' ', 'T')).toLocaleString() : '—');
 const ageSeconds = (v?: string | null) => (v ? Math.max(0, (Date.now() - new Date(v.replace(' ', 'T')).getTime()) / 1000) : Infinity);
@@ -81,10 +81,11 @@ export function usePipelineRun(module: PipelineModule, runId?: string | null) {
   return { view, run, auto, error, loading, busy, serverRunning, startingUp, reload: load };
 }
 
-function statusOf(n: number, run: PipelineRunDetail | null, serverRunning: boolean, startingUp: boolean): Status {
+function statusOf(n: number, run: PipelineRunDetail | null, serverRunning: boolean, startingUp: boolean, currentAgent?: number | null): Status {
+  if (serverRunning && currentAgent && n === currentAgent) return 'running';
   const s = run?.steps.find((x) => x.step === n);
   if (s) return s.status === 'completed' ? 'completed' : 'failed';
-  if (serverRunning && n === (run?.steps.length ?? 0) + 1) return 'running';
+  if (serverRunning && !currentAgent && n === (run?.steps.length ?? 0) + 1) return 'running';
   if (startingUp && n === 1) return 'running';
 
   return 'pending';
@@ -97,6 +98,7 @@ export function PipelineDashboardPanel({ module, label }: { module: PipelineModu
   const { view, run, auto, error, loading, busy, serverRunning, startingUp } = usePipelineRun(module);
   const agents = view?.agents ?? [];
   const facts = Object.entries(run?.final?.report ?? {}).filter(([, v]) => v === null || ['string', 'number'].includes(typeof v));
+  const progress = auto?.progress;
 
   return (
     <div className="mb-6 space-y-4">
@@ -104,6 +106,28 @@ export function PipelineDashboardPanel({ module, label }: { module: PipelineModu
         <h2 className="text-sm font-semibold tracking-tight text-slate-800">What the {label} agents did — latest cycle</h2>
         {auto && <span className="text-xs text-slate-500">Automation {auto.active ? 'running' : 'stopped'} · {auto.cycles} cycle(s) completed{auto.next_run_at && auto.active && !busy ? ` · next ${stamp(auto.next_run_at)}` : ''}</span>}
       </div>
+      {auto?.current_activity && (
+        <p className="flex items-center gap-2 rounded-xl border border-indigo-100 bg-indigo-50/70 px-3 py-2 text-xs text-indigo-900">
+          {busy && <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-indigo-600" />}
+          <span>{auto.current_activity}</span>
+        </p>
+      )}
+      {progress && (
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <Card className="p-3">
+            <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500">Standards progress</p>
+            <p className="mt-1 text-xs text-slate-700">
+              Completed <b className="text-emerald-700">{progress.standards.completed}</b> · Processing <b className="text-amber-700">{progress.standards.processing}</b> · Pending <b className="text-slate-900">{progress.standards.pending}</b> <span className="text-slate-400">of {progress.standards.total}</span>
+            </p>
+          </Card>
+          <Card className="p-3">
+            <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500">Chapters progress</p>
+            <p className="mt-1 text-xs text-slate-700">
+              Completed <b className="text-emerald-700">{progress.chapters.completed}</b> · Processing <b className="text-amber-700">{progress.chapters.processing}</b> · Pending <b className="text-slate-900">{progress.chapters.pending}</b> <span className="text-slate-400">of {progress.chapters.total} · {progress.chapters.papers_saved} paper(s) saved</span>
+            </p>
+          </Card>
+        </div>
+      )}
       {error && <p className="flex items-start gap-2 rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-800"><AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />{error}</p>}
       {loading && !view && <p className="flex items-center gap-2 text-sm text-slate-500"><Loader2 className="h-4 w-4 animate-spin" /> Loading the agents…</p>}
       {view && !run && !startingUp && <Card className="p-6"><p className="text-sm text-slate-500">No cycle has run for this institute yet. Start the automation and each agent&apos;s real result appears here as it finishes.</p></Card>}
@@ -124,7 +148,7 @@ export function PipelineDashboardPanel({ module, label }: { module: PipelineModu
             {agents.map((a, i) => {
               const step = run.steps.find((x) => x.step === a.order);
               const next = run.steps.find((x) => x.step === a.order + 1);
-              const st = statusOf(a.order, run, serverRunning, startingUp);
+              const st = statusOf(a.order, run, serverRunning, startingUp, auto?.current_agent);
               return (
                 <li key={a.agent_id} className="px-4 py-3">
                   <div className="flex flex-wrap items-start justify-between gap-3">
@@ -147,7 +171,7 @@ export function PipelineDashboardPanel({ module, label }: { module: PipelineModu
                       {step.status === 'failed' && <p className="rounded-lg bg-red-50 px-3 py-2 text-red-800">{toStepState(step, undefined).failedReason ?? 'A quality gate did not pass.'}</p>}
                     </div>
                   ) : st === 'running' ? (
-                    <p className="mt-2 flex items-center gap-2 text-xs text-amber-700"><Loader2 className="h-3.5 w-3.5 animate-spin" /> Working now — {a.tasks[0]} Its result appears here when it finishes.</p>
+                    <p className="mt-2 flex items-center gap-2 text-xs text-amber-700"><Loader2 className="h-3.5 w-3.5 animate-spin" /> {auto?.current_activity || `Working now — ${a.tasks[0]} Its result appears here when it finishes.`}</p>
                   ) : (
                     <p className="mt-2 text-xs text-slate-400">Waiting for the previous agent.</p>
                   )}

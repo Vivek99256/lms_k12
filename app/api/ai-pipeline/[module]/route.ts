@@ -23,6 +23,7 @@ const MODULES: Record<string, { agentModule: string; label: string }> = {
   attendance: { agentModule: 'attendance', label: 'Attendance' },
   fees: { agentModule: 'fees', label: 'Fees' },
   exam: { agentModule: 'exam', label: 'Exam' },
+  exam_assessment: { agentModule: 'exam_assessment', label: 'Exam & Assessment' },
   timetable: { agentModule: 'timetable', label: 'Time Table' },
   admission: { agentModule: 'admissions', label: 'Admission' },
   transport: { agentModule: 'transportation', label: 'Transport' },
@@ -30,7 +31,7 @@ const MODULES: Record<string, { agentModule: string; label: string }> = {
 };
 
 /** Backend route segment per module: Fees and Exam keep their older bespoke routes at /fees/agent and /exam-assessment/agent. */
-const BACKEND_SEGMENT: Record<string, string> = { fees: 'fees-flow', exam: 'exam-flow', admission: 'admission-flow', transport: 'transport-flow', inventory: 'inventory-flow' };
+const BACKEND_SEGMENT: Record<string, string> = { fees: 'fees-flow', exam: 'exam-flow', exam_assessment: 'exam-assessment-flow', admission: 'admission-flow', transport: 'transport-flow', inventory: 'inventory-flow' };
 
 function backendBaseUrl(request: NextRequest): string {
   const reqHost = request.headers.get('x-laravel-base-url') || request.headers.get('x-backend-url');
@@ -74,6 +75,9 @@ async function forward(request: NextRequest, module: string, path: string, metho
   return { upstream, json };
 }
 
+/** An agent step may generate questions with the AI provider: allow it the time. */
+export const maxDuration = 300;
+
 type Ctx = { params: Promise<{ module: string }> };
 
 export async function GET(request: NextRequest, { params }: Ctx) {
@@ -82,7 +86,7 @@ export async function GET(request: NextRequest, { params }: Ctx) {
 
   try {
     const requested = request.nextUrl.searchParams.get('action');
-    const action = requested === 'eso' ? 'eso' : requested === 'outputs' ? 'outputs' : requested === 'run' ? 'run' : requested === 'actions' ? 'actions' : 'state';
+    const action = requested === 'eso' ? 'eso' : requested === 'outputs' ? 'outputs' : requested === 'run' ? 'run' : requested === 'actions' ? 'actions' : requested === 'queue-state' ? 'queue' : 'state';
     const qs = new URLSearchParams();
     for (const key of ['academic_year', 'limit', 'run_id', 'status']) {
       const v = request.nextUrl.searchParams.get(key);
@@ -107,7 +111,7 @@ export async function POST(request: NextRequest, { params }: Ctx) {
   try {
     const body = await request.json().catch(() => ({}));
     const requested = request.nextUrl.searchParams.get('action');
-    const path = requested === 'start' || requested === 'stop' || requested === 'interval' ? requested : requested === 'decide-action' ? 'actions/decide' : 'pipeline';
+    const path = requested === 'start' || requested === 'stop' || requested === 'interval' ? requested : requested === 'decide-action' ? 'actions/decide' : requested === 'queue-start' ? 'queue/start' : requested === 'queue-stop' ? 'queue/stop' : requested === 'queue-approve' ? 'queue/approve' : 'pipeline';
     const { upstream, json } = await forward(request, module, path, 'POST', body);
     if (path !== 'pipeline') return NextResponse.json(json, { status: upstream.status });
 
