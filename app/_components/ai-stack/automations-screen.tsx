@@ -79,7 +79,9 @@ import { ModuleApprovalQueue } from './module-approval-queue';
 import { AiStackCard, AiStackCardHeading, AiStackPill, formatWhen } from './ai-stack-chrome';
 import { aiStackRbacKey, type AiStackBoundAgent, type AiStackModule } from './ai-stack-module';
 import { CatalogueAgentControlCard } from './catalogue-agent-control-card';
+import { QuestionPaperRunsPanel } from './question-paper-runs-panel';
 import { ModuleAgentPipelineCard } from './module-agent-pipeline-card';
+import { ExamAssessmentWorkflow } from './exam-assessment-workflow';
 import { PipelineOutputsPanel } from './pipeline-outputs-panel';
 
 import { EngagementAgentControlCard } from './engagement-agent-control-card';
@@ -1677,7 +1679,7 @@ export function AiStackAutomationsScreen({ module }: { module: AiStackModule }) 
   const [selectedEso, setSelectedEso] = useState<ToolAgentEsoInfo | null>(null);
   // Time Table: the five pipeline agents are described by the backend pipeline itself.
   const [pipelineSpecs, setPipelineSpecs] = useState<PipelineAgentSpec[]>([]);
-  const pipelineModuleKey: PipelineModule | null = module.key === 'timetable' ? 'timetable' : module.key === 'exam' ? 'exam' : module.key === 'transportation' ? 'transport' : module.key === 'inventory' ? 'inventory' : null;
+  const pipelineModuleKey: PipelineModule | null = module.key === 'timetable' ? 'timetable' : module.key === 'exam' ? 'exam' : module.key === 'exam_assessment' ? 'exam_assessment' : module.key === 'transportation' ? 'transport' : module.key === 'inventory' ? 'inventory' : null;
   useEffect(() => {
     if (!pipelineModuleKey) return;
     const s = readModuleWorkspaceSession();
@@ -1828,7 +1830,14 @@ export function AiStackAutomationsScreen({ module }: { module: AiStackModule }) 
     <div className="space-y-6">
       {module.boundAgent?.agentKey === 'k12_course_catalogue' ? (
         <CatalogueAgentControlCard onValidated={refreshAll} />
-      ) : module.boundAgent?.agentKey === 'k12_exam_assessment' || module.key === 'exam' ? (
+      ) : module.boundAgent?.agentKey === 'k12_exam_assessment' ? (
+        <div className="space-y-6">
+          {/* Exam & Assessment: four agents that make a question paper (read the bank, generate what is missing, build, validate and save). */}
+          <ExamAssessmentWorkflow onRan={refreshAll} />
+          <PipelineOutputsPanel key={`exam-assessment-outputs-${consoleKey}`} module="exam_assessment" title="Agent history: every run, agent by agent" />
+          <QuestionPaperRunsPanel readContext={readModuleWorkspaceSession} />
+        </div>
+      ) : module.key === 'exam' ? (
         <div className="space-y-6">
           <ModuleAgentPipelineCard
             module="exam"

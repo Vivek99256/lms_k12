@@ -8,7 +8,7 @@ import type { IntelligenceContext } from '@/lib/intelligence/client';
  * `agents()`. Nothing here supplies data: every count, row and check is the backend's.
  */
 
-export type PipelineModule = 'users' | 'attendance' | 'fees' | 'exam' | 'timetable' | 'admission' | 'transport' | 'inventory';
+export type PipelineModule = 'users' | 'attendance' | 'fees' | 'exam' | 'exam_assessment' | 'timetable' | 'admission' | 'transport' | 'inventory';
 
 export interface PipelineGateCheck {
   status: 'passed' | 'failed';
@@ -179,6 +179,9 @@ export interface PipelineAutomation {
   cycles: number;
   cycle_running: boolean;
   running_run_id: string | null;
+  current_agent?: number | null;
+  current_activity?: string | null;
+  progress?: ExamAssessmentQueueProgress | null;
   server_time: string;
 }
 
@@ -190,6 +193,10 @@ export interface PipelineState {
   live: Record<string, number | string | null>;
   knowledge_graph: { ok: boolean; ms: number; error: string | null };
   defaults: Record<string, number>;
+  /** Exam & Assessment: every chapter of the school with its real valid-question count, and the paper types it uses. */
+  chapters?: Array<{ id: number; name: string; standard_id?: number; standard: string; subject_id?: number; subject: string; valid: number; target: number; concepts: number }>;
+  standards_count?: number;
+  exam_types?: string[];
   recent_runs: Array<{ id: number; run_reference: string; step: number; status: string; duration_ms: number | null; started_at: string | null }>;
 }
 
@@ -201,6 +208,16 @@ export interface PipelineRunOptions {
   threshold?: number;
   limit?: number;
   persist?: boolean;
+  /** Exam & Assessment: the chapter to build a paper for, the requirements, and the two approvals (the number of questions to generate; the fingerprint of the validated paper). */
+  chapter_id?: number;
+  question_count?: number;
+  easy_pct?: number;
+  hard_pct?: number;
+  exam_type?: string;
+  paper_name?: string;
+  time_allowed?: number;
+  approve_generation?: number;
+  approve_publish?: string;
   /** A cycle of the continuous automation: takes the cycle lease and stops when Stop is pressed. */
   auto?: boolean;
 }
@@ -498,3 +515,109 @@ export async function setPipelineInterval(module: PipelineModule, context: Intel
   const res = await fetch(`/api/ai-pipeline/${module}?action=interval`, { method: 'POST', headers: headers(context), body: JSON.stringify({ interval_seconds: intervalSeconds }), cache: 'no-store' });
   return (await read<{ automation: PipelineAutomation }>(res)).automation;
 }
+
+// ---- Exam & Assessment: the chapter queue, which runs on the server ------------------------------------------
+
+export interface ExamAssessmentQueueChapter {
+  id: number;
+  name: string;
+  standard_id?: number;
+  standard?: string;
+  subject_id?: number;
+  subject?: string;
+  state: 'pending' | 'running' | 'done' | 'waiting' | 'failed' | 'skipped';
+  papers: number;
+  note: string;
+}
+
+export interface ExamAssessmentQueueBatch {
+  chapter: string;
+  standard?: string;
+  subject?: string;
+  type: string;
+  batch: number;
+  asked: number;
+  stored: number;
+  duplicates: number;
+  invalid: number;
+  remaining: number;
+  at: string;
+}
+
+export interface ExamAssessmentQueueAgentStatus {
+  order: number;
+  agent_id: string;
+  name: string;
+  status: 'pending' | 'running' | 'completed' | 'failed' | 'skipped';
+  activity: string | null;
+  duration_ms: number | null;
+  started_at: string | null;
+  finished_at: string | null;
+}
+
+export interface ExamAssessmentQueueProgress {
+  chapters: {
+    total: number;
+    completed: number;
+    done: number;
+    skipped: number;
+    failed: number;
+    processing: number;
+    pending: number;
+    papers_saved: number;
+  };
+  standards: {
+    total: number;
+    completed: number;
+    processing: number;
+    pending: number;
+  };
+}
+
+export interface ExamAssessmentQueueStandardProgress {
+  standard_id: number;
+  standard: string;
+  total_chapters: number;
+  completed_chapters: number;
+  processing_chapters: number;
+  pending_chapters: number;
+  failed_chapters: number;
+  papers_saved: number;
+  status: 'completed' | 'processing' | 'pending';
+}
+
+export interface ExamAssessmentQueue {
+  status: 'running' | 'waiting' | 'stopped' | 'completed' | 'failed';
+  chapters: ExamAssessmentQueueChapter[];
+  index: number;
+  /** The agent (1–4) working right now, or null between passes. */
+  current_agent: number | null;
+  current_chapter?: (ExamAssessmentQueueChapter & { index?: number; number?: number }) | null;
+  current_activity?: string | null;
+  agents?: ExamAssessmentQueueAgentStatus[];
+  progress?: ExamAssessmentQueueProgress;
+  standards?: ExamAssessmentQueueStandardProgress[];
+  /** The pipeline run the agents' stored steps belong to (for the agent panels). */
+  run_id: string | null;
+  waiting: { kind: 'generation' | 'publish'; value: number | string; text: string } | null;
+  auto_approve: boolean;
+  batches: ExamAssessmentQueueBatch[];
+  note: string | null;
+  started_at: string;
+  updated_at: string;
+  server_time: string;
+}
+
+export async function getExamAssessmentQueue(context: IntelligenceContext): Promise<ExamAssessmentQueue | null> {
+  const res = await fetch('/api/ai-pipeline/exam_assessment?action=queue-state', { method: 'GET', headers: headers(context), cache: 'no-store' });
+  return (await read<{ queue: ExamAssessmentQueue | null }>(res)).queue;
+}
+
+async function queuePost(context: IntelligenceContext, action: string, body: Record<string, unknown>): Promise<ExamAssessmentQueue | null> {
+  const res = await fetch(`/api/ai-pipeline/exam_assessment?action=${action}`, { method: 'POST', headers: headers(context), body: JSON.stringify(body), cache: 'no-store' });
+  return (await read<{ queue: ExamAssessmentQueue | null }>(res)).queue;
+}
+
+export const startExamAssessmentQueue = (context: IntelligenceContext, body: { chapter_ids: number[]; easy_pct: number; hard_pct: number; auto_approve: boolean }) => queuePost(context, 'queue-start', body);
+export const stopExamAssessmentQueue = (context: IntelligenceContext) => queuePost(context, 'queue-stop', {});
+export const approveExamAssessmentQueue = (context: IntelligenceContext, kind: 'generation' | 'publish') => queuePost(context, 'queue-approve', { kind });

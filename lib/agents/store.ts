@@ -1220,6 +1220,75 @@ export const BASELINE_AGENTS: Agent[] = [
     created_at: '2026-11-27T08:00:00.000Z',
     updated_at: '2026-11-27T08:00:00.000Z',
   },
+  // Exam & Assessment pipeline — ids match the `agent_id` of each step in the backend ExamAssessmentSequencePipeline.
+  {
+    id: 'agt_ea_bank_reader',
+    name: 'Question Bank Reader',
+    description:
+      'Step 1 of the Exam & Assessment pipeline. Reads each chapter\'s concepts, Paper Types, existing papers, and valid questions in the Question Master, and calculates what still needs to be generated.',
+    module: 'exam_assessment',
+    tenant_id: '1',
+    tools_allowed: ['exam_assessment.online_exam_summary'],
+    instructions:
+      'Read only. Count valid questions per concept and Paper Type from the database. Hand off: Agent 2 receives the shortfall; Agent 3 receives the selected questions.',
+    trigger: 'manual',
+    status: 'active',
+    created_by: '7013',
+    created_by_name: 'System Admin',
+    created_at: '2026-12-01T08:00:00.000Z',
+    updated_at: '2026-12-01T08:00:00.000Z',
+  },
+  {
+    id: 'agt_ea_generator',
+    name: 'Question Generator',
+    description:
+      'Step 2 of the Exam & Assessment pipeline. Generates missing questions in batches of 10 using the school\'s configured AI provider, stores them in the Question Master, and re-verifies every stored row.',
+    module: 'exam_assessment',
+    tenant_id: '1',
+    tools_allowed: ['exam_assessment.online_exam_summary'],
+    instructions:
+      'Generate only the shortfall in batches of 10, validate stems, answers, options, and chapter/concept filing, then hand off to Agent 3.',
+    trigger: 'manual',
+    status: 'active',
+    created_by: '7013',
+    created_by_name: 'System Admin',
+    created_at: '2026-12-01T08:00:00.000Z',
+    updated_at: '2026-12-01T08:00:00.000Z',
+  },
+  {
+    id: 'agt_ea_builder',
+    name: 'Paper Builder',
+    description:
+      'Step 3 of the Exam & Assessment pipeline. Assembles one question paper of 10 questions for every Paper Type that does not yet have one, without reusing any question across papers.',
+    module: 'exam_assessment',
+    tenant_id: '1',
+    tools_allowed: ['exam_assessment.assignment_status'],
+    instructions:
+      'Read only. Assemble papers respecting the configured difficulty mix and concept spread, then hand off to Agent 4.',
+    trigger: 'manual',
+    status: 'active',
+    created_by: '7013',
+    created_by_name: 'System Admin',
+    created_at: '2026-12-01T08:00:00.000Z',
+    updated_at: '2026-12-01T08:00:00.000Z',
+  },
+  {
+    id: 'agt_ea_publisher',
+    name: 'Paper Validator & Publisher',
+    description:
+      'Step 4 of the Exam & Assessment pipeline. Validates each assembled paper, saves it into the Exam module (question_paper) with its PDF, and reads every saved paper back to verify it matches.',
+    module: 'exam_assessment',
+    tenant_id: '1',
+    tools_allowed: ['exam_assessment.draft_review_note'],
+    instructions:
+      'Validate question count, marks, difficulty spread, and duplicates, save unscheduled papers in question_paper, and confirm each read-back.',
+    trigger: 'manual',
+    status: 'active',
+    created_by: '7013',
+    created_by_name: 'System Admin',
+    created_at: '2026-12-01T08:00:00.000Z',
+    updated_at: '2026-12-01T08:00:00.000Z',
+  },
 ];
 
 function emptyStore(): StoreShape {
@@ -1709,7 +1778,7 @@ export class JsonFileAgentStore implements AgentStore {
  * old class and the old agent / run filters, alive after this file changes. The version below changes whenever the rules
  * for which agents and runs are listed change, so a stale instance is replaced instead of silently serving old behaviour.
  */
-const STORE_CODE_VERSION = 'pipeline-agents-and-backend-runs-v7';
+const STORE_CODE_VERSION = 'pipeline-agents-and-backend-runs-v8';
 
 export function getAgentStore(): AgentStore {
   const holder = globalThis as typeof globalThis & { __agentStore?: AgentStore; __agentStoreVersion?: string };

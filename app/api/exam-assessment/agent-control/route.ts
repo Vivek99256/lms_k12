@@ -66,6 +66,21 @@ export async function GET(request: NextRequest) {
       endpoint = '/api/ai/exam-assessment/agent/eso';
     } else if (action === 'history') {
       endpoint = '/api/ai/exam-assessment/agent/history';
+    } else if (action === 'question-paper-pool') {
+      // Agent 1 of the Question Paper stage: the chapter's valid Question Master questions.
+      const chapterId = Number(request.nextUrl.searchParams.get('chapter_id'));
+      if (!Number.isInteger(chapterId) || chapterId <= 0) {
+        return NextResponse.json({ success: false, message: 'A chapter is required.' }, { status: 422 });
+      }
+      endpoint = `/api/ai/exam-assessment/agent/question-paper/pool?chapter_id=${chapterId}`;
+    } else if (action === 'question-paper-runs') {
+      // The Question Paper workflow: one entry per request, with each agent's state. Read-only.
+      const limit = Math.min(Math.max(Number(request.nextUrl.searchParams.get('limit')) || 15, 1), 50);
+      const runId = request.nextUrl.searchParams.get('run_id');
+      if (runId && !/^(qp_[A-Za-z0-9]{10,40}|legacy-\d{1,12})$/.test(runId)) {
+        return NextResponse.json({ success: false, message: 'That run id is not valid.' }, { status: 422 });
+      }
+      endpoint = `/api/ai/exam-assessment/agent/question-paper/runs?limit=${limit}${runId ? `&run_id=${encodeURIComponent(runId)}` : ''}`;
     }
 
     const upstream = await fetch(`${backendUrl}${endpoint}`, {
@@ -147,6 +162,9 @@ export async function POST(request: NextRequest) {
       endpoint = '/api/ai/exam-assessment/agent/interval';
     } else if (action === 'pipeline') {
       endpoint = '/api/ai/exam-assessment/agent/pipeline';
+    } else if (action === 'question-paper') {
+      // The Question Paper stage (preview, then confirmed create). The school comes from the verified token on the server.
+      endpoint = '/api/ai/exam-assessment/agent/question-paper';
     }
 
     const upstream = await fetch(`${backendUrl}${endpoint}`, {

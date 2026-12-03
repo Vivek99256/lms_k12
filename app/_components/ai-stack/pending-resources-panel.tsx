@@ -6,7 +6,14 @@ import { CheckCircle2, Clock, Loader2, RotateCcw, TriangleAlert } from 'lucide-r
 import type { IntelligenceContext } from '@/lib/intelligence/client';
 import { pendingSummary, type PendingProgress } from '@/lib/teach-learn/pending-summary';
 import { resourceKey } from '@/lib/teach-learn/pending-store';
-import { getResourceStatus, retryResource, type PendingResource, type ResourceStatusItem } from '@/lib/teach-learn/catalogue-agent-client';
+import { getResourceStatusWithQueue, retryResource, type PendingResource, type ResourceQueue, type ResourceStatusItem } from '@/lib/teach-learn/catalogue-agent-client';
+import { examAssessmentAgentsHref } from '@/lib/exam-assessment/exam-assessment-ai-stack';
+import { ExecutionTracker } from './execution-tracker';
+import { QueueSummary } from './queue-summary';
+import { ChapterQuestionsList } from './chapter-questions-list';
+
+/** What a card is called on screen: the Assessment resource is the chapter's questions in the Question Master. */
+const resourceLabel = (r: PendingResource) => (r.document_kind === 'assessment' || r.resource_type === 'Assessment' ? 'Questions' : r.resource_type);
 
 const POLL_MS = 8000;
 // A deck or document takes minutes; stop asking after this long and say so rather than spin for ever.
@@ -39,6 +46,8 @@ interface Props {
 export function PendingResourcesPanel({ resources, readContext, onSummary, title = 'Generating and storing automatically', onReplace }: Props) {
   const [states, setStates] = useState<Record<string, ResourceStatusItem>>({});
   const [gaveUp, setGaveUp] = useState(false);
+  // The whole line of open tasks as the server last read it, and the server's clock at that moment.
+  const [queue, setQueue] = useState<{ queue: ResourceQueue; serverTime: string } | null>(null);
   // Bumped by a retry so the poll loop, which stops once nothing is open, starts again.
   const [pollRound, setPollRound] = useState(0);
   const [retrying, setRetrying] = useState<Record<string, boolean>>({});
@@ -63,6 +72,15 @@ export function PendingResourcesPanel({ resources, readContext, onSummary, title
     [resources, replaced]
   );
 
+  // The poll is tied to WHICH resources are watched, not to the array that lists them. The parent builds that array again on every render
+  // (and re-renders every second while a run is live), so depending on the array restarted the poll each time and threw away every
+  // answer before it arrived: the cards then stayed on "Generating" for ever.
+  const watchedRef = useRef(watched);
+  const watchedKey = watched.map(({ key }) => key).join('|');
+  useEffect(() => {
+    watchedRef.current = watched;
+  });
+
   useEffect(() => {
     let stopped = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -70,18 +88,19 @@ export function PendingResourcesPanel({ resources, readContext, onSummary, title
 
     const tick = async () => {
       // Queued and running both still change on their own; only stored and failed are final.
-      const open = watched.filter(({ key }) => ['running', 'queued'].includes(statesRef.current[key]?.state ?? 'running'));
+      const open = watchedRef.current.filter(({ key }) => ['running', 'queued'].includes(statesRef.current[key]?.state ?? 'running'));
       if (stopped || open.length === 0) return;
-      if (Date.now() - startedAt.current > GIVE_UP_MS) {
-        setGaveUp(true);
-        return;
-      }
+      // After a long wait the card says so, but the status keeps being read (more slowly): a task can legitimately wait hours for a
+      // worker, and freezing the screen on its last answer would show stale data as if it were current.
+      const slow = Date.now() - startedAt.current > GIVE_UP_MS;
+      if (slow) setGaveUp(true);
       try {
-        const items = await getResourceStatus(
+        const { items, queue: line, serverTime } = await getResourceStatusWithQueue(
           readContext(),
           open.map(({ r }) => ({ kind: r.kind, chapter_id: r.chapter_id, run: r.run, document_kind: r.document_kind }))
         );
         if (stopped) return;
+        if (line) setQueue({ queue: line, serverTime: serverTime ?? new Date().toISOString() });
         setStates((prev) => {
           const next = { ...prev };
           for (const item of items) {
@@ -92,7 +111,7 @@ export function PendingResourcesPanel({ resources, readContext, onSummary, title
       } catch {
         // A failed read is not a failed resource: ask again on the next tick.
       }
-      if (!stopped) timer = setTimeout(tick, POLL_MS);
+      if (!stopped) timer = setTimeout(tick, slow ? POLL_MS * 4 : POLL_MS);
     };
     void tick();
 
@@ -102,7 +121,7 @@ export function PendingResourcesPanel({ resources, readContext, onSummary, title
     };
     // Restart only when the set of watched resources changes or a retry asks for it; `readContext` is read fresh at each tick.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [watched, pollRound]);
+  }, [watchedKey, pollRound]);
 
   const retry = async (r: PendingResource, key: string, originalKey: string) => {
     setRetrying((p) => ({ ...p, [key]: true }));
@@ -141,7 +160,7 @@ export function PendingResourcesPanel({ resources, readContext, onSummary, title
       } else if (s === 'failed') {
         finishedKeys.push(key);
         failed += 1;
-        failures.push({ label: r.resource_type, reason: states[key]?.error || 'It could not be generated.' });
+        failures.push({ label: resourceLabel(r), reason: states[key]?.error || 'It could not be generated.' });
       }
     }
     return { stored, failed, failures, finishedKeys, queued };
@@ -169,6 +188,14 @@ export function PendingResourcesPanel({ resources, readContext, onSummary, title
   return (
     <div className="space-y-2" data-testid="pending-resources">
       <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500">{title}</p>
+      {queue ? (
+        <QueueSummary
+          queue={queue.queue}
+          serverTime={queue.serverTime}
+          total={watched.length}
+          items={watched.map(({ r, key }) => ({ label: resourceLabel(r), chapter: r.chapter_name || `Chapter ${r.chapter_id}`, status: states[key] }))}
+        />
+      ) : null}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
         {watched.map(({ r, key, originalKey }) => {
           const state = states[key]?.state ?? 'running';
@@ -179,26 +206,28 @@ export function PendingResourcesPanel({ resources, readContext, onSummary, title
               <div className="flex items-start justify-between gap-2">
                 <div className="min-w-0">
                   <p className="truncate text-xs font-bold text-slate-900">
-                    {r.resource_type}
+                    {resourceLabel(r)}
                     {r.format_label ? ` · ${r.format_label}` : ''}
                   </p>
                   <p className="truncate text-[11px] text-slate-500">{r.chapter_name || `Chapter ${r.chapter_id}`}</p>
                 </div>
                 {state === 'stored' ? (
                   <span className="inline-flex shrink-0 items-center gap-1 rounded-md border border-emerald-300 bg-emerald-50 px-2 py-0.5 text-[10px] font-bold text-emerald-800">
-                    <CheckCircle2 className="size-3" aria-hidden="true" /> Stored
+                    <CheckCircle2 className="size-3" aria-hidden="true" /> Completed
                   </span>
                 ) : state === 'failed' ? (
                   <span className="inline-flex shrink-0 items-center gap-1 rounded-md border border-rose-300 bg-rose-50 px-2 py-0.5 text-[10px] font-bold text-rose-800">
-                    <TriangleAlert className="size-3" aria-hidden="true" /> Not stored
+                    <TriangleAlert className="size-3" aria-hidden="true" /> Failed
                   </span>
-                ) : state === 'queued' ? (
+                ) : state === 'queued' || status?.progress?.phase === 'waiting_for_turn' || status?.progress?.phase === 'waiting_to_retry' ? (
                   <span className="inline-flex shrink-0 items-center gap-1 rounded-md border border-amber-300 bg-amber-50 px-2 py-0.5 text-[10px] font-bold text-amber-800">
-                    <Clock className="size-3" aria-hidden="true" /> Queued
+                    <Clock className="size-3" aria-hidden="true" />{' '}
+                    {status?.progress?.phase === 'waiting_for_turn' ? 'Waiting its turn' : status?.progress?.phase === 'waiting_to_retry' ? 'Retrying later' : 'Queued'}
                   </span>
                 ) : (
                   <span className="inline-flex shrink-0 items-center gap-1 rounded-md border border-sky-300 bg-sky-50 px-2 py-0.5 text-[10px] font-bold text-sky-800">
-                    <Loader2 className="size-3 animate-spin motion-reduce:animate-none" aria-hidden="true" /> Generating
+                    <Loader2 className="size-3 animate-spin motion-reduce:animate-none" aria-hidden="true" />{' '}
+                    {status?.progress?.phase === 'loading' ? 'Processing started' : status?.progress?.phase === 'saving' ? 'Saving' : 'Generating'}
                   </span>
                 )}
               </div>
@@ -217,9 +246,13 @@ export function PendingResourcesPanel({ resources, readContext, onSummary, title
                   ) : null}
                   {retryError[key] ? <p className="text-[11px] leading-4 text-rose-700">{retryError[key]}</p> : null}
                 </>
+              ) : state === 'stored' && r.document_kind === 'assessment' ? (
+                <p className="text-[11px] leading-4 text-slate-600">
+                  The questions are saved in the Question Master for this chapter. Next: Create Question Paper continues in Exam &amp; Assessment, where its agents check every question type, generate what is still missing, in batches of 10, and build the paper.
+                </p>
               ) : state === 'stored' ? (
                 <p className="text-[11px] leading-4 text-slate-600">Available in Classroom Resource.</p>
-              ) : state === 'queued' ? (
+              ) : status?.progress ? null : state === 'queued' ? (
                 <p className="text-[11px] leading-4 text-slate-600">
                   Waiting for a worker to pick it up. It starts by itself; if it waits more than 30 minutes you can retry it here.
                 </p>
@@ -228,7 +261,22 @@ export function PendingResourcesPanel({ resources, readContext, onSummary, title
                   {gaveUp ? 'Still not finished after a long wait. It may still appear in Classroom Resource; check there.' : 'It is stored automatically once it passes validation.'}
                 </p>
               )}
-              {state === 'stored' && href ? (
+              {status?.progress && state !== 'failed' && gaveUp && state !== 'stored' ? (
+                <p className="text-[11px] leading-4 text-slate-600">Still not finished after a long wait. It may still appear in Classroom Resource; check there.</p>
+              ) : null}
+              {status?.progress ? <ExecutionTracker progress={status.progress} state={state} /> : null}
+              {state === 'stored' && r.document_kind === 'assessment' ? (
+                <div className="space-y-2">
+                  <ChapterQuestionsList chapterId={r.chapter_id} readContext={readContext} />
+                  <a
+                    href={examAssessmentAgentsHref(r.chapter_id)}
+                    className="inline-flex items-center rounded-lg border border-indigo-300 bg-indigo-50 px-2.5 py-1 text-xs font-bold text-indigo-800 hover:bg-indigo-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-500"
+                    title="Continue in Exam & Assessment: its agents check every question type, generate what is missing and build the paper"
+                  >
+                    Create Question Paper
+                  </a>
+                </div>
+              ) : state === 'stored' && href ? (
                 <a
                   href={href}
                   className="inline-flex items-center rounded-lg border border-emerald-300 bg-white px-2.5 py-1 text-xs font-bold text-emerald-800 hover:bg-emerald-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-emerald-500"

@@ -30,8 +30,8 @@ import {
 import { DataTable } from './module-agent-pipeline-card';
 import { PipelineActionsPanel } from './pipeline-actions-panel';
 
-const AGENT_MODULE: Record<PipelineModule, string> = { users: 'user', attendance: 'attendance', fees: 'fees', exam: 'exam', timetable: 'timetable', admission: 'admissions', transport: 'transportation', inventory: 'inventory' };
-const LABEL: Record<PipelineModule, string> = { users: 'Users', attendance: 'Attendance', fees: 'Fees', exam: 'Exam & Assessment', timetable: 'Time Table', admission: 'Admission', transport: 'Transport', inventory: 'Inventory' };
+const AGENT_MODULE: Record<PipelineModule, string> = { users: 'user', attendance: 'attendance', fees: 'fees', exam: 'exam', exam_assessment: 'exam_assessment', timetable: 'timetable', admission: 'admissions', transport: 'transportation', inventory: 'inventory' };
+const LABEL: Record<PipelineModule, string> = { users: 'Users', attendance: 'Attendance', fees: 'Fees', exam: 'Exam', exam_assessment: 'Exam & Assessment', timetable: 'Time Table', admission: 'Admission', transport: 'Transport', inventory: 'Inventory' };
 
 const when = (v?: string | null) => (v ? new Date(v.replace(' ', 'T')).toLocaleString() : '—');
 const human = (v?: string | null) => (v ? v.replace(/_/g, ' ').replace(/^./, (c) => c.toUpperCase()) : '—');
@@ -192,7 +192,7 @@ export function FinalOutputView({ module, output }: { module: PipelineModule; ou
             </div>
           )}
         </>
-      ) : module === 'exam' || module === 'timetable' || module === 'admission' || module === 'transport' || module === 'inventory' ? (
+      ) : module === 'exam' || module === 'exam_assessment' || module === 'timetable' || module === 'admission' || module === 'transport' || module === 'inventory' ? (
         <ReportView f={f} />
       ) : (
         <QueueTable queue={f.queue ?? []} />

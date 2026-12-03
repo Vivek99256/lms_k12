@@ -666,6 +666,126 @@ export interface ResourceStatusItem {
   error?: string;
   /** Failed only because no worker took the job, so trying again is meaningful. */
   retryable?: boolean;
+  /** What the run is doing right now, read from the run record, the worker heartbeat and the queue. Absent for presentations. */
+  progress?: ResourceProgress;
+}
+
+export interface ResourceProgressStep {
+  key: string;
+  label: string;
+  status: 'done' | 'active' | 'pending';
+}
+
+export interface ResourceProgressEstimate {
+  /** Median real run time of finished runs of this kind; null when none has been recorded. */
+  typical_seconds: number | null;
+  based_on_runs: number;
+  remaining_seconds: number | null;
+  expected_completion_at: string | null;
+  /** Why there is no (or only a rough) estimate. */
+  reason: string | null;
+}
+
+export interface ResourceProgressOther {
+  kind: string;
+  chapter_id: number;
+  chapter_name: string | null;
+  standard: string | null;
+  subject: string | null;
+  state: string;
+  queued_at: string | null;
+  started_at: string | null;
+  elapsed_seconds: number | null;
+  typical_seconds: number | null;
+  remaining_seconds: number | null;
+  expected_completion_at: string | null;
+}
+
+/** Where a task stands in the line of open tasks, and when it is expected to start and finish (null, with the reason, when that cannot be measured). */
+export interface ResourceQueuePosition {
+  position: number;
+  of: number;
+  expected_start_at: string | null;
+  expected_completion_at: string | null;
+  reason: string | null;
+}
+
+export interface QueueTask {
+  key: string;
+  position: number;
+  kind: string;
+  chapter_id: number;
+  chapter_name: string | null;
+  standard: string | null;
+  subject: string | null;
+  state: 'running' | 'waiting';
+  phase_label: string;
+  queued_at: string | null;
+  started_at: string | null;
+  typical_seconds: number | null;
+  based_on_runs: number;
+  expected_start_at: string | null;
+  expected_completion_at: string | null;
+  reason: string | null;
+}
+
+/** The whole line of open tasks, read from the worker and the database. */
+export interface ResourceQueue {
+  sequential: boolean;
+  worker: { seen_recently: boolean; last_activity_at: string | null; jobs_running_now: number; applicable: boolean };
+  open_tasks: number;
+  running_tasks: number;
+  waiting_tasks: number;
+  current: QueueTask | null;
+  tasks: QueueTask[];
+  expected_completion_at: string | null;
+  expected_completion_reason: string | null;
+}
+
+export interface ResourceProgress {
+  phase: 'waiting_for_worker' | 'waiting_for_turn' | 'waiting_to_retry' | 'loading' | 'calling_model' | 'processing' | 'saving' | 'completed' | 'failed';
+  queue_position?: ResourceQueuePosition;
+  phase_label: string;
+  /** What this means, in words. */
+  detail: string;
+  agent: string;
+  worker: { seen_recently: boolean; last_activity_at: string | null; jobs_running_now: number; host: string | null };
+  steps: ResourceProgressStep[];
+  steps_done: number;
+  steps_total: number;
+  attempt: number | null;
+  max_attempts: number;
+  model_calls_done: number | null;
+  queued_at: string | null;
+  started_at: string | null;
+  finished_at: string | null;
+  elapsed_seconds: number | null;
+  queue_wait_seconds: number | null;
+  last_sign_of_life_seconds: number | null;
+  jobs_ahead: number | null;
+  estimate: ResourceProgressEstimate;
+  /** Proof of saving, looked up again in the database when the item is stored. */
+  persisted: {
+    content_master: { id: number; title: string; category: string } | null;
+    /** Assessment only: how many of the paper's questions were found in the Question Bank, out of how many it has. */
+    question_bank_questions?: number;
+    paper_questions?: number;
+    /** Assessment only: valid questions the chapter now holds in the Question Master. */
+    question_bank_valid?: number;
+  } | null;
+  /** Assessment only: the live Question Master counts of the run (valid vs target, generated so far, what is being written now). */
+  question_master: {
+    target: number;
+    valid: number;
+    generated: number;
+    to_generate: number;
+    concept: string | null;
+    formats: string[];
+    done?: boolean;
+  } | null;
+  others: ResourceProgressOther[];
+  /** Server clock when this was read, so the screen can tick elapsed time without trusting the browser's clock. */
+  generated_at: string;
 }
 
 /** Try again an item whose worker never started. The server keeps a still-queued job (no duplicate) or queues a new one. */
@@ -693,6 +813,21 @@ export async function getResourceStatus(
   });
   const data = await handleResponse<{ items?: ResourceStatusItem[] }>(res);
   return data?.items ?? [];
+}
+
+/** The same read as getResourceStatus, plus the whole line of open tasks (which is running, the order of the rest, expected finish). */
+export async function getResourceStatusWithQueue(
+  context: IntelligenceContext,
+  items: Array<Pick<ResourceStatusItem, 'kind' | 'chapter_id' | 'run' | 'document_kind'>>
+): Promise<{ items: ResourceStatusItem[]; queue: ResourceQueue | null; serverTime: string | null }> {
+  const res = await fetch(resolveEndpoint(context, 'resource-status'), {
+    method: 'POST',
+    headers: buildHeaders(context),
+    body: JSON.stringify({ items }),
+    cache: 'no-store',
+  });
+  const data = await handleResponse<{ items?: ResourceStatusItem[]; queue?: ResourceQueue | null; server_time?: string }>(res);
+  return { items: data?.items ?? [], queue: data?.queue ?? null, serverTime: data?.server_time ?? null };
 }
 
 export async function runTeachLearnPipeline(
