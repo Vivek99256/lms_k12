@@ -1,0 +1,52 @@
+// The chapter video: every scene is a catalogue template fed by the approved plan, over the scene's real audio. A scene whose template is not
+// in the registry is NOT drawn as a placeholder: the render is refused before it starts (scripts/render.mjs and Laravel's gate), so reaching
+// the error below means a bug, and it fails loudly instead of producing a wrong video.
+import React from 'react';
+import {AbsoluteFill, Audio, Sequence, staticFile, useCurrentFrame} from 'remotion';
+import type {Manifest} from './schema';
+import {SceneProvider} from './components/scene';
+import {Shell} from './components/shell';
+import {TEMPLATES} from './templates/registry';
+import {C, CAPTION_Y, FONT_SANS} from './lib/theme';
+import {prog} from './lib/anim';
+
+const Captions: React.FC<{cues: Manifest['cues']}> = ({cues}) => {
+  const frame = useCurrentFrame();
+  const cue = cues.find((c) => frame >= c.startFrame && frame < c.endFrame);
+  if (!cue) return null;
+  const a = Math.min(prog(frame, cue.startFrame, 4), 1 - prog(frame, cue.endFrame - 4, 4));
+  const fs = 36;
+  return (
+    <div style={{position: 'absolute', left: 140, right: 140, top: CAPTION_Y - 6, display: 'flex', justifyContent: 'center', opacity: a}}>
+      <div style={{maxWidth: 1580, padding: '12px 34px', borderRadius: 18, background: 'rgba(16, 20, 51, 0.92)', border: '2px solid rgba(255,255,255,0.18)', boxShadow: '0 10px 26px rgba(0,0,0,0.3)', color: C.white, fontFamily: FONT_SANS, fontWeight: 600, fontSize: fs, lineHeight: 1.28, textAlign: 'center'}}>
+        {cue.text}
+      </div>
+    </div>
+  );
+};
+
+export const ChapterVideo: React.FC<{manifest: Manifest}> = ({manifest}) => {
+  const cinematic = manifest.visualStyle === 'cinematic_video_explanation';
+  let start = 0;
+  return (
+    <AbsoluteFill style={{background: cinematic ? C.night : C.paper}}>
+      {manifest.scenes.map((scene, i) => {
+        const Template = TEMPLATES[scene.template];
+        if (!Template) throw new Error(`No renderer for template "${scene.template}" (scene ${scene.id}).`);
+        const from = start;
+        start += scene.durationInFrames;
+        return (
+          <Sequence key={scene.id} from={from} durationInFrames={scene.durationInFrames} name={`${scene.id} ${scene.template}`}>
+            <SceneProvider scene={scene} fps={manifest.fps}>
+              <Shell title={scene.title} chapter={manifest.meta.chapter} index={i + 1} total={manifest.scenes.length} durationInFrames={scene.durationInFrames} cinematic={cinematic}>
+                <Template />
+              </Shell>
+            </SceneProvider>
+            {scene.audio ? <Audio src={staticFile(scene.audio)} /> : null}
+          </Sequence>
+        );
+      })}
+      {manifest.captions ? <Captions cues={manifest.cues} /> : null}
+    </AbsoluteFill>
+  );
+};

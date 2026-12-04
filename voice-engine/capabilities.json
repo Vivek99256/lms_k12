@@ -1,0 +1,41 @@
+{
+  "note": "What each local TTS engine really supports. 'native' = produced by the model itself; 'dsp' = local audio editing (Praat PSOLA / gain) after synthesis; false = not available. Based on measurements in narration/engines/probe-results.json, not assumptions.",
+  "tiny-tts-en-IN": {
+    "voices": [
+      "female",
+      "male"
+    ],
+    "rate": "native (global speed, and per-character duration scaling in my wrapper)",
+    "wordDuration": "native (measured: x1.3 scale gives x1.3 word length)",
+    "wordTiming": "native (derived from the model's own predicted durations)",
+    "pauses": "insert silence (punctuation scaling alone lengthens pauses only slightly)",
+    "pitchLevel": "dsp",
+    "pitchRange": "dsp (measured: x1.3 raises pitch variation from 3.5 to 4.35 semitones)",
+    "pitchAccent": "dsp",
+    "questionRise": "dsp (the model's question mark barely changes the final pitch; it never rises by itself)",
+    "gain": "dsp",
+    "style": false,
+    "temperature": "no effect on prosody (measured), so not used",
+    "voiceQuality": "Praat edits within +/-3 semitones changed harmonics-to-noise by <= 0.4 dB",
+    "expressionIntensity": 1,
+    "expressionIntensityWhy": "Measured: with full-strength edits the recogniser error rate stayed at 0-1.2% and harmonics-to-noise did not drop."
+  },
+  "piper-en-IN-spicor": {
+    "voices": [
+      "spicor"
+    ],
+    "rate": "native (length_scale, per sentence)",
+    "wordDuration": false,
+    "wordTiming": false,
+    "pauses": "insert silence",
+    "pitchLevel": "dsp",
+    "pitchRange": "dsp",
+    "pitchAccent": false,
+    "questionRise": "dsp",
+    "gain": "dsp",
+    "style": false,
+    "note": "No word timing, so word-level emphasis is not applied; sentence-level delivery only.",
+    "expressionIntensity": 0.5,
+    "expressionIntensityWhy": "Measured: full-strength edits raised recogniser errors (2.4% -> 5.3%; dropped consonants), so deviations from neutral are halved for this voice."
+  }
+}

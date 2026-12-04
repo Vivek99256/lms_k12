@@ -33,5 +33,13 @@
     ".next/dev/types/**/*.ts",
     "**/*.mts"
   ],
-  "exclude": ["node_modules", ".kilo", "K-12 ERP Design System", "docs", "AUDIT"]
+  "exclude": [
+    "node_modules",
+    ".kilo",
+    "K-12 ERP Design System",
+    "docs",
+    "AUDIT",
+    "video-engine",
+    "voice-engine"
+  ]
 }

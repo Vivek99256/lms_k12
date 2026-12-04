@@ -101,3 +101,14 @@ test('search and source narrow the lane exactly as on the admin page', () => {
   assert.equal(itemsForActiveLane(items, { lane: 'classroom', search: '', source: 'Uploaded', showsInLane: rule }).length, 0);
   assert.deepEqual(contentSourceOptions(itemsInLane(items, 'classroom')), ['Claude AI']);
 });
+
+test('Video Generation tab appears in Teacher Workspace only and stays visible with zero library items', () => {
+  const teacherTabs = tabsForLane('teacher');
+  const classroomTabs = tabsForLane('classroom');
+
+  assert.ok(teacherTabs.includes('Video Generation'));
+  assert.ok(!classroomTabs.includes('Video Generation'));
+
+  const visible = visibleContentTabs(teacherTabs, { 'All content': 0, 'Video Generation': 0 }, 'All content');
+  assert.ok(visible.includes('Video Generation'));
+});

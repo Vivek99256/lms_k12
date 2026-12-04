@@ -1,0 +1,27 @@
+{
+  "name": "scholar-video-engine",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Data-driven Remotion renderer for chapter videos. Laravel writes a manifest (approved plan + real audio timings); this renders it to MP4. No chapter-specific code.",
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "check": "node scripts/check.mjs",
+    "studio": "remotion studio src/index.ts",
+    "render": "node scripts/render.mjs",
+    "stills": "node scripts/stills.mjs"
+  },
+  "dependencies": {
+    "@remotion/bundler": "4.0.548",
+    "@remotion/cli": "4.0.548",
+    "@remotion/renderer": "4.0.548",
+    "react": "19.2.4",
+    "react-dom": "19.2.4",
+    "remotion": "4.0.548"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "@types/react": "^19.0.0",
+    "typescript": "^5.6.0"
+  }
+}

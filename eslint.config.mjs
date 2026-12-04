@@ -11,7 +11,13 @@ const eslintConfig = defineConfig([
     ".next/**",
     "out/**",
     "build/**",
+    "public/**",
     "next-env.d.ts",
+    "K-12 ERP Design System/**",
+    "docs/**",
+    "AUDIT/**",
+    "video-engine/**",
+    "voice-engine/**",
   ]),
 ]);
 
