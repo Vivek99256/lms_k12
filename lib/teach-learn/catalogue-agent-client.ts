@@ -843,13 +843,104 @@ export async function runTeachLearnPipeline(
       cache: 'no-store',
     });
   let res = await send();
-  // A gateway can give up on a slow step (502/503/504) while the server finishes it. Every step is safe to repeat (stored
-  // content is found and reused, never duplicated), so ask once more and report what is really stored.
-  if (res.status === 502 || res.status === 503 || res.status === 504) {
+  // Retry transient gateway errors (502/503); do not blindly double-wait on a hard 504 timeout.
+  if (res.status === 502 || res.status === 503) {
     await new Promise((resolve) => setTimeout(resolve, 3000));
     res = await send();
   }
   return handleResponse<{ report: UnifiedTeachLearnReport; server_time: string }>(res);
+}
+
+/**
+ * Merge sequential per-chapter Step 3 reports into one UnifiedTeachLearnReport
+ * matching the single-request backend response shape.
+ */
+export function mergeStep3ChapterReports(reports: UnifiedTeachLearnReport[]): UnifiedTeachLearnReport {
+  if (reports.length === 0) {
+    throw new Error('No chapter reports were returned.');
+  }
+  if (reports.length === 1) {
+    return reports[0];
+  }
+
+  const last = reports[reports.length - 1];
+  const allChapters = reports.flatMap((r) => r.content_generation?.scope?.chapters ?? []);
+  const allChapterIds = Array.from(
+    new Set(reports.flatMap((r) => r.content_generation?.scope?.chapter_ids ?? []))
+  );
+  const existingFound = reports.flatMap((r) => r.content_generation?.existing_found ?? []);
+  const missingIdentified = reports.flatMap((r) => r.content_generation?.missing_identified ?? []);
+  const generatedResources = reports.flatMap((r) => r.content_generation?.generated_resources ?? []);
+  const verifiedResources = reports.flatMap((r) => r.content_generation?.verified_resources ?? []);
+  const failedResources = reports.flatMap((r) => r.content_generation?.failed_resources ?? []);
+  const pendingResources = reports.flatMap((r) => r.content_generation?.pending_resources ?? []);
+
+  const generatedCount = reports.reduce((sum, r) => sum + Number(r.content_generation?.generated_count ?? 0), 0);
+  const skippedCount = reports.reduce((sum, r) => sum + Number(r.content_generation?.skipped_count ?? 0), 0);
+  const failedCount = reports.reduce((sum, r) => sum + Number(r.content_generation?.failed_count ?? 0), 0);
+  const pendingCount = reports.reduce((sum, r) => sum + Number(r.content_generation?.pending_count ?? 0), 0);
+  const verifiedCount = reports.reduce((sum, r) => sum + Number(r.content_generation?.verified_count ?? 0), 0);
+  const duplicatesPrevented = reports.reduce((sum, r) => sum + Number(r.content_generation?.duplicates_prevented ?? 0), 0);
+  const totalDurationMs = reports.reduce((sum, r) => sum + Number(r.total_duration_ms ?? 0), 0);
+  const step3DurationMs = reports.reduce(
+    (sum, r) => sum + Number(r.pipeline_execution?.steps?.[2]?.duration_ms ?? 0),
+    0
+  );
+
+  const chapterDetails = reports.flatMap((r) => r.content_readiness?.chapter_details ?? []);
+  const mergedSteps = (last.pipeline_execution?.steps ?? []).map((s, idx) =>
+    idx === 2
+      ? {
+          ...s,
+          duration_ms: step3DurationMs,
+          output_summary: `Processed ${reports.length} chapter(s): ${pendingCount} queued in background, ${generatedCount} generated, ${verifiedCount} verified existing${failedCount > 0 ? `, ${failedCount} failed` : ''}.`,
+        }
+      : s
+  );
+
+  const summaryMessage =
+    pendingCount > 0 && generatedCount === 0
+      ? `${pendingCount} resource(s) are being generated in the background across ${reports.length} chapter(s) and are stored automatically in Classroom Resource once they pass validation. Verified and reused ${verifiedCount} existing resource(s).`
+      : `Processed ${reports.length} chapter(s): generated ${generatedCount}, verified existing ${verifiedCount}, queued ${pendingCount}${failedCount > 0 ? `, failed ${failedCount}` : ''}.`;
+
+  return {
+    ...last,
+    total_duration_ms: totalDurationMs,
+    content_readiness: last.content_readiness
+      ? {
+          ...last.content_readiness,
+          chapter_details: chapterDetails,
+        }
+      : last.content_readiness,
+    pipeline_execution: last.pipeline_execution
+      ? {
+          ...last.pipeline_execution,
+          steps: mergedSteps,
+        }
+      : last.pipeline_execution,
+    content_generation: {
+      ...(last.content_generation ?? {}),
+      scope: {
+        ...(last.content_generation?.scope ?? {}),
+        chapter_ids: allChapterIds,
+        chapters: allChapters,
+      },
+      existing_found: existingFound,
+      missing_identified: missingIdentified,
+      generated_resources: generatedResources,
+      verified_resources: verifiedResources,
+      failed_resources: failedResources,
+      pending_resources: pendingResources,
+      generated_count: generatedCount,
+      skipped_count: skippedCount,
+      failed_count: failedCount,
+      pending_count: pendingCount,
+      verified_count: verifiedCount,
+      duplicates_prevented: duplicatesPrevented,
+      assessment_created: reports.some((r) => Boolean(r.content_generation?.assessment_created)),
+      summary_message: summaryMessage,
+    },
+  };
 }
 
 export interface ExecutiveKnowledge {
