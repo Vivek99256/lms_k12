@@ -806,3 +806,273 @@ export function listAuditLogs(
     limit: options.limit,
   });
 }
+
+// ---- Orchestration (central AI orchestrator) --------------------------------
+
+export type FleetHealth =
+  | "running"
+  | "active"
+  | "idle"
+  | "stopped"
+  | "failing"
+  | "stalled"
+  | "unavailable";
+
+export type FleetAgent = {
+  agent_key: string;
+  name: string;
+  module: string;
+  product: string;
+  source: string;
+  depends_on: string[];
+  health: FleetHealth;
+  detail?: string | null;
+  automation?: Record<string, unknown>;
+  last_run?: Record<string, unknown> | null;
+  /** 'observe' = the orchestrator reports this agent's state but never runs it. */
+  run_mode?: 'observe' | string;
+  stack?: string;
+  outputs?: Record<string, unknown>;
+  purpose?: string;
+  /** How the agent is driven: its own module automation, the governed runner, read-only analytics, or the orchestrator. */
+  control?: 'module_automation' | 'governed_agent' | 'analytics' | 'orchestrator' | string;
+};
+
+export type OrchestrationQueueItem = {
+  ticket: string;
+  request: string;
+  status: "queued" | "running" | "completed" | "failed" | "cancelled";
+  attempts: number;
+  run_reference: string | null;
+  error: string | null;
+  submitted_at: string;
+  started_at: string | null;
+  finished_at: string | null;
+};
+
+export type OrchestrationRequest = {
+  request?: string;
+  tasks?: Array<Record<string, unknown>>;
+  input?: Record<string, unknown>;
+  max_agents?: number;
+};
+
+/** Live state of every existing agent, read from the stores each one already writes to. */
+export function getAgentFleet(context: IntelligenceContext) {
+  return get<{
+    fleet: {
+      generated_at: string;
+      worker: { alive: boolean; pid: number | null; automations_active: number };
+      counts: Record<string, number>;
+      agents: FleetAgent[];
+    };
+    queue: Record<string, number>;
+  }>(context, "/orchestration/fleet");
+}
+
+/** Queue a request; the autonomous supervisor runs it. Returns at once with a ticket. */
+export function submitOrchestration(context: IntelligenceContext, body: OrchestrationRequest) {
+  return post<{ queued: OrchestrationQueueItem }>(context, "/orchestration/submit", body);
+}
+
+export function listOrchestrationQueue(context: IntelligenceContext, limit = 30) {
+  return get<{ counts: Record<string, number>; items: OrchestrationQueueItem[] }>(
+    context,
+    "/orchestration/queue",
+    { limit }
+  );
+}
+
+export function cancelOrchestration(context: IntelligenceContext, ticket: string) {
+  return post<{ queued: OrchestrationQueueItem }>(
+    context,
+    `/orchestration/queue/${encodeURIComponent(ticket)}/cancel`
+  );
+}
+
+export function listOrchestrationRuns(context: IntelligenceContext, limit = 30) {
+  return get<{ runs: Array<Record<string, unknown>> }>(context, "/orchestration/runs", { limit });
+}
+
+export function getOrchestrationRun(context: IntelligenceContext, runReference: string) {
+  return get<{ run: Record<string, unknown> }>(
+    context,
+    `/orchestration/runs/${encodeURIComponent(runReference)}`
+  );
+}
+
+export type AutonomousAction = {
+  agent_key: string;
+  name: string;
+  health: string;
+  action: string;
+  run_reference?: string | null;
+  status?: string;
+  error?: string | null;
+};
+
+export type AutonomousEscalation = { agent_key: string; name: string; health: string; reason: string };
+
+export type AutonomousCycle = {
+  at: string;
+  observed: Record<string, number>;
+  actions: AutonomousAction[];
+  escalations: AutonomousEscalation[];
+};
+
+export type AutonomousState = {
+  active: boolean;
+  interval_seconds: number;
+  started_at: string | null;
+  started_by: unknown;
+  stopped_at: string | null;
+  next_run_at: string | null;
+  last_cycle_at: string | null;
+  cycles: number;
+  history: AutonomousCycle[];
+};
+
+export type AutonomousPreview = {
+  generated_at: string;
+  worker: { alive: boolean; pid: number | null; automations_active: number };
+  counts: { ok: number; would_run: number; would_repair: number; wait: number; escalate: number };
+  watching: Array<{
+    agent_key: string;
+    name: string;
+    module: string;
+    source: string;
+    health: FleetHealth;
+    plan: 'ok' | 'would_run' | 'would_repair' | 'wait' | 'escalate';
+    note: string | null;
+    last_cycle_at: string | null;
+    next_run_at: string | null;
+  }>;
+};
+
+/** Autonomous mode: whether the supervisor is watching and recovering agents on its own. `preview` is what the next cycle would do now. */
+export function getAutonomousMode(context: IntelligenceContext) {
+  return get<{ autonomous: AutonomousState; preview: AutonomousPreview | null; scheduler_enabled: boolean }>(context, "/orchestration/autonomous");
+}
+
+/** Admin only. */
+export function startAutonomousMode(context: IntelligenceContext, intervalSeconds?: number) {
+  return post<{ autonomous: AutonomousState; scheduler_enabled?: boolean }>(
+    context,
+    "/orchestration/autonomous/start",
+    intervalSeconds ? { interval_seconds: intervalSeconds } : {}
+  );
+}
+
+/** Admin only. */
+export function stopAutonomousMode(context: IntelligenceContext) {
+  return post<{ autonomous: AutonomousState; scheduler_enabled?: boolean }>(context, "/orchestration/autonomous/stop");
+}
+
+export type AgentRef = string | { agent_key: string; name?: string };
+
+export type AgentDetail = {
+  agent: FleetAgent;
+  capabilities: string[];
+  produces: string[];
+  tools: string[];
+  runs_agents: AgentRef[];
+  run_by_stacks: AgentRef[];
+  upstream: Array<{ agent_key: string; name: string }>;
+  downstream: Array<{ agent_key: string; name: string }>;
+  own_runs: Array<{
+    reference: string;
+    status: string;
+    label?: string | null;
+    started_at?: string | null;
+    duration_ms?: number | null;
+    error?: string | null;
+  }>;
+  orchestration_tasks: Array<{
+    run_reference: string;
+    task_id: string;
+    status: string;
+    summary?: string | null;
+    error?: string | null;
+    attempts?: number;
+    depends_on?: string[];
+    started_at?: string | null;
+    duration_ms?: number | null;
+  }>;
+  recovery: Array<{
+    at: string;
+    kind: 'recovery_run' | 'escalated' | 'health_change' | string;
+    status?: string | null;
+    run_reference?: string | null;
+    note?: string | null;
+  }>;
+};
+
+/** Everything the orchestrator knows about one agent. 404 when it is not in your scope. */
+export function getAgentDetail(context: IntelligenceContext, agentKey: string) {
+  return get<{ detail: AgentDetail }>(context, `/orchestration/agent-detail/${encodeURIComponent(agentKey)}`);
+}
+
+export type WorkflowRef = { agent_key: string; name: string; module?: string | null };
+
+export type WorkflowInternalAgent = {
+  order: number | null;
+  name: string;
+  agent_id: string | null;
+  purpose: string | null;
+  tasks: string[];
+  receives: string | null;
+  produces: string | null;
+  stored: string | null;
+  passes_to: string | null;
+  tables: string[];
+  validation: string[];
+  safeguards: string[];
+};
+
+export type WorkflowEntry = {
+  agent_key: string;
+  name: string;
+  source: string;
+  control: 'module_automation' | 'governed_agent' | 'analytics' | 'orchestrator' | string;
+  health: FleetHealth;
+  detail: string | null;
+  available: boolean;
+  automation: Record<string, unknown> | null;
+  outputs: Record<string, unknown> | null;
+  last_run: Record<string, unknown> | null;
+  responsibility: string;
+  capabilities: string[];
+  why_here: string;
+  receives: string;
+  on_completion: string;
+  stores: Array<{ what: string; where: string }>;
+  orchestrator_role: string;
+  depends_on: WorkflowRef[];
+  feeds: WorkflowRef[];
+  runs_agents: WorkflowRef[];
+  run_by_stacks: WorkflowRef[];
+  internal_agents: WorkflowInternalAgent[];
+  activity: Array<{
+    agent_key: string;
+    runs: number;
+    cases_opened: number;
+    recommendations_drafted: number;
+    last_run_at: string | null;
+    by_trigger: Record<string, number>;
+  }>;
+};
+
+export type ModuleWorkflow = {
+  module: string;
+  product: string;
+  counts: Record<string, number>;
+  governed: WorkflowEntry[];
+  automations: WorkflowEntry[];
+  flow: Array<{ from: string; from_name: string; to: string; to_name: string; kind: 'dependency' | 'runs' | 'step' | string; external: boolean; pipeline?: string }>;
+  related: Array<{ direction: 'upstream' | 'downstream'; agent_key: string; name: string; module: string; with: string }>;
+};
+
+/** One module's complete agent workflow: who is assigned, why, how each is driven, dependencies and outputs. */
+export function getModuleWorkflow(context: IntelligenceContext, module: string, product = 'k12') {
+  return get<{ workflow: ModuleWorkflow }>(context, `/orchestration/module-workflow/${encodeURIComponent(module)}`, { product });
+}

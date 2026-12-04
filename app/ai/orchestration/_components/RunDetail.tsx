@@ -1,0 +1,172 @@
+'use client';
+
+import { useEffect, useState } from 'react';
+import { AlertTriangle, Loader2, X } from 'lucide-react';
+
+import { getOrchestrationRun } from '@/lib/intelligence/client';
+import { readModuleWorkspaceSession } from '@/lib/module-ai/module-ai-stack';
+import { errorMessage, POLL_MS } from './useOrchestration';
+
+type Task = {
+  task_id: string;
+  agent_key: string;
+  agent_name?: string;
+  status: string;
+  summary?: string | null;
+  error?: string | null;
+  attempts?: number;
+  duration_ms?: number | null;
+  depends_on?: string[];
+  wave?: number | null;
+};
+type LogLine = { at: string; level: string; event: string; message: string };
+type RunState = {
+  run_reference: string;
+  status: string;
+  request?: string;
+  summary?: string | null;
+  duration_ms?: number | null;
+  tasks?: Record<string, Task>;
+  handoffs?: Array<Record<string, unknown>>;
+  logs?: LogLine[];
+  errors?: Array<{ message?: string }>;
+};
+
+const TASK_TONE: Record<string, string> = {
+  completed: 'text-emerald-600',
+  failed: 'text-destructive',
+  blocked_by_dependency: 'text-destructive',
+  rejected: 'text-destructive',
+  running: 'text-primary',
+};
+
+export function RunDetail({ runReference, onClose }: { runReference: string; onClose: () => void }) {
+  const [run, setRun] = useState<RunState | null>(null);
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    let cancelled = false;
+    setRun(null);
+    const load = () =>
+      getOrchestrationRun(readModuleWorkspaceSession(), runReference)
+        .then((result) => {
+          if (cancelled) return;
+          setRun(result.run as unknown as RunState);
+          setError('');
+        })
+        .catch((cause: unknown) => {
+          if (!cancelled) setError(errorMessage(cause));
+        });
+    void load();
+    // A run still in flight keeps updating; a finished one does not need polling.
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === 'visible') void load();
+    }, POLL_MS);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
+  }, [runReference]);
+
+  const tasks = Object.values(run?.tasks ?? {});
+
+  return (
+    <div className="rounded-lg border border-border bg-card p-4">
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <p className="truncate text-sm font-semibold text-card-foreground">{runReference}</p>
+          {run?.request && <p className="mt-0.5 text-xs text-muted-foreground">{run.request}</p>}
+        </div>
+        <button type="button" onClick={onClose} aria-label="Close run" className="rounded p-1 text-muted-foreground hover:bg-muted">
+          <X className="size-4" />
+        </button>
+      </div>
+
+      {error && (
+        <p className="mt-3 flex items-center gap-2 text-sm text-destructive">
+          <AlertTriangle className="size-4" /> {error}
+        </p>
+      )}
+      {!run && !error && (
+        <p className="mt-3 flex items-center gap-2 text-sm text-muted-foreground">
+          <Loader2 className="size-4 animate-spin" /> Loading run…
+        </p>
+      )}
+
+      {run && (
+        <div className="mt-3 space-y-4 text-sm">
+          <p>
+            <span className="font-medium">{run.status}</span>
+            {run.duration_ms != null && <span className="text-muted-foreground"> · {(run.duration_ms / 1000).toFixed(1)}s</span>}
+            {run.summary && <span className="text-muted-foreground"> · {run.summary}</span>}
+          </p>
+
+          <div>
+            <h3 className="mb-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Tasks</h3>
+            {tasks.length === 0 ? (
+              <p className="text-muted-foreground">No tasks were planned for this run.</p>
+            ) : (
+              <ul className="divide-y divide-border rounded border border-border">
+                {tasks.map((t) => (
+                  <li key={t.task_id} className="space-y-0.5 px-3 py-2">
+                    <p>
+                      <span className="font-medium">{t.agent_name || t.agent_key}</span>{' '}
+                      <span className={TASK_TONE[t.status] ?? 'text-muted-foreground'}>{t.status}</span>
+                      <span className="text-xs text-muted-foreground">
+                        {t.wave != null ? ` · wave ${t.wave}` : ''}
+                        {t.attempts ? ` · attempts ${t.attempts}` : ''}
+                        {t.duration_ms != null ? ` · ${t.duration_ms} ms` : ''}
+                        {t.depends_on?.length ? ` · after ${t.depends_on.join(', ')}` : ''}
+                      </span>
+                    </p>
+                    {t.summary && <p className="text-xs text-muted-foreground">{t.summary}</p>}
+                    {t.error && <p className="text-xs text-destructive">{t.error}</p>}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+
+          {!!run.handoffs?.length && (
+            <div>
+              <h3 className="mb-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                Handoffs ({run.handoffs.length})
+              </h3>
+              <ul className="space-y-0.5 text-xs text-muted-foreground">
+                {run.handoffs.map((h, i) => (
+                  <li key={i}>
+                    {String(h.from_task ?? h.from ?? '?')} → {String(h.to_task ?? h.to ?? '?')}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+
+          {!!run.errors?.length && (
+            <div>
+              <h3 className="mb-1 text-xs font-semibold uppercase tracking-wide text-destructive">Errors</h3>
+              <ul className="space-y-0.5 text-xs text-destructive">
+                {run.errors.map((e, i) => (
+                  <li key={i}>{e.message ?? JSON.stringify(e)}</li>
+                ))}
+              </ul>
+            </div>
+          )}
+
+          {!!run.logs?.length && (
+            <div>
+              <h3 className="mb-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Log</h3>
+              <ul className="max-h-60 space-y-0.5 overflow-auto rounded border border-border bg-muted/30 p-2 font-mono text-xs">
+                {run.logs.map((l, i) => (
+                  <li key={i} className={l.level === 'error' ? 'text-destructive' : l.level === 'warning' ? 'text-amber-600' : ''}>
+                    {new Date(l.at).toLocaleTimeString()} {l.event} — {l.message}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
