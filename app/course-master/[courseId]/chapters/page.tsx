@@ -126,6 +126,7 @@ import type { CpRun } from '@/lib/coursePresentation/api';
 import type { CpWatch } from '@/lib/coursePresentation/poller';
 import { draftAddress } from '@/lib/coursePresentation/previewAddress';
 import { CoursePresentationFlow } from '@/components/coursePresentation/CoursePresentationFlow';
+import { VideoGenerationWorkspace } from '@/components/videoGeneration/VideoGenerationWorkspace';
 import { COURSE_PRESENTATION_CARD_ID, routeCardOpen, shouldShowCoursePresentationCard } from '@/lib/coursePresentation/card';
 import { showsInLane } from '@/lib/classroomResources';
 import { coursePresentationEnabledFor } from '@/lib/coursePresentation/scope';
@@ -1191,11 +1192,14 @@ export default function ChapterListPage() {
   // so includes() on the union narrows its argument to the shorter tuple's members
   // and rejects the very tabs this is meant to test for.
   const prayogshalaRequested = searchParams?.get('tab') === 'prayogshala';
+  const videoGenerationRequested = searchParams?.get('tab') === 'video-generation';
   const requestedContentLibraryTab: string = prayogshalaRequested
     ? 'Prayogshala'
-    : contentLibraryTab === 'Prayogshala'
-      ? 'All content'
-      : contentLibraryTab;
+    : videoGenerationRequested && contentResourceType === 'teacher'
+      ? 'Video Generation'
+      : contentLibraryTab === 'Prayogshala' || (contentLibraryTab === 'Video Generation' && contentResourceType !== 'teacher')
+        ? 'All content'
+        : contentLibraryTab;
   const activeContentLibraryTab = (availableContentLibraryTabs as readonly string[]).includes(
     requestedContentLibraryTab
   )
@@ -2264,6 +2268,7 @@ export default function ChapterListPage() {
     setContentLibraryTab(tab);
     const next = new URLSearchParams(searchParams?.toString());
     if (tab === 'Prayogshala') next.set('tab', 'prayogshala');
+    else if (tab === 'Video Generation') next.set('tab', 'video-generation');
     else next.delete('tab');
     if (next.toString() !== (searchParams?.toString() ?? '')) {
       router.push(`/course-master/${courseId}/chapters?${next.toString()}`);
@@ -6129,19 +6134,53 @@ export default function ChapterListPage() {
                     }`}
                   >
                     {tab}
-                    <span
-                      className={`rounded-full px-1.5 py-0.5 text-[11px] font-semibold ${
-                        isActive ? 'bg-[#eef2ff] text-[#4f46e5]' : 'bg-slate-100 text-slate-500'
-                      }`}
-                    >
-                      {count}
-                    </span>
+                    {tab === 'Video Generation' ? (
+                      <span
+                        className={`rounded-full px-1.5 py-0.5 text-[10px] font-semibold ${
+                          isActive ? 'bg-[#eef2ff] text-[#4f46e5]' : 'bg-slate-100 text-slate-600'
+                        }`}
+                      >
+                        AI
+                      </span>
+                    ) : (
+                      <span
+                        className={`rounded-full px-1.5 py-0.5 text-[11px] font-semibold ${
+                          isActive ? 'bg-[#eef2ff] text-[#4f46e5]' : 'bg-slate-100 text-slate-500'
+                        }`}
+                      >
+                        {count}
+                      </span>
+                    )}
                   </button>
                 );
               })}
             </div>
           </div>
 
+          {contentResourceType === 'teacher' && activeContentLibraryTab === 'Video Generation' && activeLibraryChapter ? (
+            <VideoGenerationWorkspace
+              key={activeLibraryChapter.id}
+              chapter={activeLibraryChapter}
+              subjectId={String(subjectData?.subject?.subject_id ?? subjectId ?? '')}
+              standardId={String(subjectData?.subject?.standard_id ?? standardId ?? '') || undefined}
+              subInstituteId={Number(getRequestContext()?.sub_institute_id ?? 0)}
+              subjectLabel={course.subject}
+              standardLabel={gradeLabel || course.classGrade}
+              curriculumLabel={curriculumLabel}
+              canCreate={!contentCreationDenied}
+              onOpenClassroomVideos={() => {
+                setContentLibraryTab('Videos');
+                const next = new URLSearchParams(searchParams?.toString());
+                next.set('view', 'content');
+                next.set('resourceType', 'classroom');
+                next.set('chapterId', activeLibraryChapter.id);
+                next.set('expandedChapterId', activeLibraryChapter.id);
+                next.delete('tab');
+                router.push(`/course-master/${courseId}/chapters?${next.toString()}`);
+              }}
+            />
+          ) : (
+          <>
           <div className="mb-3 flex flex-col gap-3 lg:flex-row lg:items-center">
             <div className="relative w-full lg:max-w-xs">
               <Search size={16} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
@@ -6328,6 +6367,8 @@ export default function ChapterListPage() {
               </div>
             )}
           </PrayogshalaSimsScope>
+          </>
+          )}
 
           {cpOpen ? (
             <CoursePresentationFlow

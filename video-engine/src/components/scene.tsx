@@ -1,0 +1,92 @@
+// What every template reads: the scene's real timing (sentence frames from the audio, animation beats from the plan) and a few helpers
+// that turn "n items to show over these beats" into start frames. Templates are pure functions of the frame: no Date.now, no Math.random,
+// no CSS transitions/animations.
+import React, {createContext, useContext} from 'react';
+import {useCurrentFrame} from 'remotion';
+import type {SceneManifest} from '../schema';
+import {ease, prog} from '../lib/anim';
+
+type Ctx = {scene: SceneManifest; fps: number};
+const SceneContext = createContext<Ctx | null>(null);
+
+export const SceneProvider: React.FC<{scene: SceneManifest; fps: number; children: React.ReactNode}> = ({scene, fps, children}) => (
+  <SceneContext.Provider value={{scene, fps}}>{children}</SceneContext.Provider>
+);
+
+export function useScene() {
+  const ctx = useContext(SceneContext);
+  if (!ctx) throw new Error('useScene outside a scene');
+  const frame = useCurrentFrame();
+  const {scene, fps} = ctx;
+  const dur = scene.durationInFrames;
+
+  /**
+   * Start frame of item i of n. Items are spread over the plan's animation beats (each beat is tied to the sentence being spoken), so an
+   * item appears while the narration talks about it. Items that share a beat are staggered a little. With no beats they spread over the scene.
+   */
+  const startOf = (i: number, n: number): number => {
+    const beats = scene.beats;
+    if (beats.length === 0) return Math.round(dur * 0.08 + (dur * 0.6 * i) / Math.max(1, n));
+    const b = Math.min(beats.length - 1, Math.floor((i * beats.length) / Math.max(1, n)));
+    const first = Math.ceil((b * n) / beats.length);
+    return Math.max(6, beats[b].frame + (i - first) * Math.round(fps * 0.3));
+  };
+  /** Start frame of the k-th animation beat (clamped), or a fraction of the scene when the plan has none. */
+  const beat = (k: number): number => {
+    const beats = scene.beats;
+    if (beats.length === 0) return Math.round(dur * (0.1 + 0.15 * k));
+    return Math.max(6, beats[Math.min(beats.length - 1, Math.max(0, k))].frame);
+  };
+  /** Start frame of sentence k. */
+  const sentence = (k: number): number => {
+    const s = scene.sentences;
+    return s.length === 0 ? beat(k) : s[Math.min(s.length - 1, Math.max(0, k))].startFrame;
+  };
+  /** Eased 0..1 progress of an element that starts at `start` and takes `d` frames. */
+  const appear = (start: number, d = Math.round(fps * 0.45), fn: (t: number) => number = ease.outCubic) => fn(prog(frame, start, d));
+
+  /** Index of the sentence currently being spoken (or latest started). */
+  const activeSentence = scene.sentences.reduce((acc, s, i) => (frame >= s.startFrame ? i : acc), 0);
+  /** Index of the latest visual beat whose start frame has been reached. */
+  const activeBeat = scene.beats.reduce((acc, b, i) => (frame >= b.frame ? i : acc), 0);
+  const currentBeatAction = scene.beats[activeBeat]?.action ?? '';
+  const isDark = ['concept_intro', 'equation_walkthrough', 'model_simplification', 'animated_illustration', 'experiment_demo'].includes(scene.template);
+
+  return {
+    scene,
+    fps,
+    frame,
+    dur,
+    startOf,
+    beat,
+    sentence,
+    appear,
+    activeSentence,
+    activeBeat,
+    currentBeatAction,
+    isDark,
+    onScreenText: scene.onScreenText ?? [],
+    params: scene.params,
+  };
+}
+
+// ---- tolerant readers for params (the validator checks shapes before a render, these only avoid crashes) -----------------------------
+
+export const str = (v: unknown, d = ''): string => (typeof v === 'string' ? v : v == null ? d : String(v));
+export const list = (v: unknown): string[] => (Array.isArray(v) ? v.map((x) => (typeof x === 'string' ? x : x == null ? '' : String(x))).filter((x) => x.trim() !== '') : []);
+export const pairs = (v: unknown): {label: string; note: string}[] =>
+  Array.isArray(v)
+    ? v
+        .map((p) => (p && typeof p === 'object' ? {label: str((p as Record<string, unknown>).label), note: str((p as Record<string, unknown>).note)} : {label: str(p), note: ''}))
+        .filter((p) => p.label.trim() !== '')
+    : [];
+export const side = (v: unknown): {heading: string; items: string[]} => {
+  const o = (v && typeof v === 'object' ? v : {}) as Record<string, unknown>;
+  return {heading: str(o.heading), items: list(o.items)};
+};
+
+/** A font size that keeps `text` inside a box: shrinks with length so long labels never overflow. */
+export const fitSize = (text: string, base: number, min: number, charsAtBase: number): number => {
+  const over = text.length / Math.max(1, charsAtBase);
+  return Math.max(min, Math.round(over <= 1 ? base : base / Math.sqrt(over)));
+};

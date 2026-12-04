@@ -59,6 +59,7 @@ export const TEACHER_CONTENT_LIBRARY_TABS = [
   'Presentations',
   'Teacher training',
   'Interactive',
+  'Video Generation',
 ] as const;
 
 /** Any tab either lane can show. */
@@ -366,6 +367,8 @@ export function contentMatchesTab(item: ChapterContentItem, tab: string): boolea
       return item.type === 'Prayogshala';
     case 'Vocabulary cards':
       return item.type === 'Vocabulary cards';
+    case 'Video Generation':
+      return false;
     default:
       return true;
   }
@@ -429,7 +432,14 @@ export function contentTabCounts(items: readonly ChapterContentItem[], tabs: rea
  * stay, and so does the tab the user is standing on, so the strip never removes the tab under them.
  */
 export function visibleContentTabs(tabs: readonly string[], counts: Record<string, number>, activeTab: string): string[] {
-  return tabs.filter((tab) => tab === 'All content' || tab === 'Prayogshala' || tab === activeTab || (counts[tab] ?? 0) > 0);
+  return tabs.filter(
+    (tab) =>
+      tab === 'All content' ||
+      tab === 'Prayogshala' ||
+      tab === 'Video Generation' ||
+      tab === activeTab ||
+      (counts[tab] ?? 0) > 0
+  );
 }
 
 /** The sources present in the lane's own items, so the dropdown always offers every one. */

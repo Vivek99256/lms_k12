@@ -1,0 +1,37 @@
+{
+  "title": "Template check: other subjects and standards",
+  "level": {"grade": 6},
+  "concepts": {},
+  "scenes": [
+    {
+      "id": "d1", "title": "What matters for a good school map", "narration": "A map keeps only the details we need. Roads and rivers matter. The colour of a roof does not. We keep what answers our question.",
+      "sentences": ["A map keeps only the details we need.", "Roads and rivers matter.", "The colour of a roof does not.", "We keep what answers our question."],
+      "visual": {"template": "whiteboard_sort", "description": "d", "animation_sequence": [{"at_sentence": 1, "action": "a"}, {"at_sentence": 2, "action": "b"}, {"at_sentence": 3, "action": "c"}],
+        "params": {"question": "Which details help us find the way?", "keep": ["Roads", "Rivers", "Landmarks"], "ignore": ["Colour of roofs", "Number of windows"]}}
+    },
+    {
+      "id": "d2", "title": "Check your understanding", "narration": "Think about this question. Which source of energy do plants use to make food? Take a moment before the answer appears.",
+      "sentences": ["Think about this question.", "Which source of energy do plants use to make food?", "Take a moment before the answer appears."],
+      "visual": {"template": "knowledge_check", "description": "d", "animation_sequence": [{"at_sentence": 1, "action": "a"}, {"at_sentence": 2, "action": "b"}],
+        "params": {"question": "Which source of energy do plants use to make food?", "options": ["Sunlight", "Moonlight", "Wind", "Soil"], "answer_index": 0}}
+    },
+    {
+      "id": "d3", "title": "How the temperature of water changes", "narration": "Heat water steadily and its temperature rises. At the boiling point it stops rising, even though we keep heating. The curve flattens out.",
+      "sentences": ["Heat water steadily and its temperature rises.", "At the boiling point it stops rising, even though we keep heating.", "The curve flattens out."],
+      "visual": {"template": "graph_trend", "description": "d", "animation_sequence": [{"at_sentence": 1, "action": "a"}, {"at_sentence": 2, "action": "b"}],
+        "params": {"x_label": "Time of heating", "y_label": "Temperature", "shape": "rises then plateaus"}}
+    },
+    {
+      "id": "d4", "title": "A simple demonstration with a glass of water", "narration": "Place a glass of water in the sun. Wait for an hour. Notice drops forming on the inside of the lid. Water evaporated and then condensed again.",
+      "sentences": ["Place a glass of water in the sun.", "Wait for an hour.", "Notice drops forming on the inside of the lid.", "Water evaporated and then condensed again."],
+      "visual": {"template": "experiment_demo", "description": "d", "animation_sequence": [{"at_sentence": 1, "action": "a"}, {"at_sentence": 2, "action": "b"}, {"at_sentence": 3, "action": "c"}, {"at_sentence": 4, "action": "d"}],
+        "params": {"setup": ["Fill a glass with water", "Cover it with a clear lid", "Place it in sunlight"], "observe": "Drops form on the lid", "conclusion": "Water changes state with heat"}}
+    },
+    {
+      "id": "d5", "title": "The journey of a raindrop", "narration": "The sun warms the sea. Water rises as vapour. It cools into clouds. Rain falls and returns to the river.",
+      "sentences": ["The sun warms the sea.", "Water rises as vapour.", "It cools into clouds.", "Rain falls and returns to the river."],
+      "visual": {"template": "animated_illustration", "description": "d", "animation_sequence": [{"at_sentence": 1, "action": "a"}, {"at_sentence": 2, "action": "b"}, {"at_sentence": 3, "action": "c"}, {"at_sentence": 4, "action": "d"}],
+        "params": {"subject": "From sea to river", "items": [{"label": "Sun", "note": "warms the water"}, {"label": "Vapour", "note": "rises into the air"}, {"label": "Clouds", "note": "cool and gather"}, {"label": "Rain", "note": "falls to the river"}]}}
+    }
+  ]
+}
