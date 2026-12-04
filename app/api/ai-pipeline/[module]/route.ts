@@ -68,9 +68,17 @@ async function forward(request: NextRequest, module: string, path: string, metho
       },
       body: method === 'POST' ? JSON.stringify(body ?? {}) : undefined,
       cache: 'no-store',
+      signal: AbortSignal.timeout(method === 'GET' ? 45_000 : 280_000),
     });
 
-  const upstream = await send(token);
+  let upstream: Response;
+  try {
+    upstream = await send(token);
+  } catch (err) {
+    if (method !== 'GET') throw err;
+    await new Promise((resolve) => setTimeout(resolve, 250));
+    upstream = await send(token);
+  }
   const json = await upstream.json().catch(() => ({ success: false, message: 'Upstream returned invalid JSON' }));
   return { upstream, json };
 }

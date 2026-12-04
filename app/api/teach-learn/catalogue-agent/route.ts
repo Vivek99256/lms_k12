@@ -87,6 +87,7 @@ export async function GET(request: NextRequest) {
         Authorization: token,
         'X-MCP-Institute-Id': instituteId,
       },
+      signal: AbortSignal.timeout(45_000),
       cache: 'no-store',
     });
 
@@ -94,9 +95,10 @@ export async function GET(request: NextRequest) {
     const getData = await upstream.json().catch(() => ({ success: false, message: 'Upstream returned invalid JSON' }));
     return NextResponse.json(getData, { status: upstream.status });
   } catch (error) {
+    const isTimeout = error instanceof Error && (error.name === 'TimeoutError' || error.name === 'AbortError');
     return NextResponse.json(
-      { success: false, message: error instanceof Error ? error.message : 'Proxy failed' },
-      { status: 500 }
+      { success: false, message: isTimeout ? 'Upstream request timed out.' : (error instanceof Error ? error.message : 'Proxy failed') },
+      { status: isTimeout ? 504 : 500 }
     );
   }
 }
@@ -148,11 +150,17 @@ export async function POST(request: NextRequest) {
         'X-MCP-Institute-Id': instituteId,
       },
       body: JSON.stringify(body),
+      signal: AbortSignal.timeout(285_000),
       cache: 'no-store',
     });
 
 
-    const postData = await upstream.json().catch(() => ({ success: false, message: 'Upstream returned invalid JSON' }));
+    const postData = await upstream.json().catch(() => ({
+      success: false,
+      message: upstream.status === 504
+        ? 'Backend request timed out while dispatching pipeline step.'
+        : `Upstream returned invalid JSON (HTTP ${upstream.status})`,
+    }));
 
     if (upstream.ok && (action === 'pipeline' || action === 'run-now')) {
       try {
@@ -201,9 +209,13 @@ export async function POST(request: NextRequest) {
 
     return NextResponse.json(postData, { status: upstream.status });
   } catch (error) {
+    const isTimeout = error instanceof Error && (error.name === 'TimeoutError' || error.name === 'AbortError');
     return NextResponse.json(
-      { success: false, message: error instanceof Error ? error.message : 'Proxy failed' },
-      { status: 500 }
+      {
+        success: false,
+        message: isTimeout ? 'Backend request timed out while executing pipeline action.' : (error instanceof Error ? error.message : 'Proxy failed'),
+      },
+      { status: isTimeout ? 504 : 500 }
     );
   }
 }

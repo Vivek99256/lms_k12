@@ -198,6 +198,7 @@ export interface PipelineState {
   standards_count?: number;
   exam_types?: string[];
   recent_runs: Array<{ id: number; run_reference: string; step: number; status: string; duration_ms: number | null; started_at: string | null }>;
+  queue?: ExamAssessmentQueue | null;
 }
 
 export interface PipelineRunOptions {
@@ -247,6 +248,35 @@ function headers(context: IntelligenceContext): HeadersInit {
   return h;
 }
 
+async function request(url: string, init: RequestInit): Promise<Response> {
+  const isGet = (init.method ?? 'GET').toUpperCase() === 'GET';
+  const maxAttempts = isGet ? 3 : 1;
+  let lastError: unknown;
+
+  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+    try {
+      const timeoutSignal = typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function'
+        ? AbortSignal.timeout(isGet ? 45_000 : 120_000)
+        : undefined;
+      return await fetch(url, { ...init, ...(init.signal ? {} : timeoutSignal ? { signal: timeoutSignal } : {}) });
+    } catch (err) {
+      lastError = err;
+      const isNetworkError = err instanceof TypeError || (err instanceof Error && /failed to fetch|load failed|network/i.test(err.message));
+      if (!isGet || !isNetworkError || attempt >= maxAttempts) {
+        if (err instanceof Error && (err.name === 'TimeoutError' || /abort|timeout/i.test(err.message))) {
+          throw new PipelineError('The server took too long to respond. Retrying automatically.', null, 504);
+        }
+        if (isNetworkError) {
+          throw new PipelineError('Unable to reach the server right now. Check that the dev server is running and try again.', null, 0);
+        }
+        throw err;
+      }
+      await new Promise((resolve) => setTimeout(resolve, attempt * 350));
+    }
+  }
+  throw lastError;
+}
+
 async function read<T>(res: Response): Promise<T> {
   const text = await res.text();
   let json: { success?: boolean; message?: string; data?: T; errors?: PipelineFailure };
@@ -262,7 +292,7 @@ async function read<T>(res: Response): Promise<T> {
 }
 
 export async function getPipelineState(module: PipelineModule, context: IntelligenceContext): Promise<PipelineState> {
-  const res = await fetch(`/api/ai-pipeline/${module}?action=state`, { method: 'GET', headers: headers(context), cache: 'no-store' });
+  const res = await request(`/api/ai-pipeline/${module}?action=state`, { method: 'GET', headers: headers(context), cache: 'no-store' });
   return (await read<{ state: PipelineState }>(res)).state;
 }
 
@@ -310,7 +340,7 @@ export async function decidePipelineAction(module: PipelineModule, context: Inte
 }
 
 export async function getPipelineEso(module: PipelineModule, context: IntelligenceContext): Promise<PipelineEso> {
-  const res = await fetch(`/api/ai-pipeline/${module}?action=eso`, { method: 'GET', headers: headers(context), cache: 'no-store' });
+  const res = await request(`/api/ai-pipeline/${module}?action=eso`, { method: 'GET', headers: headers(context), cache: 'no-store' });
   return (await read<{ eso: PipelineEso }>(res)).eso;
 }
 
@@ -492,12 +522,12 @@ export interface PipelineRunView {
 
 export async function getPipelineRun(module: PipelineModule, context: IntelligenceContext, runId?: string): Promise<PipelineRunView> {
   const qs = runId ? `&run_id=${encodeURIComponent(runId)}` : '';
-  const res = await fetch(`/api/ai-pipeline/${module}?action=run${qs}`, { method: 'GET', headers: headers(context), cache: 'no-store' });
+  const res = await request(`/api/ai-pipeline/${module}?action=run${qs}`, { method: 'GET', headers: headers(context), cache: 'no-store' });
   return read<PipelineRunView>(res);
 }
 
 export async function getPipelineOutputs(module: PipelineModule, context: IntelligenceContext, limit = 5): Promise<PipelineOutputs> {
-  const res = await fetch(`/api/ai-pipeline/${module}?action=outputs&limit=${limit}`, { method: 'GET', headers: headers(context), cache: 'no-store' });
+  const res = await request(`/api/ai-pipeline/${module}?action=outputs&limit=${limit}`, { method: 'GET', headers: headers(context), cache: 'no-store' });
   return read<PipelineOutputs>(res);
 }
 
@@ -609,12 +639,12 @@ export interface ExamAssessmentQueue {
 }
 
 export async function getExamAssessmentQueue(context: IntelligenceContext): Promise<ExamAssessmentQueue | null> {
-  const res = await fetch('/api/ai-pipeline/exam_assessment?action=queue-state', { method: 'GET', headers: headers(context), cache: 'no-store' });
+  const res = await request('/api/ai-pipeline/exam_assessment?action=queue-state', { method: 'GET', headers: headers(context), cache: 'no-store' });
   return (await read<{ queue: ExamAssessmentQueue | null }>(res)).queue;
 }
 
 async function queuePost(context: IntelligenceContext, action: string, body: Record<string, unknown>): Promise<ExamAssessmentQueue | null> {
-  const res = await fetch(`/api/ai-pipeline/exam_assessment?action=${action}`, { method: 'POST', headers: headers(context), body: JSON.stringify(body), cache: 'no-store' });
+  const res = await request(`/api/ai-pipeline/exam_assessment?action=${action}`, { method: 'POST', headers: headers(context), body: JSON.stringify(body), cache: 'no-store' });
   return (await read<{ queue: ExamAssessmentQueue | null }>(res)).queue;
 }
 

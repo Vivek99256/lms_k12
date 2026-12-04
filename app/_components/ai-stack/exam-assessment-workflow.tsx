@@ -170,41 +170,63 @@ export function ExamAssessmentWorkflow({ onRan }: { onRan?: () => void }) {
     onRanRef.current = onRan;
   }, [onRan]);
   const lastStatus = useRef<string | null>(null);
+  const pollInFlight = useRef(false);
+  const pollFailures = useRef(0);
 
   // Teach/Learn sends the chapter it just filled: /…/ai-stack?tab=automations&chapter=<id>.
   const preset = Number(useSearchParams().get('chapter') ?? 0);
 
+  const syncQueueState = useCallback(async (q: ExamAssessmentQueue | null) => {
+    setQueue(q);
+    if (q) setOffset(new Date(q.server_time).getTime() - Date.now());
+    if (q?.run_id) {
+      try {
+        setServerRun((await getPipelineRun(MODULE, context, q.run_id)).run);
+      } catch {
+        /* the queue table keeps working without the agent panels */
+      }
+    } else {
+      setServerRun(null);
+    }
+    pollFailures.current = 0;
+    setError(null);
+  }, [context]);
+
   const refreshLive = useCallback(async () => {
     try {
-      setLive(await getPipelineState(MODULE, context));
+      const state = await getPipelineState(MODULE, context);
+      setLive(state);
+      if (state.queue !== undefined) {
+        await syncQueueState(state.queue);
+        lastStatus.current = state.queue?.status ?? null;
+      } else {
+        setError(null);
+      }
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Could not read the chapters.');
     }
-  }, [context]);
+  }, [context, syncQueueState]);
 
-  const refreshQueue = useCallback(async () => {
+  const refreshQueue = useCallback(async (background = false) => {
+    if (pollInFlight.current) return;
+    pollInFlight.current = true;
     try {
       const q = await getExamAssessmentQueue(context);
-      setQueue(q);
-      if (q) setOffset(new Date(q.server_time).getTime() - Date.now());
-      if (q?.run_id) {
-        try {
-          setServerRun((await getPipelineRun(MODULE, context, q.run_id)).run);
-        } catch {
-          /* the queue table keeps working without the agent panels */
-        }
-      } else {
-        setServerRun(null);
-      }
+      await syncQueueState(q);
       if (lastStatus.current !== null && lastStatus.current !== q?.status) {
         void refreshLive();
         onRanRef.current?.();
       }
       lastStatus.current = q?.status ?? null;
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Could not read the run.');
+      pollFailures.current += 1;
+      if (!background || pollFailures.current >= 2) {
+        setError(e instanceof Error ? e.message : 'Could not read the run.');
+      }
+    } finally {
+      pollInFlight.current = false;
     }
-  }, [context, refreshLive]);
+  }, [context, refreshLive, syncQueueState]);
 
   useEffect(() => {
     const t = setTimeout(async () => {
@@ -213,20 +235,30 @@ export function ExamAssessmentWorkflow({ onRan }: { onRan?: () => void }) {
       } catch (e) {
         setError(e instanceof Error ? e.message : 'Could not load the agents.');
       }
-      await Promise.all([refreshLive(), refreshQueue()]);
+      await refreshLive();
     }, 0);
     return () => clearTimeout(t);
-  }, [context, refreshLive, refreshQueue]);
+  }, [context, refreshLive]);
 
-  // Follow the server: quickly while it works, slowly otherwise. The clock only moves the "working for" counter.
+  // Follow the server sequentially: wait for each poll to finish before scheduling the next so requests never pile up.
   const status = queue?.status ?? null;
   const active = status === 'running' || status === 'waiting';
   useEffect(() => {
     const clock = setInterval(() => setNow(Date.now()), 1000);
-    const poll = setInterval(() => void refreshQueue(), active ? 3000 : 15000);
+    let stopped = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const scheduleNext = () => {
+      if (stopped) return;
+      timer = setTimeout(async () => {
+        await refreshQueue(true);
+        scheduleNext();
+      }, active ? 4000 : 15000);
+    };
+    scheduleNext();
     return () => {
+      stopped = true;
       clearInterval(clock);
-      clearInterval(poll);
+      if (timer) clearTimeout(timer);
     };
   }, [refreshQueue, active]);
 
@@ -248,15 +280,16 @@ export function ExamAssessmentWorkflow({ onRan }: { onRan?: () => void }) {
     setActing(true);
     setError(null);
     try {
-      setQueue(await fn());
-      await refreshQueue();
+      const nextQueue = await fn();
+      await syncQueueState(nextQueue);
+      lastStatus.current = nextQueue?.status ?? null;
       onRanRef.current?.();
     } catch (e) {
       setError(e instanceof Error ? e.message : 'The request failed.');
     } finally {
       setActing(false);
     }
-  }, [refreshQueue]);
+  }, [syncQueueState]);
 
   const start = useCallback(
     () =>

@@ -56,6 +56,7 @@ import {
   runContentAgentBatch,
   getContentTasksLedger,
   runTeachLearnPipeline,
+  mergeStep3ChapterReports,
   getExpertSystemOverview,
   fetchCatalogueStandards,
   fetchCatalogueSubjects,
@@ -1328,9 +1329,20 @@ export function CatalogueAgentControlCard({ onValidated }: CatalogueAgentControl
       });
 
       const handover2 = (step2Res.report?.handover as Record<string, unknown>) || {};
+      const mergedHandover: Record<string, unknown> = { ...handover1, ...handover2 };
+      const handoverChapterIds = Array.isArray(handover1.target_chapters)
+        ? (handover1.target_chapters as Array<{ id?: number }>)
+            .map((ch) => Number(ch?.id ?? 0))
+            .filter((id) => Number.isFinite(id) && id > 0)
+        : [];
+      const requestedChapterIds = Array.isArray(options.chapter_ids) && options.chapter_ids.length > 0
+        ? options.chapter_ids.filter((id) => Number.isFinite(id) && id > 0)
+        : handoverChapterIds;
 
       // =========================================================================
       // STEP 3: Agent 3 – Content Generation Agent (Gate 3 Generation & Assessment)
+      // When generating across multiple chapters, execute Step 3 chapter-by-chapter
+      // so every HTTP request remains small and never approaches gateway timeouts.
       // =========================================================================
       setExecutingStep(3);
       setStep3State({
@@ -1339,23 +1351,56 @@ export function CatalogueAgentControlCard({ onValidated }: CatalogueAgentControl
         summary: `Generating missing resources using '${selectedTeachingApproach}' approach...`,
       });
 
-      const step3Res = await runTeachLearnPipeline(context, {
-        ...options,
-        step: 3,
-        handover: { ...handover1, ...handover2 },
-        days_back: pipelineDays,
-        days_ahead: pipelineDays,
-        limit: 10,
-        content_limit: 50,
-      });
+      let finalReport: UnifiedTeachLearnReport;
+      if (!options.check_only && requestedChapterIds.length > 1) {
+        const chapterReports: UnifiedTeachLearnReport[] = [];
+        for (let idx = 0; idx < requestedChapterIds.length; idx++) {
+          const chId = requestedChapterIds[idx];
+          setStep3State({
+            status: 'running',
+            approach: selectedTeachingApproach,
+            summary: `Generating missing resources for chapter ${idx + 1} of ${requestedChapterIds.length} using '${selectedTeachingApproach}' approach...`,
+          });
 
-      if (!step3Res.report?.success) {
-        const errMsg = step3Res.report?.error || 'Content generation failed at Gate 3.';
-        setStep3State((prev) => ({ ...prev, status: 'failed', summary: errMsg }));
-        throw new Error(errMsg);
+          const chRes = await runTeachLearnPipeline(context, {
+            ...options,
+            chapter_ids: [chId],
+            chapter_id: chId,
+            step: 3,
+            handover: mergedHandover,
+            days_back: pipelineDays,
+            days_ahead: pipelineDays,
+            limit: 10,
+            content_limit: 50,
+          });
+
+          if (!chRes.report?.success) {
+            const errMsg = chRes.report?.error || `Content generation failed at Gate 3 for chapter ${chId}.`;
+            setStep3State((prev) => ({ ...prev, status: 'failed', summary: errMsg }));
+            throw new Error(errMsg);
+          }
+          chapterReports.push(chRes.report);
+        }
+        finalReport = mergeStep3ChapterReports(chapterReports);
+      } else {
+        const step3Res = await runTeachLearnPipeline(context, {
+          ...options,
+          step: 3,
+          handover: mergedHandover,
+          days_back: pipelineDays,
+          days_ahead: pipelineDays,
+          limit: 10,
+          content_limit: 50,
+        });
+
+        if (!step3Res.report?.success) {
+          const errMsg = step3Res.report?.error || 'Content generation failed at Gate 3.';
+          setStep3State((prev) => ({ ...prev, status: 'failed', summary: errMsg }));
+          throw new Error(errMsg);
+        }
+
+        finalReport = step3Res.report;
       }
-
-      const finalReport = step3Res.report;
 
       const genCount = Number(finalReport.content_generation?.generated_count ?? 0);
 
