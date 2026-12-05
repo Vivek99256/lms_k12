@@ -19,6 +19,7 @@ import {
   VolumeX,
 } from 'lucide-react';
 import { usePathname } from 'next/navigation';
+import OrchestrationProgress from '@/app/components/OrchestrationProgress';
 import { useLiveAdminChat } from '@/hooks/use-live-admin-chat';
 import { LiveAdminChatView } from '@/components/live-chat/LiveAdminChatView';
 import { AdminSupportQueue } from '@/components/live-chat/AdminSupportQueue';
@@ -1464,6 +1465,18 @@ export default function ChatbotPanel({
                       the one moment the stages are worth more than the answer, and it
                       is the whole reason the backend streams them.
                     */}
+                    {message.role === 'assistant' && message.orchestration ? (
+                      <OrchestrationProgress
+                        view={message.orchestration}
+                        live={!message.isComplete && isLoading}
+                        context={{
+                          token: session.token,
+                          baseUrl: session.baseUrl,
+                          instituteId: session.subInstituteId || null,
+                        }}
+                      />
+                    ) : null}
+
                     {canSeeTrace && message.role === 'assistant' && message.lifecycleTrace?.length
                       ? (() => {
                           const live = !message.isComplete && isLoading;

@@ -30,7 +30,14 @@ type RunState = {
   handoffs?: Array<Record<string, unknown>>;
   logs?: LogLine[];
   errors?: Array<{ message?: string }>;
+  current_wave?: number;
+  checkpointed_at?: string;
+  resumes?: number;
+  neo4j_projected?: boolean;
+  neo4j_syncs?: number;
+  neo4j_synced_at?: string;
 };
+type Graph = { knowledge_graph_used: boolean; nodes: unknown[]; edges: unknown[] } | null;
 
 const TASK_TONE: Record<string, string> = {
   completed: 'text-emerald-600',
@@ -38,10 +45,12 @@ const TASK_TONE: Record<string, string> = {
   blocked_by_dependency: 'text-destructive',
   rejected: 'text-destructive',
   running: 'text-primary',
+  awaiting_approval: 'text-amber-600',
 };
 
 export function RunDetail({ runReference, onClose }: { runReference: string; onClose: () => void }) {
   const [run, setRun] = useState<RunState | null>(null);
+  const [graph, setGraph] = useState<Graph>(null);
   const [error, setError] = useState('');
 
   useEffect(() => {
@@ -52,6 +61,7 @@ export function RunDetail({ runReference, onClose }: { runReference: string; onC
         .then((result) => {
           if (cancelled) return;
           setRun(result.run as unknown as RunState);
+          setGraph((result.neo4j_graph as Graph) ?? null);
           setError('');
         })
         .catch((cause: unknown) => {
@@ -120,11 +130,22 @@ export function RunDetail({ runReference, onClose }: { runReference: string; onC
                       </span>
                     </p>
                     {t.summary && <p className="text-xs text-muted-foreground">{t.summary}</p>}
-                    {t.error && <p className="text-xs text-destructive">{t.error}</p>}
+                    {t.error && <p className={`text-xs ${t.status === 'awaiting_approval' ? 'text-amber-600' : 'text-destructive'}`}>{t.error}</p>}
                   </li>
                 ))}
               </ul>
             )}
+          </div>
+
+          <div data-testid="run-checkpoint">
+            <h3 className="mb-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Checkpoint and graph</h3>
+            <ul className="space-y-0.5 text-xs text-muted-foreground">
+              <li>Last checkpoint: {run.checkpointed_at ? new Date(run.checkpointed_at).toLocaleString() : 'none yet'} · step {run.current_wave ?? 0} · resumed {run.resumes ?? 0}×</li>
+              <li>
+                Neo4j: {run.neo4j_projected ? `synced ${run.neo4j_syncs ?? 1}× (last ${run.neo4j_synced_at ? new Date(run.neo4j_synced_at).toLocaleTimeString() : 'n/a'})` : 'not synced'}
+                {graph ? ` · ${graph.nodes.length} nodes, ${graph.edges.length} edges read back from the graph` : ''}
+              </li>
+            </ul>
           </div>
 
           {!!run.handoffs?.length && (

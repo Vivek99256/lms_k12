@@ -3,6 +3,13 @@ import { toChatShapedReply } from './ask-adapter';
 import { readSseEvents } from './sse';
 import type { AskUIMessage } from './ui-messages';
 import type { AskResult, TraceStage } from './types';
+import {
+  applyOrchestrationEvent,
+  emptyOrchestration,
+  settleOrchestration,
+  type OrchestrationEvent,
+  type OrchestrationView,
+} from './orchestration';
 
 /**
  * Laravel's SSE dialect, translated into the AI SDK's.
@@ -30,12 +37,16 @@ import type { AskResult, TraceStage } from './types';
 /** The id every text chunk of one answer shares. One answer, one text part. */
 export const ANSWER_PART_ID = 'answer';
 
+/** The one part an orchestrated run lives in; each event replaces it, so it is a live view, not a log. */
+export const ORCHESTRATION_PART_ID = 'orchestration';
+
 export async function* askUiChunks(
   body: ReadableStream<Uint8Array>
 ): AsyncGenerator<InferUIMessageChunk<AskUIMessage>> {
   let textOpened = false;
   let streamedText = false;
   let answered = false;
+  let orchestration: OrchestrationView | null = null;
 
   yield { type: 'start' };
 
@@ -53,6 +64,18 @@ export async function* askUiChunks(
           id: `stage-${stage.key ?? stage.order}`,
           data: stage,
         };
+        break;
+      }
+
+      case 'orchestration': {
+        // `{ event: 'orchestration.task.started', ...payload }` — one backend fact per frame. Folded into a
+        // single view so the panel re-renders one row set rather than accumulating a part per event.
+        const frame = data as OrchestrationEvent;
+
+        if (typeof frame.event !== 'string') break;
+
+        orchestration = applyOrchestrationEvent(orchestration ?? emptyOrchestration(), frame);
+        yield { type: 'data-orchestration', id: ORCHESTRATION_PART_ID, data: orchestration };
         break;
       }
 
@@ -89,6 +112,13 @@ export async function* askUiChunks(
         if (textOpened) {
           yield { type: 'text-end', id: ANSWER_PART_ID };
           textOpened = false;
+        }
+
+        // The persisted record of the run settles whatever the stream showed.
+        const settled = settleOrchestration(orchestration, result.orchestration);
+
+        if (settled) {
+          yield { type: 'data-orchestration', id: ORCHESTRATION_PART_ID, data: settled };
         }
 
         yield {

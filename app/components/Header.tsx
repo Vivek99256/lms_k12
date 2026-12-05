@@ -75,7 +75,9 @@ const platformServicesIcons: Record<string, LucideIcon> = {
 const ORCHESTRATION_MENU_LABEL = 'AI Orchestration';
 const ORCHESTRATION_ROUTE = '/ai/orchestration';
 
-const aiIntelligenceItems = [...AI_CAPABILITIES.map((capability) => capability.name), ORCHESTRATION_MENU_LABEL];
+const DEV_PILOT_MENU_LABEL = 'Autonomous Development';
+const DEV_PILOT_ROUTE = '/ai/dev-pilot';
+const aiIntelligenceItems = [...AI_CAPABILITIES.map((capability) => capability.name), ORCHESTRATION_MENU_LABEL, DEV_PILOT_MENU_LABEL];
 
 /**
  * Keyed by slug, not by name: the slug is the registry's stable identifier — it
@@ -110,6 +112,7 @@ const aiIntelligenceIcons: Record<string, LucideIcon> = {
   }),
   ),
   [ORCHESTRATION_MENU_LABEL]: Network,
+  [DEV_PILOT_MENU_LABEL]: Workflow,
 };
 
 /** Display text for menu entries whose lookup key (route/icon maps) is a different string. */
@@ -310,6 +313,7 @@ export default function Header({
       AI_CAPABILITIES.map((capability) => [capability.name, capabilityHref(capability)]),
     ),
     [ORCHESTRATION_MENU_LABEL]: ORCHESTRATION_ROUTE,
+    [DEV_PILOT_MENU_LABEL]: DEV_PILOT_ROUTE,
   };
 
   /**
@@ -765,7 +769,7 @@ const logoUrl = (() => {
                               // Hiding the door, not locking it: Laravel refuses everyone but an Admin.
                               if (subItem === 'Role Access' && !canManageRoleAccess()) return null;
                               // Same rule for the orchestration console: administrators only (the backend refuses everyone else).
-                              if (subItem === ORCHESTRATION_MENU_LABEL && !canManageRoleAccess()) return null;
+                              if ((subItem === ORCHESTRATION_MENU_LABEL || subItem === DEV_PILOT_MENU_LABEL) && !canManageRoleAccess()) return null;
 
                               const ItemIcon = group.icons[subItem];
                               const route = group.routes[subItem] || '/';

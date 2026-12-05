@@ -4,6 +4,7 @@ import {
   withStreamedTrace,
   type ChatShapedReply,
 } from './ask-adapter';
+import type { OrchestrationView } from './orchestration';
 import type { AnswerAction, AnswerLanguage, AnswerSection, TraceStage } from './types';
 
 /**
@@ -29,6 +30,8 @@ import type { AnswerAction, AnswerLanguage, AnswerSection, TraceStage } from './
  */
 export type AskDataParts = {
   stage: TraceStage;
+  /** The live, backend-reported state of an orchestrated run; replaced on every event. */
+  orchestration: OrchestrationView;
   ask: {
     /**
      * The backend's thread id for this conversation. It is minted on the first turn
@@ -65,6 +68,8 @@ export type PanelMessage = {
   actions: AnswerAction[];
   followUps: string[];
   lifecycleTrace: TraceStage[];
+  /** The orchestrated run this turn started, when it did; null for an ordinary answer. */
+  orchestration: OrchestrationView | null;
   /**
    * The answer's structured sections, when the turn has finished.
    *
@@ -118,6 +123,17 @@ export function stagesOf(message: AskUIMessage): TraceStage[] {
   return [...stages].sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
 }
 
+/** The orchestration view this turn has reported so far, if any. */
+export function orchestrationOf(message: AskUIMessage): OrchestrationView | null {
+  for (let index = message.parts.length - 1; index >= 0; index -= 1) {
+    const part = message.parts[index];
+
+    if (part.type === 'data-orchestration') return part.data;
+  }
+
+  return null;
+}
+
 /** Every text part, joined — the answer as the user reads it. */
 export function textOf(message: Pick<AskUIMessage, 'parts'>): string {
   return message.parts
@@ -158,6 +174,7 @@ export function toPanelMessage(message: AskUIMessage): PanelMessage {
     actions: reply.actions,
     followUps: reply.response.followUpSuggestions,
     lifecycleTrace: reply.response.data.lifecycleTrace ?? [],
+    orchestration: orchestrationOf(message),
     sections: reply.response.data.sections ?? [],
     links: reply.response.data.links ?? {},
     isComplete: message.role !== 'assistant' || ask !== null,
