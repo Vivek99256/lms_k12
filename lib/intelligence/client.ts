@@ -894,8 +894,9 @@ export function listOrchestrationRuns(context: IntelligenceContext, limit = 30) 
   return get<{ runs: Array<Record<string, unknown>> }>(context, "/orchestration/runs", { limit });
 }
 
+/** The persisted state of one orchestration run, with its token usage (what the chat's live view settles to). */
 export function getOrchestrationRun(context: IntelligenceContext, runReference: string) {
-  return get<{ run: Record<string, unknown> }>(
+  return get<{ run: Record<string, unknown>; usage?: Record<string, unknown> | null; neo4j_graph?: { knowledge_graph_used: boolean; nodes: Array<Record<string, unknown>>; edges: Array<Record<string, unknown>> } | null }>(
     context,
     `/orchestration/runs/${encodeURIComponent(runReference)}`
   );
@@ -1075,4 +1076,51 @@ export type ModuleWorkflow = {
 /** One module's complete agent workflow: who is assigned, why, how each is driven, dependencies and outputs. */
 export function getModuleWorkflow(context: IntelligenceContext, module: string, product = 'k12') {
   return get<{ workflow: ModuleWorkflow }>(context, `/orchestration/module-workflow/${encodeURIComponent(module)}`, { product });
+}
+
+/**
+ * Resume a run that stopped (partial, failed, or waiting on a person). The backend runs only the tasks that did
+ * not finish; it refuses a run outside the caller's institute, and one the caller neither started nor administers.
+ */
+export function resumeOrchestrationRun(context: IntelligenceContext, runReference: string) {
+  return post<{ run: Record<string, unknown> }>(
+    context,
+    `/orchestration/runs/${encodeURIComponent(runReference)}/resume`,
+    {}
+  );
+}
+
+// ---- Autonomous Development pilot (sandboxed, approval-gated; administrators only) ------------------------------
+
+export type DevPilotApprovalRecord = import("./dev-pilot").DevApproval;
+
+/** Start a sandboxed run. Returns when the run finishes or pauses at an approval. 409 means the pilot is switched off. */
+export function startDevPilot(context: IntelligenceContext, requirement: string) {
+  return post<{ workspace: string; run: Record<string, unknown>; approvals: DevPilotApprovalRecord[] }>(
+    context,
+    "/dev-pilot/start",
+    { requirement }
+  );
+}
+
+export function getDevPilotWorkspace(context: IntelligenceContext, workspace: string) {
+  return get<{ workspace: string; files: unknown[]; approvals: DevPilotApprovalRecord[]; audit: Array<Record<string, unknown>> }>(
+    context,
+    `/dev-pilot/${encodeURIComponent(workspace)}`
+  );
+}
+
+/** Approve or reject one approval. Does not continue the run; call resumeOrchestrationRun afterwards. */
+export function decideDevPilotApproval(
+  context: IntelligenceContext,
+  workspace: string,
+  approvalId: string,
+  decision: "approve" | "reject",
+  note?: string
+) {
+  return post<{ approval: DevPilotApprovalRecord }>(
+    context,
+    `/dev-pilot/${encodeURIComponent(workspace)}/approvals/${encodeURIComponent(approvalId)}`,
+    { decision, ...(note ? { note } : {}) }
+  );
 }
