@@ -655,6 +655,8 @@ export default function FeesCollectPage() {
 
                 <SearchDropdown
                   fields={['section', 'standard', 'division']}
+                  token={session.token}
+                  subInstituteId={session.subInstituteId || undefined}
                   values={academicFilters}
                   labels={{
                     section: 'Section',

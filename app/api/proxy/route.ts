@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { API_BASE_URL } from '@/app/components/utils/api_url';
 import { isSafeRelayPath, rejectOversizedBody, upstreamFailure } from '@/lib/security/request-guards';
+import { parseLeadingJson } from '@/lib/leading-json';
 
 export const runtime = 'nodejs';
 
@@ -52,17 +53,34 @@ export async function GET(request: NextRequest) {
     });
 
     const text = await upstream.text();
-    let payload: unknown = null;
-    try {
-      payload = text ? JSON.parse(text) : null;
-    } catch {
-      payload = { raw: text };
-    }
+    const payload = parseUpstreamBody(targetPath, upstream.status, text);
 
     return NextResponse.json(payload, { status: upstream.status });
   } catch (err) {
     // The target URL and low-level cause name internal hosts: log them, don't return them.
     return upstreamFailure('api/proxy', err);
+  }
+}
+
+function parseUpstreamBody(targetPath: string, status: number, text: string): unknown {
+  if (!text) return null;
+
+  try {
+    return JSON.parse(text);
+  } catch {
+    // Legacy endpoints `return json_encode(...)`, so a PHP notice printed after the JSON
+    // breaks the whole reply. Recover the JSON and log the junk so the backend can be fixed.
+    const leading = parseLeadingJson(text);
+    if (leading) {
+      console.warn(
+        `[api/proxy] ${targetPath} (HTTP ${status}) sent extra output after its JSON:`,
+        leading.trailing.trim().slice(0, 400),
+      );
+      return leading.value;
+    }
+
+    console.warn(`[api/proxy] non-JSON response from ${targetPath} (HTTP ${status}):`, text.slice(0, 400));
+    return { raw: text };
   }
 }
 
@@ -123,12 +141,7 @@ async function forwardWithBody(request: NextRequest, method: 'POST' | 'PUT' | 'P
     });
 
     const text = await upstream.text();
-    let payload: unknown = null;
-    try {
-      payload = text ? JSON.parse(text) : null;
-    } catch {
-      payload = { raw: text };
-    }
+    const payload = parseUpstreamBody(targetPath, upstream.status, text);
 
     return NextResponse.json(payload, { status: upstream.status });
   } catch (err) {

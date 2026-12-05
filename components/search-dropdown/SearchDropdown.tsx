@@ -364,6 +364,9 @@ export default function SearchDropdown({
       });
 
       setSections(data);
+      if (data.length === 0) {
+        setFieldError("section", "No sections are set up for this school yet.");
+      }
     } catch (error) {
       setSections([]);
       setFieldError(
