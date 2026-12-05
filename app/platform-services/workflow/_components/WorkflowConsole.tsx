@@ -13,7 +13,9 @@ import {
   Loader2,
   Lock,
   MessageSquare,
+  Play,
   Plus,
+  Power,
   Save,
   ShieldAlert,
   Sparkles,
@@ -25,12 +27,14 @@ import {
 import { usePermissions } from '@/app/hooks/usePermission';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import {
+  activateAllWorkflows,
   createWorkflow,
   deleteWorkflow,
   fetchFeesIntelligence,
   fetchWorkflows,
   PlatformApiError,
   previewWorkflowApprover,
+  runWorkflowNow,
   updateWorkflow,
 } from '@/lib/platform/client';
 import type {
@@ -40,6 +44,7 @@ import type {
   WorkflowApproverPreview,
   WorkflowChain,
   WorkflowInput,
+  WorkflowLastRun,
   WorkflowPayload,
   WorkflowPoint,
   WorkflowStatus,
@@ -123,6 +128,7 @@ export function WorkflowConsole({ module: pinnedModule, breadcrumb, title, descr
 
   /** Which chain is open in the editor: an id, or `new:<flow_key>`. */
   const [editing, setEditing] = useState<string | null>(null);
+  const [activating, setActivating] = useState(false);
 
   const permissions = rights.permissions?.[RBAC_KEY];
   const mayCreate = permissions?.create ?? false;
@@ -221,6 +227,27 @@ export function WorkflowConsole({ module: pinnedModule, breadcrumb, title, descr
     [saved, failed],
   );
 
+  const activateAll = async () => {
+    // Active chains stop real records (concessions, leave, TC…) for sign-off, so this is confirmed first.
+    const confirmed = window.confirm(
+      'Make every approval point of this school run?\n\n• Existing workflows are set to Active.\n• Approval points with no workflow get one from their suggested steps, set to Active.\n\nActive workflows hold real requests (fee concessions, leave, TC, payroll and the rest) until each step signs off.',
+    );
+    if (!confirmed) return;
+
+    setActivating(true);
+    try {
+      const result = await activateAllWorkflows();
+      setNote({ tone: 'ok', text: result.message });
+      load(true);
+    } catch (cause) {
+      // Some rows may have been saved before the failure, so the list is reloaded rather than claiming nothing changed.
+      failed(cause, "Couldn't activate every workflow. The list below shows which are active now; try again.");
+      load(true);
+    } finally {
+      setActivating(false);
+    }
+  };
+
   if (registryLoading) return <div className="p-6"><LoadingState label="Loading the platform registry" /></div>;
   if (registryError || !registry) return <div className="p-6"><ErrorState message={registryError ?? 'The registry is unavailable.'} onRetry={reload} /></div>;
 
@@ -256,7 +283,21 @@ export function WorkflowConsole({ module: pinnedModule, breadcrumb, title, descr
         setComponentKey(null);
         setEditing(null);
       }}
-      actions={<RefreshButton onClick={() => load(true)} busy={loading} />}
+      actions={
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={activateAll}
+            disabled={!mayUpdate || activating}
+            title={mayUpdate ? 'Make every approval point run: activate existing workflows and create the missing ones from suggested steps' : rightsReason}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400 disabled:cursor-not-allowed disabled:opacity-40"
+          >
+            {activating ? <Loader2 size={13} className="animate-spin" /> : <Power size={13} />}
+            {activating ? 'Activating…' : 'Activate all'}
+          </button>
+          <RefreshButton onClick={() => load(true)} busy={loading} />
+        </div>
+      }
     >
       {note && <Note tone={note.tone} text={note.text} onDismiss={() => setNote(null)} />}
 
@@ -324,6 +365,7 @@ export function WorkflowConsole({ module: pinnedModule, breadcrumb, title, descr
                   onFailed={failed}
                   onStatus={changeStatus}
                   onDelete={remove}
+                  onRan={() => load(true)}
                   mayCreate={mayCreate}
                   mayUpdate={mayUpdate}
                   mayDelete={mayDelete}
@@ -350,6 +392,7 @@ function PointCard({
   onFailed,
   onStatus,
   onDelete,
+  onRan,
   mayCreate,
   mayUpdate,
   mayDelete,
@@ -364,6 +407,7 @@ function PointCard({
   onFailed: (cause: unknown, fallback: string) => void;
   onStatus: (chain: WorkflowChain, status: WorkflowStatus) => void;
   onDelete: (chain: WorkflowChain) => void;
+  onRan: () => void;
   mayCreate: boolean;
   mayUpdate: boolean;
   mayDelete: boolean;
@@ -423,6 +467,7 @@ function PointCard({
                 onEdit={() => setEditing(String(chain.id))}
                 onStatus={onStatus}
                 onDelete={onDelete}
+                onRan={onRan}
                 mayUpdate={mayUpdate}
                 mayDelete={mayDelete}
                 rightsReason={rightsReason}
@@ -455,6 +500,7 @@ function ChainRow({
   onEdit,
   onStatus,
   onDelete,
+  onRan,
   mayUpdate,
   mayDelete,
   rightsReason,
@@ -464,11 +510,40 @@ function ChainRow({
   onEdit: () => void;
   onStatus: (chain: WorkflowChain, status: WorkflowStatus) => void;
   onDelete: (chain: WorkflowChain) => void;
+  onRan: () => void;
   mayUpdate: boolean;
   mayDelete: boolean;
   rightsReason: string;
 }) {
   const tone = chain.status === 'active' ? 'green' : chain.status === 'draft' ? 'amber' : 'gray';
+  const [running, setRunning] = useState(false);
+  const [runResult, setRunResult] = useState<WorkflowLastRun | null>(null);
+  const isActive = chain.status === 'active';
+
+  // Runs only THIS chain — the per-row equivalent of Run now on a scheduler task.
+  // The result is shown exactly as the server reported it: no fallback success on failure.
+  const runNow = async () => {
+    setRunning(true);
+    setRunResult(null);
+    try {
+      const result = await runWorkflowNow(chain.id);
+      setRunResult({ at: new Date().toISOString(), status: 'ok', message: result.message, by: null });
+    } catch (cause) {
+      setRunResult({
+        at: new Date().toISOString(),
+        status: 'failed',
+        message: cause instanceof PlatformApiError ? cause.message : "Couldn't reach the server, so the workflow did not run. Check the connection and try again.",
+        by: null,
+      });
+    } finally {
+      setRunning(false);
+      // Reload so the row's "Last run" comes from the server's own record.
+      onRan();
+    }
+  };
+
+  // This session's answer first; otherwise the last run the server recorded, so it survives a refresh.
+  const shownRun = runResult ?? chain.last_run ?? null;
 
   return (
     <div className="flex flex-wrap items-start justify-between gap-3">
@@ -492,9 +567,42 @@ function ChainRow({
           {chain.on_reject === 'return_to_requester' ? ' · rejection returns to the requester' : ' · rejection closes the record'}
           {chain.updated_by && ` · changed by ${chain.updated_by}`}
         </p>
+
+        {shownRun && (
+          <div
+            role={shownRun.status === 'failed' ? 'alert' : 'status'}
+            className={`mt-2 rounded-lg border px-2.5 py-1.5 text-xs ${
+              shownRun.status === 'ok' ? 'border-emerald-200 bg-emerald-50 text-emerald-800' : 'border-red-200 bg-red-50 text-red-800'
+            }`}
+          >
+            <p className="flex items-center gap-1.5 font-medium">
+              {shownRun.status === 'ok' ? <CheckCircle2 size={13} className="shrink-0" /> : <AlertTriangle size={13} className="shrink-0" />}
+              Last run{shownRun.status === 'ok' ? '' : ' failed'}
+              {shownRun.at && <span className="font-normal opacity-80">· {new Date(shownRun.at).toLocaleString('en-IN')}</span>}
+              {shownRun.by && <span className="font-normal opacity-80">· by {shownRun.by}</span>}
+            </p>
+            <p className="mt-0.5 whitespace-pre-line">{shownRun.message}</p>
+          </div>
+        )}
       </div>
 
       <div className="flex shrink-0 items-center gap-1.5">
+        <button
+          type="button"
+          onClick={runNow}
+          disabled={!mayUpdate || running || !isActive}
+          title={
+            !mayUpdate
+              ? rightsReason
+              : !isActive
+                ? `This workflow is ${chain.status}, so it does not run. Set it to Active first.`
+                : 'Run this workflow now: a test request through its steps, plus the overdue check the scheduler runs every minute'
+          }
+          className="inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400 disabled:cursor-not-allowed disabled:opacity-40"
+        >
+          {running ? <Loader2 size={12} className="animate-spin" /> : <Play size={12} />}
+          {running ? 'Running…' : 'Run now'}
+        </button>
         <select
           value={chain.status}
           onChange={(event) => onStatus(chain, event.target.value as WorkflowStatus)}
