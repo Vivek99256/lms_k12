@@ -9,6 +9,7 @@ import { SectionCard } from '../../_components/console-ui';
 import { errorMessage } from './useOrchestration';
 import { Badge } from './ui';
 import { humanise } from './modules';
+import { StatusBar, healthTone } from './FlowViews';
 
 const PLAN_TEXT: Record<string, string> = {
   ok: 'Healthy: nothing to do',
@@ -36,6 +37,12 @@ function LivePreview({ preview, active }: { preview: AutonomousPreview | null; a
         pipeline worker {preview.worker.alive ? 'running' : 'not running'} ({preview.worker.automations_active} active automation(s))
         {!active && ' · autonomous mode is off, so none of this is acted on'}
       </p>
+      <StatusBar
+        caption="Automations by health"
+        parts={Object.entries(
+          preview.watching.reduce<Record<string, number>>((acc, w) => ({ ...acc, [w.health]: (acc[w.health] ?? 0) + 1 }), {}),
+        ).map(([label, value]) => ({ label, value, tone: healthTone(label) }))}
+      />
       <div className="overflow-x-auto rounded border border-border">
         <table className="w-full text-left text-xs">
           <thead className="bg-muted/40 text-muted-foreground">

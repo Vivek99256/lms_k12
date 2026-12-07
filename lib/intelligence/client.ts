@@ -890,6 +890,11 @@ export function cancelOrchestration(context: IntelligenceContext, ticket: string
   );
 }
 
+/** Administrators only: start the supervisor tick now (in the background) instead of waiting for the scheduler. */
+export function runOrchestrationQueue(context: IntelligenceContext) {
+  return post<{ started: boolean }>(context, "/orchestration/queue/run");
+}
+
 export function listOrchestrationRuns(context: IntelligenceContext, limit = 30) {
   return get<{ runs: Array<Record<string, unknown>> }>(context, "/orchestration/runs", { limit });
 }

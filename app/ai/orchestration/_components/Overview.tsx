@@ -6,6 +6,7 @@ import { SectionCard } from '../../_components/console-ui';
 import type { Fleet, RunSummary } from './useOrchestration';
 import type { OrchestrationQueueItem } from '@/lib/intelligence/client';
 import { Badge, ControlBadge, Notice } from './ui';
+import { HowItWorks, StatusBar, healthTone } from './FlowViews';
 import { CONTROL_EXPLAINED, CONTROL_LABEL, HEALTH_ORDER, isK12, isProblem, summariseModules, when, type ModuleSummary } from './modules';
 
 export type Nav = (patch: {
@@ -79,7 +80,15 @@ export function Overview({
 
   return (
     <div className="space-y-4">
+      <HowItWorks />
+
       <SectionCard title="Fleet" description="Read live from each agent's own run and automation records.">
+        <div className="mb-3">
+          <StatusBar
+            caption="Agents by health"
+            parts={HEALTH_ORDER.map((h) => ({ label: h, value: fleet.counts[h] ?? 0, tone: healthTone(h) }))}
+          />
+        </div>
         <div className="flex flex-wrap items-center gap-2 text-sm">
           <span className="font-medium">{agents.length} agents</span>
           {HEALTH_ORDER.filter((h) => fleet.counts[h]).map((h) => (
