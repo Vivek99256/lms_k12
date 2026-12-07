@@ -9,6 +9,7 @@ import { AutonomousPanel } from './AutonomousPanel';
 import { ModuleView } from './ModuleView';
 import { Overview, type Nav } from './Overview';
 import { QueueRuns } from './QueueRuns';
+import { RequirementPanel } from './RequirementPanel';
 import { Notice } from './ui';
 import { useOrchestration } from './useOrchestration';
 
@@ -16,6 +17,7 @@ const TABS = [
   { key: 'overview', label: 'Overview' },
   { key: 'queue', label: 'Queue & runs' },
   { key: 'autonomous', label: 'Autonomous mode' },
+  { key: 'requirements', label: 'Requirements' },
 ] as const;
 
 /**
@@ -111,6 +113,8 @@ export function OrchestrationConsole() {
           onOpenRun={(ref) => nav({ view: 'queue', run: ref })}
         />
       )}
+
+      {view === 'requirements' && <RequirementPanel />}
 
       {agentKey && <AgentPanel agentKey={agentKey} fallback={fallback} nav={nav} />}
     </div>

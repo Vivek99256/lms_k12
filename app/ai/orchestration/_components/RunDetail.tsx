@@ -5,6 +5,8 @@ import { AlertTriangle, Loader2, X } from 'lucide-react';
 
 import { getOrchestrationRun } from '@/lib/intelligence/client';
 import { readModuleWorkspaceSession } from '@/lib/module-ai/module-ai-stack';
+import { ApprovalCallout } from './ApprovalCallout';
+import { RunDag, RunTimeline, StageTracker } from './FlowViews';
 import { errorMessage, POLL_MS } from './useOrchestration';
 
 type Task = {
@@ -17,6 +19,8 @@ type Task = {
   attempts?: number;
   duration_ms?: number | null;
   depends_on?: string[];
+  started_at?: string | null;
+  finished_at?: string | null;
   wave?: number | null;
 };
 type LogLine = { at: string; level: string; event: string; message: string };
@@ -27,6 +31,7 @@ type RunState = {
   summary?: string | null;
   duration_ms?: number | null;
   tasks?: Record<string, Task>;
+  input?: { workspace?: string };
   handoffs?: Array<Record<string, unknown>>;
   logs?: LogLine[];
   errors?: Array<{ message?: string }>;
@@ -105,6 +110,19 @@ export function RunDetail({ runReference, onClose }: { runReference: string; onC
 
       {run && (
         <div className="mt-3 space-y-4 text-sm">
+          <StageTracker run={run} />
+          {tasks
+            .filter((t) => t.status === 'awaiting_approval')
+            .map((t) => (
+              <ApprovalCallout
+                key={t.task_id}
+                runReference={run.run_reference}
+                workspace={run.input?.workspace ?? null}
+                taskName={t.agent_name || t.agent_key}
+                message={t.error}
+                onResumed={(next) => setRun(next as unknown as RunState)}
+              />
+            ))}
           <p>
             <span className="font-medium">{run.status}</span>
             {run.duration_ms != null && <span className="text-muted-foreground"> · {(run.duration_ms / 1000).toFixed(1)}s</span>}
@@ -136,6 +154,20 @@ export function RunDetail({ runReference, onClose }: { runReference: string; onC
               </ul>
             )}
           </div>
+
+          {tasks.length > 0 && (
+            <div data-testid="run-graph">
+              <h3 className="mb-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Task graph (left to right = waves, arrows = &quot;waited for&quot;)</h3>
+              <RunDag tasks={tasks} />
+            </div>
+          )}
+
+          {tasks.length > 0 && (
+            <div data-testid="run-timeline">
+              <h3 className="mb-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Timeline</h3>
+              <RunTimeline tasks={tasks} />
+            </div>
+          )}
 
           <div data-testid="run-checkpoint">
             <h3 className="mb-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Checkpoint and graph</h3>

@@ -1,18 +1,21 @@
 'use client';
 
 import { useState } from 'react';
-import { Loader2, Send } from 'lucide-react';
+import { Loader2, Play, Send } from 'lucide-react';
 
-import { cancelOrchestration, submitOrchestration, type OrchestrationQueueItem } from '@/lib/intelligence/client';
+import { cancelOrchestration, runOrchestrationQueue, submitOrchestration, type OrchestrationQueueItem } from '@/lib/intelligence/client';
 import { readModuleWorkspaceSession } from '@/lib/module-ai/module-ai-stack';
 import { SectionCard } from '../../_components/console-ui';
 import { RunDetail } from './RunDetail';
+import { StatusBar, queueTone } from './FlowViews';
 import { Badge } from './ui';
 import { when } from './modules';
 import { errorMessage, type OrchestrationData, type RunSummary } from './useOrchestration';
 
 const queueHealth = (s: string) => (s === 'completed' ? 'active' : s === 'failed' ? 'failing' : s === 'running' ? 'running' : 'idle');
-const runHealth = (s?: string) => (s === 'completed' ? 'active' : s === 'failed' ? 'failing' : s === 'running' ? 'running' : 'stalled');
+// A queued or cancelled request has no run to be "stalled"; only a started run that stopped moving is.
+const runHealth = (s?: string) =>
+  s === 'completed' ? 'active' : s === 'failed' ? 'failing' : s === 'running' ? 'running' : s === 'pending' || s === 'queued' ? 'queued' : s === 'cancelled' ? 'cancelled' : 'stalled';
 
 export function QueueRuns({
   data,
@@ -28,6 +31,24 @@ export function QueueRuns({
   const [request, setRequest] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [actionError, setActionError] = useState('');
+  const [starting, setStarting] = useState(false);
+  const [startedNote, setStartedNote] = useState('');
+
+  // Administrators only: the server answers 403 for anyone else and errorMessage words it for a person.
+  async function runNow() {
+    setStarting(true);
+    setActionError('');
+    setStartedNote('');
+    try {
+      await runOrchestrationQueue(readModuleWorkspaceSession());
+      setStartedNote('Run started. Queued requests begin within seconds; this list refreshes by itself.');
+      await refresh();
+    } catch (cause) {
+      setActionError(errorMessage(cause));
+    } finally {
+      setStarting(false);
+    }
+  }
 
   async function submit() {
     if (!request.trim()) return;
@@ -88,7 +109,25 @@ export function QueueRuns({
         <p className="mb-2 text-xs text-muted-foreground">
           Queued items are picked up by the supervisor tick (ai:orchestrator-tick), not run immediately; expect up to a minute before one starts.
         </p>
-        <p className="mb-2 text-xs text-muted-foreground">{counts || 'Queue is empty.'}</p>
+        <div className="mb-2 flex flex-wrap items-center gap-3">
+          <p className="text-xs text-muted-foreground">{counts || 'Queue is empty.'}</p>
+          <button
+            type="button"
+            disabled={starting || !data.queue.items.some((q) => q.status === 'queued')}
+            onClick={() => void runNow()}
+            title="Administrators only: start the queued requests now instead of waiting for the scheduler"
+            className="inline-flex items-center gap-1 rounded border border-border px-2 py-1 text-xs disabled:opacity-50"
+          >
+            {starting ? <Loader2 className="size-3 animate-spin" /> : <Play className="size-3" />} Run now
+          </button>
+          {startedNote && <span className="text-xs text-emerald-600">{startedNote}</span>}
+        </div>
+        <div className="mb-3">
+          <StatusBar
+            caption="Requests by state"
+            parts={['queued', 'running', 'completed', 'failed', 'cancelled'].map((s) => ({ label: s, value: data.queue.counts[s] ?? 0, tone: queueTone(s) }))}
+          />
+        </div>
         {data.queue.items.length > 0 && (
           <ul className="divide-y divide-border rounded border border-border text-sm">
             {data.queue.items.map((q) => (
