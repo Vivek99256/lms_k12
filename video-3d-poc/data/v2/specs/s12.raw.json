@@ -1,0 +1,158 @@
+{
+  "version": 2,
+  "idea": "A 3D football is kicked, generating a predicted dotted parabolic trajectory path that matches its actual landing point on a marked turf.",
+  "env": "daylight",
+  "transition": "fade",
+  "objects": [
+    {
+      "id": "ball",
+      "type": "prop",
+      "prop": "football",
+      "pos": [-6, 0, 0],
+      "size": 1.0,
+      "show": {
+        "s": 1,
+        "dt": 0.3
+      }
+    },
+    {
+      "id": "target",
+      "type": "shape",
+      "shape": "torus",
+      "pos": [4, 0, 0],
+      "size": 1.5,
+      "color": "amber",
+      "show": {
+        "s": 4,
+        "dt": 0.2
+      }
+    },
+    {
+      "id": "sim_proj",
+      "type": "sim",
+      "sim": "projectile",
+      "body": "football",
+      "pos": [-6, 0, 0],
+      "params": {
+        "speed": 20,
+        "angle": 45,
+        "drag": 0.1,
+        "drag2": -1,
+        "slow": 0.8
+      },
+      "show": {
+        "s": 4,
+        "dt": 0.5
+      }
+    }
+  ],
+  "camera": [
+    {
+      "at": {
+        "s": 0
+      },
+      "focus": [
+        "all"
+      ],
+      "angle": "three_quarter",
+      "dist": "wide",
+      "move": "ease",
+      "fov": 45
+    },
+    {
+      "at": {
+        "s": 2,
+        "dt": 3.1
+      },
+      "focus": [
+        "ball"
+      ],
+      "angle": "three_quarter",
+      "dist": "medium",
+      "move": "ease",
+      "fov": 45
+    },
+    {
+      "at": {
+        "s": 4,
+        "dt": 0.0
+      },
+      "focus": [
+        "ball"
+      ],
+      "angle": "low",
+      "dist": "medium",
+      "move": "ease",
+      "fov": 50
+    },
+    {
+      "at": {
+        "s": 4,
+        "dt": 3.0
+      },
+      "focus": [
+        "target"
+      ],
+      "angle": "right",
+      "dist": "close",
+      "move": "ease",
+      "fov": 40
+    },
+    {
+      "at": {
+        "s": 5,
+        "dt": 4.4
+      },
+      "focus": [
+        "target"
+      ],
+      "angle": "high",
+      "dist": "wide",
+      "move": "ease",
+      "fov": 50
+    }
+  ],
+  "guide": [
+    {
+      "at": {
+        "s": 0
+      },
+      "pose": "idle",
+      "emote": "neutral",
+      "slot": "off"
+    }
+  ],
+  "events": [
+    {
+      "at": {
+        "s": 4,
+        "dt": 0.5
+      },
+      "target": "sim_proj",
+      "do": "start"
+    }
+  ],
+  "covers": [
+    {
+      "concept": "Predictions based on established science",
+      "objects": [
+        "ball",
+        "target",
+        "sim_proj"
+      ],
+      "at": {
+        "s": 4
+      }
+    },
+    {
+      "concept": "Predictions are reasoned expectations",
+      "objects": [
+        "sim_proj",
+        "target"
+      ],
+      "at": {
+        "s": 5
+      }
+    }
+  ]
+}

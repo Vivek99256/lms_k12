@@ -14,6 +14,7 @@ export const VideoVisualStyleSchema = z.enum([
   'diagram_whiteboard',
   'hybrid_2d_3d',
   'cinematic_video_explanation',
+  'cinematic_3d_experimental',
 ]);
 export type VideoVisualStyle = z.infer<typeof VideoVisualStyleSchema>;
 
@@ -85,6 +86,12 @@ export const VIDEO_VISUAL_STYLE_OPTIONS: ReadonlyArray<{ value: VideoVisualStyle
   { value: 'cinematic_video_explanation', label: 'Cinematic Video Explanation' },
 ];
 
+/** Offered only while the server reports its feature flag on (history.cinematic3dEnabled); the API rejects it otherwise. */
+export const VIDEO_CINEMATIC_3D_OPTION: { value: VideoVisualStyle; label: string } = {
+  value: 'cinematic_3d_experimental',
+  label: 'Cinematic 3D (Experimental)',
+};
+
 export const VIDEO_VOICE_OPTIONS: ReadonlyArray<{ value: VideoVoiceProfile; label: string }> = [
   { value: 'en-IN-female', label: 'Indian Female Teacher' },
   { value: 'en-IN-male', label: 'Indian Male Teacher' },
@@ -150,7 +157,7 @@ export interface VideoProjectSummary {
   progressStage: string | null;
   errorMessage: string | null;
   /** Which stage failed ('plan' | 'render'), so Retry returns to the right step. */
-  failedStage?: 'plan' | 'voice' | 'render' | null;
+  failedStage?: 'plan' | 'voice' | 'render' | 'store' | null;
   hasVideo?: boolean;
   hasSubtitles?: boolean;
   contentMasterId: number | null;
@@ -255,6 +262,8 @@ export interface VideoHistoryResult {
   backendReady: boolean;
   /** Whether the server has ffmpeg, i.e. can render the MP4 at all. */
   renderAvailable?: boolean;
+  /** Whether the experimental Cinematic 3D style is enabled on the server. */
+  cinematic3dEnabled?: boolean;
   notice: string | null;
   projects: VideoProjectSummary[];
 }

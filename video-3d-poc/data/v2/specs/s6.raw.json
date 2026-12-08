@@ -1,0 +1,230 @@
+{
+  "version": 2,
+  "idea": "Everyday words like work mean precise things in physics, contrasted by pushing a wall versus a block.",
+  "env": "daylight",
+  "transition": "fade",
+  "objects": [
+    {
+      "id": "p1",
+      "type": "prop",
+      "prop": "person",
+      "variant": "kid",
+      "pos": [-3, 0, 0],
+      "size": 1,
+      "color": "skin",
+      "show": {
+        "s": 1
+      }
+    },
+    {
+      "id": "wall",
+      "type": "prop",
+      "prop": "house",
+      "pos": [-1, 0, 0],
+      "size": 1.2,
+      "color": "wood",
+      "show": {
+        "s": 6
+      }
+    },
+    {
+      "id": "block",
+      "type": "prop",
+      "prop": "sack",
+      "pos": [3, 0, 0],
+      "size": 1,
+      "color": "amber",
+      "label": "Work",
+      "show": {
+        "s": 5
+      }
+    },
+    {
+      "id": "p2",
+      "type": "prop",
+      "prop": "person",
+      "variant": "kid",
+      "pos": [1.5, 0, 0],
+      "size": 1,
+      "color": "skin",
+      "show": {
+        "s": 5
+      }
+    },
+    {
+      "id": "arr",
+      "type": "arrow",
+      "from": [3.5, 0.5, 0],
+      "to": [5.5, 0.5, 0],
+      "color": "sky",
+      "label": "Distance",
+      "show": {
+        "s": 5
+      }
+    }
+  ],
+  "camera": [
+    {
+      "at": {
+        "s": 0
+      },
+      "focus": [
+        "all"
+      ],
+      "angle": "three_quarter",
+      "dist": "wide",
+      "move": "ease",
+      "fov": 45
+    },
+    {
+      "at": {
+        "s": 3,
+        "dt": 1.4
+      },
+      "focus": [
+        "p1"
+      ],
+      "angle": "front",
+      "dist": "medium",
+      "move": "ease",
+      "fov": 40
+    },
+    {
+      "at": {
+        "s": 5
+      },
+      "focus": [
+        "p2",
+        "block",
+        "arr"
+      ],
+      "angle": "right",
+      "dist": "medium",
+      "move": "ease",
+      "fov": 40
+    },
+    {
+      "at": {
+        "s": 6
+      },
+      "focus": [
+        "p1",
+        "wall"
+      ],
+      "angle": "left",
+      "dist": "medium",
+      "move": "ease",
+      "fov": 40
+    },
+    {
+      "at": {
+        "s": 7
+      },
+      "focus": [
+        "all"
+      ],
+      "angle": "front",
+      "dist": "wide",
+      "move": "ease",
+      "fov": 50
+    },
+    {
+      "at": {
+        "s": 8,
+        "dt": 0.2
+      },
+      "focus": [
+        "all"
+      ],
+      "angle": "three_quarter",
+      "dist": "wide",
+      "move": "ease",
+      "fov": 45
+    }
+  ],
+  "guide": [
+    {
+      "at": {
+        "s": 0
+      },
+      "pose": "idle",
+      "emote": "neutral",
+      "slot": "off"
+    },
+    {
+      "at": {
+        "s": 2
+      },
+      "pose": "think",
+      "emote": "wonder",
+      "slot": "right",
+      "look": "camera"
+    },
+    {
+      "at": {
+        "s": 5
+      },
+      "pose": "explain",
+      "emote": "happy",
+      "slot": "right",
+      "target": "block",
+      "look": "object"
+    },
+    {
+      "at": {
+        "s": 7
+      },
+      "pose": "nod",
+      "emote": "proud",
+      "slot": "right",
+      "look": "camera"
+    }
+  ],
+  "events": [
+    {
+      "at": {
+        "s": 6,
+        "dt": 0.5
+      },
+      "target": "p1",
+      "do": "move",
+      "to": [-1.8, 0, 0],
+      "dur": 1
+    },
+    {
+      "at": {
+        "s": 5,
+        "dt": 0.5
+      },
+      "target": "p2",
+      "do": "move",
+      "to": [2.2, 0, 0],
+      "dur": 1
+    },
+    {
+      "at": {
+        "s": 5,
+        "dt": 1.5
+      },
+      "target": "block",
+      "do": "move",
+      "to": [4.5, 0, 0],
+      "dur": 1.5
+    }
+  ],
+  "covers": [
+    {
+      "concept": "Scientific terms are precise",
+      "objects": [
+        "p1",
+        "wall",
+        "p2",
+        "block",
+        "arr"
+      ],
+      "at": {
+        "s": 5
+      }
+    }
+  ]
+}

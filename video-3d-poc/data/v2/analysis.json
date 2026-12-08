@@ -1,0 +1,140 @@
+{
+ "scenes": 22,
+ "environments": {
+  "daylight": 6,
+  "studio": 6,
+  "blueprint": 5,
+  "lab": 4,
+  "night": 1
+ },
+ "transitions": {
+  "fade": 22
+ },
+ "distinctProps": 20,
+ "propUse": {
+  "cricket_ball": 4,
+  "book": 3,
+  "flask": 1,
+  "magnifier": 3,
+  "compass": 3,
+  "car": 4,
+  "person": 8,
+  "house": 4,
+  "sack": 9,
+  "clock": 4,
+  "plane": 1,
+  "atom": 6,
+  "football": 1,
+  "cloud": 2,
+  "thermometer": 1,
+  "tree": 2,
+  "leaf": 1,
+  "phone": 3,
+  "dam": 1,
+  "planet": 1
+ },
+ "shapeUse": {
+  "capsule": 1,
+  "cylinder": 16,
+  "torus": 2,
+  "cube": 9,
+  "disc": 1,
+  "sphere": 4
+ },
+ "simsUsed": {
+  "projectile": 2,
+  "fall": 2,
+  "ensemble": 1
+ },
+ "objectTypes": {
+  "sim": 5,
+  "shape": 33,
+  "prop": 62,
+  "arrow": 16
+ },
+ "cameraAngles": {
+  "three_quarter": 41,
+  "low": 8,
+  "front": 57,
+  "top": 3,
+  "left": 11,
+  "right": 9,
+  "high": 7
+ },
+ "cameraDist": {
+  "wide": 50,
+  "medium": 59,
+  "close": 27
+ },
+ "cameraMoves": {
+  "ease": 126,
+  "orbit": 10
+ },
+ "guidePoses": {
+  "wave": 4,
+  "cheer": 2,
+  "present": 7,
+  "explain": 8,
+  "nod": 14,
+  "think": 10,
+  "point": 11,
+  "idle": 9,
+  "shrug": 1
+ },
+ "guideEmotes": {
+  "happy": 18,
+  "think": 3,
+  "neutral": 15,
+  "proud": 14,
+  "wonder": 14,
+  "surprised": 2
+ },
+ "scenesWithGuide": 21,
+ "meanPairwiseSimilarity": 0.338,
+ "mostSimilarPairs": [
+  "s2/s20 0.62",
+  "s20/s22 0.62",
+  "s4/s18 0.57"
+ ],
+ "production": {
+  "distinctTemplates": 16,
+  "sameTemplatePairsPct": 2.6,
+  "templates": {
+   "concept_intro": 1,
+   "animated_illustration": 2,
+   "model_simplification": 1,
+   "whiteboard_sort": 1,
+   "comparison": 2,
+   "misconception_fix": 1,
+   "labeled_diagram": 1,
+   "real_life_example": 2,
+   "equation_walkthrough": 1,
+   "timeline": 2,
+   "process_flow": 2,
+   "cause_effect": 1,
+   "knowledge_check": 2,
+   "graph_trend": 1,
+   "experiment_demo": 1,
+   "recap": 1
+  },
+  "meanOnScreenWords": 25.4
+ },
+ "onScreenWordsPerScene": {
+  "mean": 6.2,
+  "max": 17
+ },
+ "coverage": {
+  "conceptsInScenes": 32,
+  "conceptsCovered": 32
+ },
+ "perMinute": {
+  "events": 6.7,
+  "cameraKeys": 7.8,
+  "guideKeys": 3.8,
+  "reveals": 6.6
+ },
+ "storyboardVsSpec": {
+  "envFollowed": 22,
+  "simFollowed": 22
+ }
+}

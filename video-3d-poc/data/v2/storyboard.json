@@ -1,0 +1,371 @@
+{
+ "scenes": [
+  {
+   "id": "s1",
+   "idea": "A 3D cricket ball launched from a glowing trajectory arc in an open stadium, following a parabolic curve over a boundary rope.",
+   "env": "daylight",
+   "structure": "simulation",
+   "hero_props": [
+    "cricket_ball"
+   ],
+   "shapes": [
+    "arc",
+    "arrow"
+   ],
+   "sim": "projectile",
+   "guide": "narrator",
+   "camera_style": "dynamic tracking arc shot"
+  },
+  {
+   "id": "s2",
+   "idea": "A demonstrator sets a sealed liquid flask next to a magnifying glass, comparing raw observed visual features with precise measured metric values.",
+   "env": "studio",
+   "structure": "comparison",
+   "hero_props": [
+    "flask",
+    "magnifier"
+   ],
+   "shapes": [
+    "cylinder",
+    "ruler"
+   ],
+   "sim": null,
+   "guide": "demonstrator",
+   "camera_style": "medium eye-level push-in"
+  },
+  {
+   "id": "s3",
+   "idea": "A detailed 3D car on a blueprint grid shrinks into a single simplified glowing sphere while retaining its velocity vector arrow.",
+   "env": "blueprint",
+   "structure": "zoom_in",
+   "hero_props": [
+    "car"
+   ],
+   "shapes": [
+    "sphere",
+    "vector_arrow"
+   ],
+   "sim": null,
+   "guide": "absent",
+   "camera_style": "top-down orthographic zoom"
+  },
+  {
+   "id": "s4",
+   "idea": "A demonstrator sorts floating 3D labels around a cricket ball, moving mass and velocity into an active tray while discarding bat brand and grass color.",
+   "env": "studio",
+   "structure": "sorting",
+   "hero_props": [
+    "cricket_ball"
+   ],
+   "shapes": [
+    "box",
+    "tray"
+   ],
+   "sim": null,
+   "guide": "demonstrator",
+   "camera_style": "steady waist-up medium shot"
+  },
+  {
+   "id": "s5",
+   "idea": "Two identical cricket balls drop side by side inside a tall vacuum glass column and an air column, revealing air drag force vectors.",
+   "env": "lab",
+   "structure": "build_up",
+   "hero_props": [
+    "cricket_ball"
+   ],
+   "shapes": [
+    "column",
+    "vector_arrow"
+   ],
+   "sim": "fall",
+   "guide": "absent",
+   "camera_style": "vertical tracking shot"
+  },
+  {
+   "id": "s6",
+   "idea": "A person pushes against a solid brick wall causing zero displacement arrow, contrasted with pushing a small wooden block across a floor.",
+   "env": "daylight",
+   "structure": "cause_effect",
+   "hero_props": [
+    "person",
+    "house"
+   ],
+   "shapes": [
+    "vector_arrow",
+    "cube"
+   ],
+   "sim": null,
+   "guide": "demonstrator",
+   "camera_style": "side profile split-focus track"
+  },
+  {
+   "id": "s7",
+   "idea": "A heavy sack rests on a platform scale while glowing 3D letters transform raw numerical 25 into 'm = 25 kg' alongside a ticking clock.",
+   "env": "blueprint",
+   "structure": "process",
+   "hero_props": [
+    "sack",
+    "clock"
+   ],
+   "shapes": [
+    "cube",
+    "ring"
+   ],
+   "sim": null,
+   "guide": "absent",
+   "camera_style": "slow turntable rotation"
+  },
+  {
+   "id": "s8",
+   "idea": "A 3D plane rests beside two fuel barrels, demonstrating a volume conversion error arrow where unit mismatch leaves the tank half empty.",
+   "env": "daylight",
+   "structure": "before_after",
+   "hero_props": [
+    "plane",
+    "drop"
+   ],
+   "shapes": [
+    "cylinder",
+    "arrow"
+   ],
+   "sim": null,
+   "guide": "absent",
+   "camera_style": "wide sweeping reveal"
+  },
+  {
+   "id": "s9",
+   "idea": "A model car travels along a curved road between two landmark towers while a clock dial adjusts speed to demonstrate inverse time relationship.",
+   "env": "studio",
+   "structure": "analogy",
+   "hero_props": [
+    "car",
+    "clock"
+   ],
+   "shapes": [
+    "path",
+    "dial"
+   ],
+   "sim": null,
+   "guide": "demonstrator",
+   "camera_style": "high-angle dolly zoom"
+  },
+  {
+   "id": "s10",
+   "idea": "A 3D bus frame stops abruptly throwing a skeletal figure forward, flanked by floating structural geometric columns representing Law, Theory, and Principle.",
+   "env": "blueprint",
+   "structure": "chart",
+   "hero_props": [
+    "person",
+    "atom"
+   ],
+   "shapes": [
+    "column",
+    "pedestal"
+   ],
+   "sim": null,
+   "guide": "absent",
+   "camera_style": "low-angle majestic pan"
+  },
+  {
+   "id": "s11",
+   "idea": "A timeline table shows historical atomic models morphing from solid spheres to orbiting electron rings as new particle evidence lights up.",
+   "env": "lab",
+   "structure": "timeline",
+   "hero_props": [
+    "atom"
+   ],
+   "shapes": [
+    "sphere",
+    "ring"
+   ],
+   "sim": null,
+   "guide": "demonstrator",
+   "camera_style": "horizontal slider pan"
+  },
+  {
+   "id": "s12",
+   "idea": "A 3D football is kicked, generating a predicted dotted parabolic trajectory path that matches its actual landing point on a marked turf.",
+   "env": "daylight",
+   "structure": "simulation",
+   "hero_props": [
+    "football"
+   ],
+   "shapes": [
+    "parabola",
+    "target_ring"
+   ],
+   "sim": "projectile",
+   "guide": "absent",
+   "camera_style": "low ground-level tracking shot"
+  },
+  {
+   "id": "s13",
+   "idea": "A demonstrator compares two landing marks of a ball, adjusting wind speed dials and direction arrows to align prediction with reality.",
+   "env": "studio",
+   "structure": "sorting",
+   "hero_props": [
+    "cricket_ball",
+    "compass"
+   ],
+   "shapes": [
+    "dial",
+    "vector_arrow"
+   ],
+   "sim": null,
+   "guide": "demonstrator",
+   "camera_style": "over-the-shoulder medium shot"
+  },
+  {
+   "id": "s14",
+   "idea": "A 3D rain cloud floats above a digital hygrometer column showing measurable humidity percentages versus vague qualitative dark cloud models.",
+   "env": "daylight",
+   "structure": "comparison",
+   "hero_props": [
+    "cloud",
+    "thermometer"
+   ],
+   "shapes": [
+    "column",
+    "scale_bar"
+   ],
+   "sim": null,
+   "guide": "demonstrator",
+   "camera_style": "front eye-level static shot"
+  },
+  {
+   "id": "s15",
+   "idea": "An ensemble of multiple weather trajectory lines diverges wildly from tiny initial wind variations over time.",
+   "env": "night",
+   "structure": "simulation",
+   "hero_props": [
+    "cloud"
+   ],
+   "shapes": [
+    "trajectory_lines",
+    "sphere_cluster"
+   ],
+   "sim": "ensemble",
+   "guide": "absent",
+   "camera_style": "cinematic floating orbit"
+  },
+  {
+   "id": "s16",
+   "idea": "A demonstrator arranges grain sacks into daily family consumption blocks, showing step-by-step logic prior to any numeric calculation.",
+   "env": "lab",
+   "structure": "process",
+   "hero_props": [
+    "sack",
+    "person"
+   ],
+   "shapes": [
+    "grid_plate",
+    "cube"
+   ],
+   "sim": null,
+   "guide": "demonstrator",
+   "camera_style": "overhead camera angle"
+  },
+  {
+   "id": "s17",
+   "idea": "A stack of grain sacks scales in size alongside a caloric rate scale pillar, proving why extreme high and low mass estimates fail.",
+   "env": "daylight",
+   "structure": "build_up",
+   "hero_props": [
+    "sack",
+    "clock"
+   ],
+   "shapes": [
+    "pillar",
+    "scale_bar"
+   ],
+   "sim": null,
+   "guide": "demonstrator",
+   "camera_style": "vertical boom camera crane"
+  },
+  {
+   "id": "s18",
+   "idea": "A 3D tree leaf zooms in to reveal overlapping geometric layers representing physical force vectors, chemical molecular bonds, and biological cell structures.",
+   "env": "studio",
+   "structure": "zoom_in",
+   "hero_props": [
+    "leaf",
+    "tree"
+   ],
+   "shapes": [
+    "hexagon",
+    "vector_arrow"
+   ],
+   "sim": null,
+   "guide": "demonstrator",
+   "camera_style": "extreme macro zoom"
+  },
+  {
+   "id": "s19",
+   "idea": "A large concrete dam model connects via glowing conduit paths to surrounding forest trees, water channels, and residential housing blocks.",
+   "env": "blueprint",
+   "structure": "analogy",
+   "hero_props": [
+    "dam",
+    "tree"
+   ],
+   "shapes": [
+    "node",
+    "path_lines"
+   ],
+   "sim": null,
+   "guide": "absent",
+   "camera_style": "high perspective orbit"
+  },
+  {
+   "id": "s20",
+   "idea": "A group of student avatars surround a wetland perimeter, taking magnifying glass measurements and logging bird counts into a central glowing hub.",
+   "env": "studio",
+   "structure": "process",
+   "hero_props": [
+    "person",
+    "magnifier"
+   ],
+   "shapes": [
+    "ring_node",
+    "grid"
+   ],
+   "sim": null,
+   "guide": "demonstrator",
+   "camera_style": "crane down wide angle"
+  },
+  {
+   "id": "s21",
+   "idea": "A 3D smartphone charging battery depletes, while branching question-mark decision trees evaluate heat loss and background power usage.",
+   "env": "lab",
+   "structure": "cause_effect",
+   "hero_props": [
+    "phone"
+   ],
+   "shapes": [
+    "decision_tree",
+    "arrow"
+   ],
+   "sim": null,
+   "guide": "demonstrator",
+   "camera_style": "tight macro push-in"
+  },
+  {
+   "id": "s22",
+   "idea": "A rotating 3D globe surrounded by floating models of a magnifying glass, compass, atom, and ball trajectory recap the chapter tools.",
+   "env": "blueprint",
+   "structure": "chart",
+   "hero_props": [
+    "magnifier",
+    "compass",
+    "planet"
+   ],
+   "shapes": [
+    "orbit_ring",
+    "pedestal"
+   ],
+   "sim": null,
+   "guide": "narrator",
+   "camera_style": "slow majestic full-suite circular pan"
+  }
+ ]
+}

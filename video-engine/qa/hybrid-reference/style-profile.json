@@ -1,0 +1,59 @@
+{
+ "about": "The Hybrid reference: the first Chapter 1 video (project 1). Change it only with the owner's approval, then run --update.",
+ "createdAt": "2026-12-07T05:01:03.182Z",
+ "theme": {
+  "colours": [
+   "paper=#F6F1E7",
+   "paperDeep=#ECE4D2",
+   "ink=#1B1F3B",
+   "inkSoft=#4A4F73",
+   "indigo=#3B4CCA",
+   "indigoSoft=#DDE1F8",
+   "teal=#1F9D8F",
+   "tealSoft=#D2EFEA",
+   "amber=#F2A33A",
+   "amberSoft=#FBE7C6",
+   "red=#D6453D",
+   "redSoft=#F8D9D6",
+   "green=#2E9E5B",
+   "greenSoft=#D6EFDF",
+   "grey=#8D90A8",
+   "white=#FFFFFF",
+   "night=#101433"
+  ],
+  "fonts": [
+   "FONT_SANS='Inter, \"Segoe UI\", Arial, sans-serif'",
+   "FONT_HAND='Caveat, \"Comic Sans MS\", cursive'"
+  ],
+  "layout": [
+   "W=1920",
+   "H=1080",
+   "CAPTION_Y=905"
+  ]
+ },
+ "files": {
+  "src/templates/check.tsx": "58a1e268c5a86e1e",
+  "src/templates/compare.tsx": "9a44182b3785fffb",
+  "src/templates/explain.tsx": "90eca99b71d720ca",
+  "src/templates/flow.tsx": "d1f4ac0b3fc6d715",
+  "src/templates/line-demo.tsx": "92bdeb92e6886e42",
+  "src/templates/registry.ts": "a4aa590b66c8a562",
+  "src/components/glyphs.tsx": "1b5724c515076260",
+  "src/components/scene.tsx": "6cf77e70157d06d4",
+  "src/components/shell.tsx": "fa6aa90d288b932b",
+  "src/components/ui.tsx": "8f3fb9408a9bd4be",
+  "src/components/Visuals3D.tsx": "afef86a13e5936e2",
+  "src/lib/anim.ts": "0b45c8acf61291f7",
+  "src/lib/fonts.ts": "24140d195ad5f40b",
+  "src/lib/theme.ts": "301e9629e2dc010c",
+  "src/motion/camera.ts": "76b01132e860c5ee",
+  "src/motion/CartoonRun.tsx": "431929d70f24f39e",
+  "src/motion/figure.tsx": "b5c422de9f1fbdb0",
+  "src/motion/index.ts": "258aa5e2e1bba6c0",
+  "src/motion/line.test.ts": "35dbfc078ccbc0ed",
+  "src/motion/line.ts": "3ffcc95c5e7aca39",
+  "src/motion/motion.test.ts": "8c1a7a1f0757c65c",
+  "src/motion/MotionVideo.tsx": "f9a2d698bc16e5ba",
+  "src/motion/Root.tsx": "e33f817ab710c51c"
+ }
+}

@@ -5,46 +5,11 @@ import {C, accent} from '../lib/theme';
 import {fitSize, list, pairs, str, useScene} from '../components/scene';
 import {Arrow, Card, Dot, Layer, Tag, Text} from '../components/ui';
 import {Cube3D, SceneIllustration3D, Sphere3D} from '../components/Visuals3D';
+import {LineMotionDemo, hasLineDemo} from './line-demo';
+import {ConceptIntroScene} from '../intro/ConceptIntroScene';
 
-export const ConceptIntro: React.FC = () => {
-  const {params, beat, appear, frame, fps, scene, currentBeatAction} = useScene();
-  const question = str(params.question);
-  const hook = str(params.hook);
-  const qp = appear(beat(0) + 4, Math.round(fps * 0.6));
-  const hp = appear(beat(1));
-  return (
-    <>
-      <Layer>
-        {[0, 1, 2].map((i) => {
-          const t = ((frame + i * 40) % 120) / 120;
-          return <circle key={i} cx={960} cy={475} r={160 + t * 360} fill="none" stroke={C.teal} strokeWidth={3.5} opacity={(1 - t) * 0.28 * qp} />;
-        })}
-      </Layer>
-      {/* 3D Orbital Hero */}
-      <div style={{position: 'absolute', left: 960 - 110, top: 200, opacity: appear(4)}}>
-        <Sphere3D size={220} color={C.indigo} accent={C.teal} frame={frame} />
-      </div>
-      <div style={{position: 'absolute', left: 260, top: 445, width: 1400, textAlign: 'center', opacity: qp, transform: `translateY(${(1 - qp) * 26}px)`}}>
-        <Text size={fitSize(question, 58, 36, 56)} weight={800} color={C.white} align="center">{question}</Text>
-      </div>
-      {hook ? (
-        <Card
-          x={360}
-          y={635 + (1 - hp) * 18}
-          w={1200}
-          h={135}
-          opacity={hp}
-          fill="rgba(255,255,255,0.10)"
-          border="rgba(124,140,255,0.55)"
-          style={{display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 28, backdropFilter: 'blur(8px)'}}
-        >
-          <SceneIllustration3D hint={`${question} ${hook} ${currentBeatAction}`} frame={frame} fps={fps} size={115} primary={C.amber} secondary={C.teal} />
-          <Text size={fitSize(hook, 32, 22, 65)} weight={600} color="#E6ECFF" align="left">{hook}</Text>
-        </Card>
-      ) : null}
-    </>
-  );
-};
+// The introduction is drawn by the concept-introduction system (src/intro): the picture is chosen from the chapter's own words, not fixed.
+export const ConceptIntro: React.FC = ConceptIntroScene;
 
 export const EquationWalkthrough: React.FC = () => {
   const {params, startOf, appear, frame, fps, scene, currentBeatAction, activeSentence} = useScene();
@@ -215,6 +180,8 @@ export const LabeledDiagram: React.FC = () => {
 
 export const ExperimentDemo: React.FC = () => {
   const {params, startOf, appear, frame, fps, activeSentence, scene} = useScene();
+  // A journey along a line (distance, displacement, speed) is shown as a real demonstration; any other experiment keeps the three cards below.
+  if (hasLineDemo(params)) return <LineMotionDemo />;
   const setup = list(params.setup).slice(0, 5);
   const observe = str(params.observe), conclusion = str(params.conclusion);
   const n = setup.length;
