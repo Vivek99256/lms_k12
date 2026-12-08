@@ -1,14 +1,15 @@
 import { type NextRequest, NextResponse } from 'next/server';
 import { getAgentStore } from '@/lib/agents/store';
-import { readRequestSession } from '@/lib/agents/acting-user';
+import { verifiedRunActor } from '@/lib/agents/verified-actor';
 import { ensureClockSafeMcpToken } from '@/lib/security/session-token';
+import { resolveBackendBaseUrl } from '@/lib/security/trusted-backend';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 // Start Agents runs 3 pipeline steps against the Laravel backend; a step can outlast a serverless default limit, which ends it with a 504.
 export const maxDuration = 300;
 
-function getBackendBaseUrl(request?: NextRequest): string {
+function untrustedBackendBaseUrl(request?: NextRequest): string {
   const reqHost = request?.headers.get('x-laravel-base-url') || request?.headers.get('x-backend-url');
   if (reqHost && !reqHost.includes('erp.triz.co.in')) {
     return reqHost.trim().replace(/\/$/, '');
@@ -22,6 +23,12 @@ function getBackendBaseUrl(request?: NextRequest): string {
     return envUrl;
   }
   return 'https://dev.triz.co.in';
+}
+
+// The host above comes from a caller-controlled header and the caller's own login token is relayed to it, so only a
+// backend this deployment is configured for is ever used (lib/security/trusted-backend.ts).
+function getBackendBaseUrl(request?: NextRequest): string {
+  return resolveBackendBaseUrl(untrustedBackendBaseUrl(request), 'https://dev.triz.co.in');
 }
 
 function parseJwtPayload(token: string): Record<string, unknown> | null {
@@ -164,25 +171,28 @@ export async function POST(request: NextRequest) {
 
     if (upstream.ok && (action === 'pipeline' || action === 'run-now')) {
       try {
-        const session = readRequestSession(request);
+        // Audit identity comes only from a signature-verified token; without one nothing is attributed to anybody.
+        const actor = verifiedRunActor(request, instituteId);
+        if (!actor) console.warn('[catalogue-agent] run log skipped: the request carries no signature-verified session.');
         const report = postData.data?.report || postData.report || postData;
         const steps = report.pipeline_execution?.steps || [];
         const store = getAgentStore();
         const now = new Date();
 
-        for (const step of steps) {
-          if (!step.agent_id) continue;
+        for (const step of actor ? steps : []) {
+          if (!actor || !step.agent_id) continue;
           await store.appendRun({
             id: `run_${Date.now()}_${Math.random().toString(36).substring(2, 8)}`,
             agent_id: step.agent_id,
             agent_name: step.agent_name || 'Course catalogue reader',
             module: 'teach_learn',
-            tenant_id: session.tenant_id || String(instituteId),
+            tenant_id: actor.tenant_id,
             started_at: new Date(now.getTime() - (step.duration_ms || 100)).toISOString(),
-            acting_user_id: session.user_id || '7013',
-            acting_user_name: session.user_name || 'Kalpesh1 Sheth1',
-            acting_profile_id: session.profile_id || '',
-            acting_profile_name: session.profile_name || 'Admin',
+            acting_user_id: actor.user_id,
+            // The session token carries no display name, and a request header is not evidence of one.
+            acting_user_name: '',
+            acting_profile_id: actor.profile_id,
+            acting_profile_name: '',
             trigger: action === 'pipeline' ? 'pipeline' : 'manual',
             input: {
               tool: step.tool,

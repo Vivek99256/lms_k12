@@ -3,6 +3,7 @@ import { PIPELINE_RUN_MODULES } from '@/lib/agents/pipeline-modules';
 import { getAgentStore } from '@/lib/agents/store';
 import { readRequestSession } from '@/lib/agents/acting-user';
 import { ensureClockSafeMcpToken } from '@/lib/security/session-token';
+import { resolveBackendBaseUrl } from '@/lib/security/trusted-backend';
 
 /**
  * Proxy for the Fees sequential agent pipeline (`/api/ai/fees/agent/*`).
@@ -16,7 +17,7 @@ import { ensureClockSafeMcpToken } from '@/lib/security/session-token';
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
-function backendBaseUrl(request: NextRequest): string {
+function untrustedBackendBaseUrl(request: NextRequest): string {
   const reqHost = request.headers.get('x-laravel-base-url') || request.headers.get('x-backend-url');
   const devUrl = (process.env.NEXT_PUBLIC_API_BASE_URL_DEV || '').trim().replace(/\/$/, '');
 
@@ -33,6 +34,12 @@ function backendBaseUrl(request: NextRequest): string {
   const env = (process.env.NEXT_PUBLIC_AI_BASE_URL || '').trim().replace(/\/$/, '');
   if (env && !env.includes('localhost') && !env.includes('127.0.0.1') && !env.includes('erp.triz.co.in')) return env;
   return 'https://dev.triz.co.in';
+}
+
+// The host above comes from a caller-controlled header and the caller's own login token is relayed to it, so only a
+// backend this deployment is configured for is ever used (lib/security/trusted-backend.ts).
+function backendBaseUrl(request: NextRequest): string {
+  return resolveBackendBaseUrl(untrustedBackendBaseUrl(request), 'https://dev.triz.co.in');
 }
 
 async function forward(request: NextRequest, path: string, method: 'GET' | 'POST', body?: unknown) {

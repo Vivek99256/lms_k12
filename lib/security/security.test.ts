@@ -79,29 +79,30 @@ test('session token: verified with the secret, rejected when tampered or expired
   });
 });
 
-test('re-issued tokens: only a verified session is re-signed; nothing is invented', () => {
+test('relayed tokens: the callers own token goes through unchanged; a dead or forged one is never sent on', () => {
   const claims = { id: 7, sub_institute_id: 101, is_admin: 0, user_profile_id: 2 };
   withEnv({ LARAVEL_JWT_SECRET: 'test-secret' }, () => {
-    const out = ensureClockSafeMcpToken(`Bearer ${jwt(claims, 'test-secret')}`);
-    const payload = JSON.parse(Buffer.from(out.split('.')[1], 'base64url').toString('utf8'));
-    // the caller's own identity and institute, unchanged, and no privilege added
-    assert.equal(payload.id, 7);
-    assert.equal(payload.sub_institute_id, '101');
-    assert.equal(payload.is_admin, 0);
+    const own = jwt(claims, 'test-secret');
+    const out = ensureClockSafeMcpToken(`Bearer ${own}`);
+    // byte for byte: same signature, same claims, no re-signing and no privilege added
+    assert.equal(out, own);
     assert.equal(checkSessionToken(out)?.verified, true);
 
     // A forged claim set (an administrator of institute 1) signed with the wrong key is refused, not "repaired".
     assert.equal(ensureClockSafeMcpToken(jwt({ id: 1, sub_institute_id: 1, is_admin: 2 }, 'attacker-key')), '');
     // An unsigned token is refused.
     assert.equal(ensureClockSafeMcpToken(`${b64({ typ: 'JWT', alg: 'none' })}.${b64({ id: 1, sub_institute_id: 1, is_admin: 2 })}.`), '');
-    // No token, expired token, token without an institute: nothing is minted.
+    // No token, expired token, token without a user id: nothing is relayed.
     assert.equal(ensureClockSafeMcpToken(undefined), '');
     assert.equal(ensureClockSafeMcpToken(jwt({ ...claims, exp: 1 }, 'test-secret')), '');
-    assert.equal(ensureClockSafeMcpToken(jwt({ id: 7, is_admin: 2 }, 'test-secret')), '');
+    assert.equal(ensureClockSafeMcpToken(jwt({ sub_institute_id: 101, is_admin: 2 }, 'test-secret')), '');
   });
-  // Without a configured secret there is no signing at all (no built-in default).
+  // Without a configured secret the token is still relayed unchanged (Laravel verifies it); only a dead one is refused.
   withEnv({ LARAVEL_JWT_SECRET: undefined, NODE_ENV: 'development' }, () => {
-    assert.equal(ensureClockSafeMcpToken(jwt(claims, 'anything')), '');
+    const own = jwt(claims, 'anything');
+    assert.equal(ensureClockSafeMcpToken(own), own);
+    assert.equal(ensureClockSafeMcpToken(jwt({ ...claims, exp: 1 }, 'anything')), '');
+    // Signing a new token still needs the secret (no built-in default).
     assert.throws(() => mintMcpToken({ id: 1, sub_institute_id: 1 }), /LARAVEL_JWT_SECRET/);
   });
   withEnv({ LARAVEL_JWT_SECRET: 'test-secret' }, () => {

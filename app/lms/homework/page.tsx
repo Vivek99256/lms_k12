@@ -307,8 +307,10 @@ function StudentHomeworkForm() {
       if (cancelled) return;
       setExamPapersLoading(true);
       setExamPapersError("");
-      const [chapterId, standardId, subjectId] = paperScopeKey.split("|");
-      listHomeworkExamPapers(chapterId ? { chapterId, standardId, subjectId } : {})
+      const [chapterId] = paperScopeKey.split("|");
+      // The chapter id alone identifies the paper's chapter; also pinning standard/subject hid papers whose own
+      // standard/subject differ from the teacher's class selection.
+      listHomeworkExamPapers(chapterId ? { chapterId } : {})
         .then((rows) => {
           if (cancelled) return;
           setExamPapers(rows);
@@ -781,7 +783,7 @@ function StudentHomeworkForm() {
                         return (
                           <label
                             key={option.value}
-                            className={`cursor-pointer rounded-full border px-3 py-1.5 text-sm font-semibold transition focus-within:ring-2 focus-within:ring-indigo-200 ${colorMap[option.color]}`}
+                            className={`relative cursor-pointer rounded-full border px-3 py-1.5 text-sm font-semibold transition focus-within:ring-2 focus-within:ring-indigo-200 ${colorMap[option.color]}`}
                           >
                             <input
                               type="radio"
@@ -821,7 +823,7 @@ function StudentHomeworkForm() {
                           <div className="flex shrink-0 items-center gap-1">
                             <label
                               htmlFor="hw-image"
-                              className="cursor-pointer rounded-lg px-2 py-1 text-xs font-semibold text-blue-600 transition hover:bg-blue-100"
+                              className="relative cursor-pointer rounded-lg px-2 py-1 text-xs font-semibold text-blue-600 transition hover:bg-blue-100"
                             >
                               Replace
                               <input id="hw-image" type="file" accept=".pdf,.jpg,.jpeg,.png,.doc,.docx" className="sr-only" onChange={handleAttachmentChange} />
@@ -839,7 +841,7 @@ function StudentHomeworkForm() {
                       ) : (
                         <label
                           htmlFor="hw-image"
-                          className="flex h-11 cursor-pointer items-center gap-2 rounded-xl border-2 border-dashed border-slate-300 bg-slate-50 px-3 text-sm text-slate-500 transition hover:border-blue-400 hover:bg-blue-50/60"
+                          className="relative flex h-11 cursor-pointer items-center gap-2 rounded-xl border-2 border-dashed border-slate-300 bg-slate-50 px-3 text-sm text-slate-500 transition hover:border-blue-400 hover:bg-blue-50/60"
                         >
                           <Paperclip className="size-4 text-slate-400" />
                           Choose PDF, DOC, DOCX, JPG, JPEG or PNG
@@ -1019,7 +1021,7 @@ function StudentHomeworkForm() {
                       <Label htmlFor="hw-paper-chapter" className="text-sm font-semibold text-slate-700">
                         Chapter
                       </Label>
-                      <div className="relative">
+                      <div className="relative w-full max-w-xl">
                         <select
                           id="hw-paper-chapter"
                           value={paperChapterId}
@@ -1042,7 +1044,7 @@ function StudentHomeworkForm() {
                     {examPapersError ? (
                       <p className="text-sm text-red-600">{examPapersError}</p>
                     ) : (
-                      <div className="relative">
+                      <div className="relative w-full max-w-xl">
                         <select
                           id="hw-exam-paper"
                           value={selectedExamPaperId}
