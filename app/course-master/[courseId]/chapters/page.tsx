@@ -122,15 +122,17 @@ import {
 } from './PrayogshalaDialogs';
 import { RunWatcher } from '@/components/coursePresentation/RunWatcher';
 import { buildHomeworkChapterHref } from '@/lib/homeworkChapterContext';
+import { buildAssignClassHref } from '@/lib/assignClassContext';
 import type { CpRun } from '@/lib/coursePresentation/api';
 import type { CpWatch } from '@/lib/coursePresentation/poller';
 import { draftAddress } from '@/lib/coursePresentation/previewAddress';
 import { CoursePresentationFlow } from '@/components/coursePresentation/CoursePresentationFlow';
 import { VideoGenerationWorkspace } from '@/components/videoGeneration/VideoGenerationWorkspace';
-import { COURSE_PRESENTATION_CARD_ID, routeCardOpen, shouldShowCoursePresentationCard } from '@/lib/coursePresentation/card';
+import { routeCardOpen, shouldShowCoursePresentationCard } from '@/lib/coursePresentation/card';
 import { showsInLane } from '@/lib/classroomResources';
 import { coursePresentationEnabledFor } from '@/lib/coursePresentation/scope';
-import { CREATE_CARD_TITLE, viewTarget } from '@/lib/coursePresentation/resourceCard';
+import { buildAiStackScopeHref } from '@/lib/teach-learn/ai-stack-scope';
+import { viewTarget } from '@/lib/coursePresentation/resourceCard';
 import { readCpState, startState, withCpState, withoutCpState, type CpState } from '@/lib/coursePresentation/urlState';
 import { PrayogshalaLab } from './PrayogshalaLab';
 import { PrayogshalaTopicPanel } from './PrayogshalaTopicPanel';
@@ -442,38 +444,6 @@ const UPLOAD_TYPE_CONFIG: Record<
   },
 };
 
-
-/**
- * The dedicated Course Presentation card. Nothing is stored behind it: it only opens the two-choice screen and the
- * read-only source pre-flight. It is a card in the existing Classroom presentation style, not a new kind of content.
- */
-function buildCoursePresentationCard(chapter: Chapter): ChapterContentItem {
-  return {
-    id: COURSE_PRESENTATION_CARD_ID,
-    title: CREATE_CARD_TITLE,
-    subtitle: 'Classroom Presentation',
-    chapterTitle: chapter.title,
-    conceptTitle: 'Classroom Presentation',
-    contentCategory: 'Classroom Presentation',
-    conceptId: null,
-    conceptName: null,
-    type: 'Classroom presentation',
-    source: 'Authored',
-    preview: 'presentation',
-    actionLabel: 'Open',
-    slideCount: 0,
-    statValue: 'Not generated',
-    updatedDate: '',
-    updatedAt: '',
-    bodyHtml: null,
-    slides: [],
-    topicName: null,
-    summary: null,
-    prayogshala: null,
-    chapterId: chapter.id,
-    coursePresentationPilot: true,
-  };
-}
 
 type QuestionOptionLabel = (typeof QUESTION_OPTION_LABELS)[number];
 
@@ -1266,16 +1236,34 @@ export default function ChapterListPage() {
     const apiCategories = chapterContentCategories[cacheKey];
     if (apiCategories) {
       const loaded = buildApiChapterContentItems(activeLibraryChapter, apiCategories);
-      // The dedicated Course Presentation card exists only in the Classroom Resource lane of a chapter in scope. It is the one
-      // entry point for choosing a teaching method and format; presentations already stored (each made for one choice) are
-      // separate cards that open straight to their own deck.
-      return shouldShowCoursePresentationCard({ chapterId: activeLibraryChapter.id, lane: contentResourceType, loaded: true, items: loaded })
-        ? [buildCoursePresentationCard(activeLibraryChapter), ...loaded]
-        : loaded;
+      // The Create Classroom Presentation entry point is a button in the search row (see showCreatePresentationButton), not a card.
+      return loaded;
     }
     if (/^\d+$/.test(activeLibraryChapter.id)) return [];
     return buildChapterContentItems(course, activeLibraryChapter, activeLibraryChapterConcepts);
   }, [activeContentLibraryTab, activeLibraryChapter, activeLibraryChapterConcepts, chapterContentCategories, contentGroupBy, contentResourceType, course]);
+
+  // The one entry point for choosing a teaching method and format: Classroom Resource lane of a chapter in scope, once loaded.
+  const showCreatePresentationButton = useMemo(() => {
+    if (!course || !activeLibraryChapter) return false;
+    const cacheKey = `${activeLibraryChapter.id}:${activeContentLibraryTab}:${contentGroupBy}:${contentResourceType}`;
+    return shouldShowCoursePresentationCard({
+      chapterId: activeLibraryChapter.id,
+      lane: contentResourceType,
+      loaded: !!chapterContentCategories[cacheKey],
+      items: chapterContentItems,
+    });
+  }, [activeContentLibraryTab, activeLibraryChapter, chapterContentCategories, chapterContentItems, contentGroupBy, contentResourceType, course]);
+
+  // AI Stack link for the chapter in view, built from database ids (the subject record's, falling back to the route's).
+  const aiStackScopeHref =
+    contentResourceType === 'classroom' && activeLibraryChapter && /^\d+$/.test(activeLibraryChapter.id)
+      ? buildAiStackScopeHref({
+          standardId: subjectData?.subject?.standard_id ?? standardId,
+          subjectId: subjectData?.subject?.subject_id ?? subjectId,
+          chapterId: activeLibraryChapter.id,
+        })
+      : null;
 
   // The lab named in the URL, if any, found in the chapter's own content list - so it can
   // only ever open under the chapter (and institute) it belongs to.
@@ -6181,7 +6169,7 @@ export default function ChapterListPage() {
             />
           ) : (
           <>
-          <div className="mb-3 flex flex-col gap-3 lg:flex-row lg:items-center">
+          <div className="mb-5 flex flex-col gap-3 lg:flex-row lg:items-center">
             <div className="relative w-full lg:max-w-xs">
               <Search size={16} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
               <Input
@@ -6208,9 +6196,35 @@ export default function ChapterListPage() {
                 ))}
               </SelectContent>
             </Select>
+
+            {showCreatePresentationButton || aiStackScopeHref ? (
+              <div className="flex w-full flex-col gap-3 sm:flex-row lg:ml-auto lg:w-auto">
+                {aiStackScopeHref ? (
+                  // Opens AI Stack with this chapter's scope preselected; nothing is generated until Start Agents is clicked there.
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={() => router.push(aiStackScopeHref)}
+                    className="h-11 w-full shrink-0 gap-2 rounded-xl border-[#4f46e5]/40 bg-white px-4 text-sm font-semibold whitespace-nowrap text-[#4f46e5] shadow-sm hover:bg-indigo-50 focus-visible:ring-2 focus-visible:ring-[#4f46e5]/40 focus-visible:ring-offset-2 sm:w-auto"
+                  >
+                    <WandSparkles size={16} aria-hidden="true" />
+                    Generate via AI Stack
+                  </Button>
+                ) : null}
+                {showCreatePresentationButton ? (
+                  <Button
+                    type="button"
+                    onClick={() => setCpState(startState())}
+                    className="h-11 w-full shrink-0 gap-2 rounded-xl bg-[#4f46e5] px-4 text-sm font-semibold whitespace-nowrap text-white shadow-sm hover:bg-[#4338ca] focus-visible:ring-2 focus-visible:ring-[#4f46e5]/40 focus-visible:ring-offset-2 sm:w-auto"
+                  >
+                    <Plus size={16} aria-hidden="true" />
+                    Create classroom presentation
+                  </Button>
+                ) : null}
+              </div>
+            ) : null}
           </div>
 
-         
 
           {activeContentLibraryTab === 'Prayogshala' && canCreateContent !== false && !contentLoading && !contentError ? (
             <div className="mb-4 flex justify-end">
@@ -6779,26 +6793,55 @@ export default function ChapterListPage() {
                         <Network size={14} className="shrink-0" />
                         Coherence map
                       </Button>
-                      <Button
-                        type="button"
-                        variant="outline"
-                        onClick={() =>
-                          // Section and division are only sent when the course catalogue knew them; the homework page re-validates every id.
-                          router.push(
-                            buildHomeworkChapterHref({
-                              section: subjectData?.subject?.section_id,
-                              division: subjectData?.subject?.division_id,
-                              standard: subjectData?.subject?.standard_id ?? standardId,
-                              subject: subjectData?.subject?.subject_id ?? subjectId,
-                              chapter: chapter.id,
-                            })
-                          )
-                        }
-                        className="h-auto min-h-8 flex-1 shrink basis-0 flex-col gap-0.5 whitespace-normal break-words rounded-lg border-slate-300 bg-white px-1 py-1.5 text-center text-[11px] leading-tight font-semibold text-slate-900 shadow-sm hover:bg-slate-50"
-                      >
-                        <ClipboardList size={14} className="shrink-0" />
-                        Homework/Assignment
-                      </Button>
+                      {/* One button, two destinations: both receive the same class context and re-validate every id themselves. */}
+                      <DropdownMenu>
+                        <DropdownMenuTrigger
+                          openOnHover
+                          delay={80}
+                          closeDelay={200}
+                          className="inline-flex h-auto min-h-8 flex-1 shrink basis-0 cursor-pointer flex-col items-center justify-center gap-0.5 whitespace-normal break-words rounded-lg border border-slate-300 bg-white px-1 py-1.5 text-center text-[11px] leading-tight font-semibold text-slate-900 shadow-sm hover:bg-slate-50 focus-visible:ring-2 focus-visible:ring-[#4f46e5]/40 focus-visible:outline-none"
+                        >
+                          <ClipboardList size={14} className="shrink-0" />
+                          <span className="inline-flex items-center gap-0.5">
+                            Homework/Assignment
+                            <ChevronDown size={12} className="shrink-0" aria-hidden="true" />
+                          </span>
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent align="end">
+                          <DropdownMenuItem
+                            onClick={() =>
+                              // Section and division are only sent when the course catalogue knew them; the homework page re-validates every id.
+                              router.push(
+                                buildHomeworkChapterHref({
+                                  section: subjectData?.subject?.section_id,
+                                  division: subjectData?.subject?.division_id,
+                                  standard: subjectData?.subject?.standard_id ?? standardId,
+                                  subject: subjectData?.subject?.subject_id ?? subjectId,
+                                  chapter: chapter.id,
+                                })
+                              )
+                            }
+                          >
+                            <ClipboardList size={16} className="mr-2" />
+                            Homework
+                          </DropdownMenuItem>
+                          <DropdownMenuItem
+                            onClick={() =>
+                              router.push(
+                                buildAssignClassHref({
+                                  section: subjectData?.subject?.section_id,
+                                  division: subjectData?.subject?.division_id,
+                                  standard: subjectData?.subject?.standard_id ?? standardId,
+                                  subject: subjectData?.subject?.subject_id ?? subjectId,
+                                })
+                              )
+                            }
+                          >
+                            <FileText size={16} className="mr-2" />
+                            Assignment
+                          </DropdownMenuItem>
+                        </DropdownMenuContent>
+                      </DropdownMenu>
                     </div>
                   </div>
 

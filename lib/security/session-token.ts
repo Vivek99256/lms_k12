@@ -128,29 +128,47 @@ export function mintMcpToken(claims: {
 }
 
 /**
- * Re-issue a caller's own session token without `iat`/`exp` (clock-skew safe).
+ * The credential to relay to Laravel for a caller: the caller's OWN login token, byte for byte. It is never re-signed
+ * and no claim is added, changed or removed, so its signature and its `exp` stay exactly as Laravel issued them.
  *
- * It signs ONLY the claims of a token whose signature has been verified against LARAVEL_JWT_SECRET. A token that is
- * missing, malformed, expired, unsigned or signed with another key returns '' — it is never "repaired" into a valid one,
- * and no administrator, user or institute is ever invented. The institute is the token's own; the second parameter is
- * ignored and kept only so existing callers compile.
+ * Laravel (McpAuth) stays the authority: it verifies the signature and expiry on every request and decides the user,
+ * institute and rights from the token. That is why no signing secret is needed here, and why the clock-skew problem that
+ * motivated re-signing (this server stamping its own `iat`, then Laravel judging it by another clock) cannot occur: the
+ * `iat`/`exp` in a login token were written and are checked by Laravel itself.
  *
- * @returns the re-issued token, or '' when there is no genuine session.
+ * What this function still refuses, so a dead credential is never sent on: a missing or malformed token, a token without a
+ * user id, a token past its own `exp`, and - only when LARAVEL_JWT_SECRET is configured - a token whose signature does not
+ * verify. A refused token returns '' and is never "repaired" into a valid one.
+ *
+ * What it does NOT do: the claims of an unverified token are not an identity. Anything on this server that needs to
+ * know who is calling (audit logs, tenant checks) must use `requireSession`/`checkSessionToken` and honour `verified`.
+ *
+ * The second parameter is ignored and kept only so existing callers compile.
+ *
+ * @returns the original token without a "Bearer " prefix, or '' when there is nothing safe to relay.
  */
 export function ensureClockSafeMcpToken(token?: string | null, _ignoredInstitute?: string): string {
   void _ignoredInstitute;
   if (!token) return '';
   const raw = token.replace(/^Bearer\s+/i, '').trim();
-  if (!(process.env.LARAVEL_JWT_SECRET || '').trim()) return '';
-  const check = checkSessionToken(raw);
-  if (!check?.verified || !check.claims.id || !check.claims.sub_institute_id) return '';
+  const parts = raw.split('.');
+  if (parts.length !== 3 || parts.some((part) => !part)) return '';
 
-  return mintMcpToken({
-    id: check.claims.id,
-    sub_institute_id: check.claims.sub_institute_id,
-    is_admin: check.claims.is_admin || 0,
-    ...(check.claims.user_profile_id ? { user_profile_id: check.claims.user_profile_id } : {}),
-  });
+  if ((process.env.LARAVEL_JWT_SECRET || '').trim()) {
+    // Optional defence in depth where the secret is configured: also checks the signature and expiry here.
+    return checkSessionToken(raw)?.verified ? raw : '';
+  }
+
+  try {
+    const header = JSON.parse(base64UrlDecode(parts[0]).toString('utf8')) as Record<string, unknown>;
+    if (!header || typeof header !== 'object' || typeof header.alg !== 'string') return '';
+  } catch {
+    return '';
+  }
+  const claims = readClaims(parts[1]);
+  if (!claims) return '';
+  if (claims.exp !== undefined && claims.exp * 1000 <= Date.now()) return '';
+  return raw;
 }
 
 /**

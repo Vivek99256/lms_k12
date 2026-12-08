@@ -3,6 +3,7 @@ import { PIPELINE_RUN_MODULES } from '@/lib/agents/pipeline-modules';
 import { getAgentStore } from '@/lib/agents/store';
 import { readRequestSession } from '@/lib/agents/acting-user';
 import { ensureClockSafeMcpToken } from '@/lib/security/session-token';
+import { resolveBackendBaseUrl } from '@/lib/security/trusted-backend';
 
 /**
  * Proxy for the Users and Attendance sequential agent pipelines
@@ -33,7 +34,7 @@ const MODULES: Record<string, { agentModule: string; label: string }> = {
 /** Backend route segment per module: Fees and Exam keep their older bespoke routes at /fees/agent and /exam-assessment/agent. */
 const BACKEND_SEGMENT: Record<string, string> = { fees: 'fees-flow', exam: 'exam-flow', exam_assessment: 'exam-assessment-flow', admission: 'admission-flow', transport: 'transport-flow', inventory: 'inventory-flow' };
 
-function backendBaseUrl(request: NextRequest): string {
+function untrustedBackendBaseUrl(request: NextRequest): string {
   const reqHost = request.headers.get('x-laravel-base-url') || request.headers.get('x-backend-url');
   if (reqHost && !reqHost.includes('erp.triz.co.in')) return reqHost.trim().replace(/\/$/, '');
   if (process.env.NODE_ENV !== 'production' || process.env.NEXT_PUBLIC_APP_ENV === 'development') {
@@ -43,6 +44,12 @@ function backendBaseUrl(request: NextRequest): string {
   const env = (process.env.NEXT_PUBLIC_AI_BASE_URL || '').trim().replace(/\/$/, '');
   if (env && !env.includes('localhost') && !env.includes('127.0.0.1') && !env.includes('erp.triz.co.in')) return env;
   return 'https://dev.triz.co.in';
+}
+
+// The host above comes from a caller-controlled header and the caller's own login token is relayed to it, so only a
+// backend this deployment is configured for is ever used (lib/security/trusted-backend.ts).
+function backendBaseUrl(request: NextRequest): string {
+  return resolveBackendBaseUrl(untrustedBackendBaseUrl(request), 'https://dev.triz.co.in');
 }
 
 async function forward(request: NextRequest, module: string, path: string, method: 'GET' | 'POST', body?: unknown) {

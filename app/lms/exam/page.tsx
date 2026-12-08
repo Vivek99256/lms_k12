@@ -1474,6 +1474,23 @@ export function ExamOperationsScreen({ scopedExamType }: ExamOperationsScreenPro
     });
   };
 
+  // Derived, so it follows manual picks and chapter changes without extra state.
+  const allConceptsSelected =
+    conceptOptions.length > 0 && conceptOptions.every((concept) => selectedConcepts.includes(concept.value));
+
+  // The chips stay hidden only while the switch itself turned "all" on and every concept is still selected.
+  const [conceptChipsHidden, setConceptChipsHidden] = useState(false);
+  const hideConceptChips = conceptChipsHidden && allConceptsSelected;
+
+  const toggleAllConcepts = () => {
+    setConceptChipsHidden(!allConceptsSelected);
+    setQuestions([]);
+    setSelectedQuestions([]);
+    setQuestionsError('');
+    setIsQuestionsLoading(false);
+    setSelectedConcepts(allConceptsSelected ? [] : conceptOptions.map((concept) => concept.value));
+  };
+
   const toggleConcept = (conceptId: string) => {
     setQuestions([]);
     setSelectedQuestions([]);
@@ -1821,6 +1838,8 @@ export function ExamOperationsScreen({ scopedExamType }: ExamOperationsScreenPro
         attempt_allowed: attemptAllowed,
         exam_type: selectedExamType,
         question_ids: selectedQuestionIds,
+        // Every picked chapter; the backend stores them comma-separated and checks each one.
+        ...(selectedChapters.length > 0 ? { chapter_id: selectedChapters } : {}),
       };
 
       const response = await fetch(`${API_BASE_URL}/api/question-paper`, {
@@ -3326,14 +3345,19 @@ export function ExamOperationsScreen({ scopedExamType }: ExamOperationsScreenPro
       ) : null}
 
       {isCreateExamOpen ? (
-        <div className="fixed inset-0 z-50">
+        <div className="fixed inset-0 z-50 flex items-center justify-center overflow-hidden p-3 sm:p-4">
           <button
             type="button"
-            aria-label="Close create exam drawer"
+            aria-label="Close create exam dialog"
             className="absolute inset-0 z-40 bg-slate-900/50"
             onClick={closeCreateExamModal}
           />
-          <aside className="absolute right-0 top-0 z-50 flex h-full w-full max-w-[720px] flex-col bg-white shadow-2xl">
+          <aside
+            role="dialog"
+            aria-modal="true"
+            aria-label="Create exam"
+            className="relative z-50 flex h-full max-h-[860px] w-full max-w-[1120px] flex-col overflow-hidden rounded-2xl bg-white shadow-2xl"
+          >
             <div className="shrink-0 border-b border-[#E4EAF2] bg-white px-7 py-5">
               <div className="flex items-center justify-between">
               <h2 className="text-2xl font-semibold tracking-[-0.03em] text-slate-900">
@@ -3350,7 +3374,7 @@ export function ExamOperationsScreen({ scopedExamType }: ExamOperationsScreenPro
               </div>
             </div>
 
-            <div className="shrink-0 overflow-x-auto border-b border-[#E4EAF2] bg-white px-7 py-6">
+            <div className="shrink-0 overflow-x-auto border-b border-[#E4EAF2] bg-white px-7 py-4">
               <div className="grid min-w-[620px] grid-cols-4 gap-3">
                 {createExamSteps.map((step, index) => {
                   const isCompleted = createExamStep > step.id;
@@ -3540,9 +3564,34 @@ export function ExamOperationsScreen({ scopedExamType }: ExamOperationsScreenPro
                   </div>
 
                   <div className="mt-6 min-h-[180px]">
-                    <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">
-                      Concepts
-                    </p>
+                    <div className="flex items-center justify-between gap-3">
+                      <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+                        Concepts
+                      </p>
+                      {!isConceptLoading && conceptOptions.length > 0 ? (
+                        <button
+                          type="button"
+                          role="switch"
+                          aria-checked={allConceptsSelected}
+                          onClick={toggleAllConcepts}
+                          className="flex items-center gap-2 rounded-full text-sm text-slate-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-600"
+                        >
+                          Select all concepts
+                          <span
+                            aria-hidden="true"
+                            className={`relative inline-block h-5 w-9 rounded-full transition-colors ${
+                              allConceptsSelected ? 'bg-violet-600' : 'bg-slate-300'
+                            }`}
+                          >
+                            <span
+                              className={`absolute left-0.5 top-0.5 h-4 w-4 rounded-full bg-white transition-transform ${
+                                allConceptsSelected ? 'translate-x-4' : ''
+                              }`}
+                            />
+                          </span>
+                        </button>
+                      ) : null}
+                    </div>
                     {!selectedChapters.length ? (
                       <p className="mt-3 text-[14px] text-[#64748B]">
                         Select chapter checkboxes to view related concepts.
@@ -3566,7 +3615,13 @@ export function ExamOperationsScreen({ scopedExamType }: ExamOperationsScreenPro
                         No concepts are available for the selected chapters.
                       </div>
                     ) : null}
-                    {!isConceptLoading && conceptOptions.length > 0 ? (
+                    {!isConceptLoading && hideConceptChips ? (
+                      <p className="mt-3 text-[14px] text-[#64748B]">
+                        All {conceptOptions.length} concepts are selected. Select Next to see their questions, or turn
+                        the switch off to choose concepts yourself.
+                      </p>
+                    ) : null}
+                    {!isConceptLoading && conceptOptions.length > 0 && !hideConceptChips ? (
                       <div className="mt-3 flex flex-wrap gap-2">
                         {conceptOptions.map((concept) => {
                           const isSelected = selectedConcepts.includes(concept.value);

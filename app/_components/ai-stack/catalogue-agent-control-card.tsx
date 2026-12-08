@@ -1,6 +1,8 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useSearchParams } from 'next/navigation';
+import { parseAiStackScope, type AiStackScopeHint } from '@/lib/teach-learn/ai-stack-scope';
 import {
   Activity,
   AlertCircle,
@@ -909,6 +911,15 @@ export function CatalogueAgentControlCard({ onValidated }: CatalogueAgentControl
   const [selectedChapterIds, setSelectedChapterIds] = useState<number[]>([]);
   const [loadingHierarchy, setLoadingHierarchy] = useState(false);
 
+  // Scope handed over from Classroom Resource (?standardId&subjectId&chapterId). Each id is applied once, after its own list
+  // has loaded and only if it exists there, then dropped so later changes by the teacher are never overridden.
+  const searchParams = useSearchParams();
+  const scopeHintRef = useRef<AiStackScopeHint>(parseAiStackScope(searchParams));
+  // Standards used to fail silently, leaving "No standards found" with no way to tell a slow or failed load from an empty one.
+  const [standardsStatus, setStandardsStatus] = useState<'loading' | 'ready' | 'error'>('loading');
+  const [standardsError, setStandardsError] = useState<string | null>(null);
+  const [standardsReloadKey, setStandardsReloadKey] = useState(0);
+
   // Stage 2: Teaching Method
   const [selectedTeachingApproach, setSelectedTeachingApproach] = useState<string>('Inquiry-based learning');
 
@@ -1003,29 +1014,36 @@ export function CatalogueAgentControlCard({ onValidated }: CatalogueAgentControl
   useEffect(() => {
     let isMounted = true;
     async function loadStandards() {
+      setStandardsStatus('loading');
       try {
         const context = readModuleWorkspaceSession();
         const res = await fetchCatalogueStandards(context);
+        if (isMounted) setStandardsStatus('ready');
         if (isMounted && res.standards && res.standards.length > 0) {
           setCatalogueStandards(res.standards);
           // Default select Standard 7 if available, otherwise first available standard
           const std7 = res.standards.find(
             (s) => String(s.name).trim() === '7' || s.id === 7 || String(s.name).toLowerCase().includes('7')
           );
-          const defaultStd = std7 || res.standards[0];
+          const hintedStd = res.standards.find((s) => s.id === scopeHintRef.current.standardId);
+          scopeHintRef.current.standardId = null;
+          const defaultStd = hintedStd || std7 || res.standards[0];
           if (defaultStd) {
             setSelectedStandardIds([defaultStd.id]);
           }
         }
-      } catch {
-        // Fallback gracefully
+      } catch (err) {
+        if (isMounted) {
+          setStandardsStatus('error');
+          setStandardsError(err instanceof Error ? err.message : 'Could not load standards.');
+        }
       }
     }
     void loadStandards();
     return () => {
       isMounted = false;
     };
-  }, []);
+  }, [standardsReloadKey]);
 
   // 2. When selected standards change, dynamically load mapped subjects from database
   useEffect(() => {
@@ -1047,7 +1065,10 @@ export function CatalogueAgentControlCard({ onValidated }: CatalogueAgentControl
           const subs = res.subjects || [];
           setCatalogueSubjects(subs);
           // Auto-select valid previously selected subjects, or default to first subject
+          const hintedSubjectId = subs.find((s) => s.subject_id === scopeHintRef.current.subjectId)?.subject_id ?? null;
+          scopeHintRef.current.subjectId = null;
           setSelectedSubjectIds((prev) => {
+            if (hintedSubjectId !== null) return [hintedSubjectId];
             const valid = prev.filter((id) => subs.some((s) => s.subject_id === id));
             if (valid.length > 0) return valid;
             // Prefer Science or first available subject
@@ -1085,7 +1106,10 @@ export function CatalogueAgentControlCard({ onValidated }: CatalogueAgentControl
           const chaps = res.chapters || [];
           setCatalogueChapters(chaps);
           // Auto-select valid previously selected chapters, or default to Chapter 3 or first
+          const hintedChapterId = chaps.find((c) => c.id === scopeHintRef.current.chapterId)?.id ?? null;
+          scopeHintRef.current.chapterId = null;
           setSelectedChapterIds((prev) => {
+            if (hintedChapterId !== null) return [hintedChapterId];
             const valid = prev.filter((id) => chaps.some((c) => c.id === id));
             if (valid.length > 0) return valid;
             const ch3 = chaps.find((c) => c.chapter_name.toLowerCase().includes('chapter 3') || c.sort_order === 3);
@@ -2839,7 +2863,22 @@ export function CatalogueAgentControlCard({ onValidated }: CatalogueAgentControl
                         );
                       })}
                       {catalogueStandards.length === 0 && (
-                        <p className="text-xs text-slate-400 italic">No standards found in database.</p>
+                        standardsStatus === 'loading' ? (
+                          <p className="text-xs text-slate-400 italic">Loading standards…</p>
+                        ) : standardsStatus === 'error' ? (
+                          <div className="space-y-1">
+                            <p className="text-xs text-rose-600">Could not load standards: {standardsError}</p>
+                            <button
+                              type="button"
+                              onClick={() => setStandardsReloadKey((k) => k + 1)}
+                              className="text-xs font-semibold text-indigo-700 hover:underline"
+                            >
+                              Retry
+                            </button>
+                          </div>
+                        ) : (
+                          <p className="text-xs text-slate-400 italic">No standards found in database.</p>
+                        )
                       )}
                     </div>
                   </div>

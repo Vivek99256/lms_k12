@@ -2,11 +2,12 @@ import { type NextRequest, NextResponse } from 'next/server';
 import { getAgentStore } from '@/lib/agents/store';
 import { readRequestSession } from '@/lib/agents/acting-user';
 import { ensureClockSafeMcpToken } from '@/lib/security/session-token';
+import { resolveBackendBaseUrl } from '@/lib/security/trusted-backend';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
-function getBackendBaseUrl(request?: NextRequest): string {
+function untrustedBackendBaseUrl(request?: NextRequest): string {
   const reqHost = request?.headers.get('x-laravel-base-url') || request?.headers.get('x-backend-url');
   if (reqHost && !reqHost.includes('localhost') && !reqHost.includes('127.0.0.1') && !reqHost.includes('erp.triz.co.in')) {
     return reqHost.trim().replace(/\/$/, '');
@@ -20,6 +21,12 @@ function getBackendBaseUrl(request?: NextRequest): string {
     if (devUrl && (devUrl.includes('localhost') || devUrl.includes('127.0.0.1'))) return devUrl;
   }
   return 'https://dev.triz.co.in';
+}
+
+// The host above comes from a caller-controlled header and the caller's own login token is relayed to it, so only a
+// backend this deployment is configured for is ever used (lib/security/trusted-backend.ts).
+function getBackendBaseUrl(request?: NextRequest): string {
+  return resolveBackendBaseUrl(untrustedBackendBaseUrl(request), 'https://dev.triz.co.in');
 }
 
 function parseJwtPayload(token: string): Record<string, unknown> | null {

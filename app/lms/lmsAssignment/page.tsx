@@ -1,7 +1,10 @@
 "use client";
 
+import { Suspense, useMemo } from "react";
+import { useSearchParams } from "next/navigation";
 import RequireStaff from "@/app/lms/_shared/RequireStaff";
 import { AssignWorkPanel } from "@/app/lms/_shared/assign-work-panel";
+import { parseAssignClassContext } from "@/lib/assignClassContext";
 
 /**
  * Create Assignment.
@@ -12,6 +15,17 @@ import { AssignWorkPanel } from "@/app/lms/_shared/assign-work-panel";
  */
 export default function CreateAssignmentPage() {
   return (
+    <Suspense fallback={null}>
+      <CreateAssignmentScreen />
+    </Suspense>
+  );
+}
+
+function CreateAssignmentScreen() {
+  const searchParams = useSearchParams();
+  // Optional class from the course chapter list; without it the screen behaves exactly as before.
+  const classContext = useMemo(() => parseAssignClassContext((key) => searchParams.get(key)), [searchParams]);
+  return (
     <RequireStaff redirectTo="/lms/lmsAssignment_submission">
       <main className="mx-auto space-y-5 p-4 sm:p-6">
         <header>
@@ -21,7 +35,7 @@ export default function CreateAssignmentPage() {
           </p>
         </header>
 
-        <AssignWorkPanel workType="assignment" />
+        <AssignWorkPanel workType="assignment" classContext={classContext} />
       </main>
     </RequireStaff>
   );
