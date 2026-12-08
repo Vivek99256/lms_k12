@@ -127,11 +127,11 @@ export const SceneIllustration3D: React.FC<{
   const pulse = 0.5 + 0.5 * Math.sin(frame / 10);
 
   // 1. Projectile / cricket / ball trajectory / motion arc / force push
-  if (/cricket|ball|six|traject|projectile|kick|throw|gravity|fall/.test(s)) {
+  if (/\b(?:cricket|ball|six|traject|projectile|kick|throw|gravity|fall)/.test(s)) {
     const t = loop;
     const bx = 26 + t * 188;
-    const by = /fall|gravity|air resistance/.test(s) ? 28 + Math.pow(t, 1.5) * 160 : 175 - Math.sin(Math.PI * t) * 125;
-    const isFalling = /fall|gravity|air resistance/.test(s);
+    const by = /\b(?:fall|gravity|air resistance)/.test(s) ? 28 + Math.pow(t, 1.5) * 160 : 175 - Math.sin(Math.PI * t) * 125;
+    const isFalling = /\b(?:fall|gravity|air resistance)/.test(s);
     return (
       <svg width={size} height={size * 0.8} viewBox="0 0 240 192">
         <defs>
@@ -171,9 +171,9 @@ export const SceneIllustration3D: React.FC<{
   }
 
   // 2. Airplane / flight / fuel / speed / distance
-  if (/plane|aircraft|glider|flight|fuel|car|vehicle|bicycle|bus|velocity|distance/.test(s)) {
+  if (/\b(?:plane|aircraft|glider|flight|fuel|cars?\b|vehicle|bicycle|bus\b|velocity|distance)/.test(s)) {
     const px = 22 + loop * 175;
-    const isPlane = /plane|aircraft|glider|flight/.test(s);
+    const isPlane = /\b(?:plane|aircraft|glider|flight)/.test(s);
     return (
       <svg width={size} height={size * 0.72} viewBox="0 0 240 172">
         <rect x={14} y={136} width={212} height={8} rx={4} fill={`${primary}28`} />
@@ -200,7 +200,7 @@ export const SceneIllustration3D: React.FC<{
   }
 
   // 3. Leaf / photosynthesis / biology / nature / mask / virus / cell / ecosystem
-  if (/leaf|plant|photosynth|chlorophyll|mask|virus|cell|organ/.test(s)) {
+  if (/\b(?:leaf|plant|photosynth|chlorophyll|mask|virus)/.test(s)) {
     return (
       <svg width={size} height={size * 0.8} viewBox="0 0 240 192">
         <defs>
@@ -237,7 +237,7 @@ export const SceneIllustration3D: React.FC<{
   }
 
   // 4. Scale / mass / weight / balance / kilogram / rice / estimate / ratio / force compare
-  if (/scale|kilogram|weight|mass|rice|family|calor|kcal|elephant|mouse|balance|unit|measure/.test(s)) {
+  if (/\b(?:scale|kilogram|weight|mass|rice\b|family|calor|kcal|elephant|mouse|units?\b|measure)/.test(s)) {
     const tilt = Math.sin(frame / 18) * 10;
     return (
       <svg width={size} height={size * 0.8} viewBox="0 0 240 192">
@@ -265,8 +265,8 @@ export const SceneIllustration3D: React.FC<{
   }
 
   // 5. Weather / cloud / rain / temperature / eclipse / shadow / breath / balloon
-  if (/weather|cloud|rain|forecast|humidity|wind|eclipse|shadow|breath|balloon|air|star|sun/.test(s)) {
-    const isEclipse = /eclipse|shadow|star|sun/.test(s);
+  if (/\b(?:weather|cloud|rain|forecast|humidity|wind|eclipse|shadow|breath|balloon|air\b|star|sun)/.test(s)) {
+    const isEclipse = /\b(?:eclipse|shadow|star|sun)/.test(s);
     if (isEclipse) {
       const mx = 96 + Math.sin(frame / 30) * 28;
       return (
@@ -296,7 +296,7 @@ export const SceneIllustration3D: React.FC<{
   }
 
   // 6. Exploration / compass / magnifying glass / observation / curiosity / question
-  if (/observ|curios|compass|magnif|explor|question|discov|world|method|why|how/.test(s)) {
+  if (/\b(?:observ|curios|compass|magnif|explor|question|discov|world|method|why\b|how\b)/.test(s)) {
     const angle = Math.sin(frame / 20) * 35;
     return (
       <svg width={size} height={size * 0.8} viewBox="0 0 240 192">

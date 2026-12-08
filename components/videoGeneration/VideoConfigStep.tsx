@@ -19,6 +19,7 @@ import {
   VIDEO_TONE_OPTIONS,
   VIDEO_TYPE_OPTIONS,
   VIDEO_VISUAL_STYLE_OPTIONS,
+  VIDEO_CINEMATIC_3D_OPTION,
   VIDEO_VOICE_OPTIONS,
   VIDEO_WORKFLOW_STEPS,
   type ChapterSourceReadiness,
@@ -38,6 +39,7 @@ interface VideoConfigStepProps {
   config: VideoGenerationConfig;
   readiness: ChapterSourceReadiness | null;
   backendReady: boolean;
+  cinematic3dEnabled?: boolean;
   onChange: (next: VideoGenerationConfig) => void;
   onResetDefaults: () => void;
   onBackToOverview: () => void;
@@ -61,6 +63,7 @@ export function VideoConfigStep({
   config,
   readiness,
   backendReady,
+  cinematic3dEnabled = false,
   onChange,
   onResetDefaults,
   onBackToOverview,
@@ -69,6 +72,7 @@ export function VideoConfigStep({
   error,
 }: VideoConfigStepProps) {
   const insufficientSources = readiness?.overallStatus === 'insufficient';
+  const styleOptions = cinematic3dEnabled ? [...VIDEO_VISUAL_STYLE_OPTIONS, VIDEO_CINEMATIC_3D_OPTION] : VIDEO_VISUAL_STYLE_OPTIONS;
 
   return (
     <section
@@ -219,16 +223,21 @@ export function VideoConfigStep({
             }}
           >
             <SelectTrigger id="vg-visual-style" className="h-11 rounded-xl border-slate-200 bg-white text-sm text-slate-900">
-              <SelectValue>{labelOf(VIDEO_VISUAL_STYLE_OPTIONS, config.visualStyle)}</SelectValue>
+              <SelectValue>{labelOf([...VIDEO_VISUAL_STYLE_OPTIONS, VIDEO_CINEMATIC_3D_OPTION], config.visualStyle)}</SelectValue>
             </SelectTrigger>
             <SelectContent>
-              {VIDEO_VISUAL_STYLE_OPTIONS.map((opt) => (
+              {styleOptions.map((opt) => (
                 <SelectItem key={opt.value} value={opt.value}>
                   {opt.label}
                 </SelectItem>
               ))}
             </SelectContent>
           </Select>
+          {config.visualStyle === 'cinematic_3d_experimental' ? (
+            <p className="text-[11px] text-slate-500">
+              Experimental. Planned like the cinematic style; 3D scene rendering is still being built, so the video may look like the cinematic style for now.
+            </p>
+          ) : null}
           {config.visualStyle === 'cinematic_video_explanation' ? (
             <p className="text-[11px] text-slate-500">
               Immersive, chapter-grounded scenes with cinematic camera movement and lighting.

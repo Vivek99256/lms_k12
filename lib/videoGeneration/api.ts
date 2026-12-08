@@ -123,6 +123,7 @@ export async function fetchChapterVideoHistory(
       message?: string;
       data?: VideoProjectSummary[];
       render_available?: boolean;
+      cinematic_3d_enabled?: boolean;
       key_configured?: boolean;
       render_problems?: string[];
       plan_key_name?: string;
@@ -136,6 +137,7 @@ export async function fetchChapterVideoHistory(
     return {
       backendReady: true,
       renderAvailable: raw.render_available !== false,
+      cinematic3dEnabled: raw.cinematic_3d_enabled === true,
       notice:
         raw.key_configured === false
           ? `Video generation has no Gemini provider configured yet. Ask your administrator to add an active Gemini key for ${raw.plan_key_name ?? 'Video Generation'} in AI Providers.`

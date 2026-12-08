@@ -9,6 +9,7 @@ import {Shell} from './components/shell';
 import {TEMPLATES} from './templates/registry';
 import {C, CAPTION_Y, FONT_SANS} from './lib/theme';
 import {prog} from './lib/anim';
+import {Scene3D} from './cinematic3d/Scene3D.tsx';
 
 const Captions: React.FC<{cues: Manifest['cues']}> = ({cues}) => {
   const frame = useCurrentFrame();
@@ -26,7 +27,8 @@ const Captions: React.FC<{cues: Manifest['cues']}> = ({cues}) => {
 };
 
 export const ChapterVideo: React.FC<{manifest: Manifest}> = ({manifest}) => {
-  const cinematic = manifest.visualStyle === 'cinematic_video_explanation';
+  // Cinematic 3D scenes carry a compiled `scene3d` (scripts/render.mjs); a scene of that style without one falls back to the cinematic template look.
+  const cinematic = manifest.visualStyle === 'cinematic_video_explanation' || manifest.visualStyle === 'cinematic_3d_experimental';
   let start = 0;
   return (
     <AbsoluteFill style={{background: cinematic ? C.night : C.paper}}>
@@ -37,11 +39,13 @@ export const ChapterVideo: React.FC<{manifest: Manifest}> = ({manifest}) => {
         start += scene.durationInFrames;
         return (
           <Sequence key={scene.id} from={from} durationInFrames={scene.durationInFrames} name={`${scene.id} ${scene.template}`}>
-            <SceneProvider scene={scene} fps={manifest.fps}>
-              <Shell title={scene.title} chapter={manifest.meta.chapter} index={i + 1} total={manifest.scenes.length} durationInFrames={scene.durationInFrames} cinematic={cinematic}>
-                <Template />
-              </Shell>
-            </SceneProvider>
+            {scene.scene3d ? <Scene3D data={scene.scene3d} durationInFrames={scene.durationInFrames} /> : (
+              <SceneProvider scene={scene} fps={manifest.fps} meta={manifest.meta}>
+                <Shell title={scene.title} chapter={manifest.meta.chapter} index={i + 1} total={manifest.scenes.length} durationInFrames={scene.durationInFrames} cinematic={cinematic}>
+                  <Template />
+                </Shell>
+              </SceneProvider>
+            )}
             {scene.audio ? <Audio src={staticFile(scene.audio)} /> : null}
           </Sequence>
         );

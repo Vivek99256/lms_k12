@@ -6,22 +6,29 @@
   "type": "module",
   "scripts": {
     "typecheck": "tsc --noEmit",
+    "test": "node --test scripts/frame-store.test.mjs scripts/render-guard.test.mjs scripts/blender.test.mjs scripts/hybrid-regression.test.mjs src/motion/line.test.ts src/motion/motion.test.ts src/motion/derive.test.ts src/motion/family.test.ts src/intro/concept.test.ts src/cinematic3d/validate2.test.ts src/cinematic3d/compile/compile.test.ts",
+    "hybrid:check": "node scripts/hybrid-regression.mjs",
     "check": "node scripts/check.mjs",
     "studio": "remotion studio src/index.ts",
     "render": "node scripts/render.mjs",
-    "stills": "node scripts/stills.mjs"
+    "stills": "node scripts/stills.mjs",
+    "test:recovery": "node --test --test-timeout=1800000 scripts/render-recovery.test.mjs"
   },
   "dependencies": {
+    "@react-three/fiber": "9.8.2",
     "@remotion/bundler": "4.0.548",
     "@remotion/cli": "4.0.548",
     "@remotion/renderer": "4.0.548",
+    "@remotion/three": "4.0.548",
     "react": "19.2.4",
     "react-dom": "19.2.4",
-    "remotion": "4.0.548"
+    "remotion": "4.0.548",
+    "three": "0.186.1"
   },
   "devDependencies": {
     "@types/node": "^22.0.0",
     "@types/react": "^19.0.0",
+    "@types/three": "0.186.0",
     "typescript": "^5.6.0"
   }
 }

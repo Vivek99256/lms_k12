@@ -3,21 +3,22 @@
 // no CSS transitions/animations.
 import React, {createContext, useContext} from 'react';
 import {useCurrentFrame} from 'remotion';
-import type {SceneManifest} from '../schema';
+import type {Manifest, SceneManifest} from '../schema';
 import {ease, prog} from '../lib/anim';
+import {deriveLineMotion} from '../motion/line';
 
-type Ctx = {scene: SceneManifest; fps: number};
+type Ctx = {scene: SceneManifest; fps: number; meta?: Manifest['meta']};
 const SceneContext = createContext<Ctx | null>(null);
 
-export const SceneProvider: React.FC<{scene: SceneManifest; fps: number; children: React.ReactNode}> = ({scene, fps, children}) => (
-  <SceneContext.Provider value={{scene, fps}}>{children}</SceneContext.Provider>
+export const SceneProvider: React.FC<{scene: SceneManifest; fps: number; meta?: Manifest['meta']; children: React.ReactNode}> = ({scene, fps, meta, children}) => (
+  <SceneContext.Provider value={{scene, fps, meta}}>{children}</SceneContext.Provider>
 );
 
 export function useScene() {
   const ctx = useContext(SceneContext);
   if (!ctx) throw new Error('useScene outside a scene');
   const frame = useCurrentFrame();
-  const {scene, fps} = ctx;
+  const {scene, fps, meta} = ctx;
   const dur = scene.durationInFrames;
 
   /**
@@ -50,10 +51,12 @@ export function useScene() {
   /** Index of the latest visual beat whose start frame has been reached. */
   const activeBeat = scene.beats.reduce((acc, b, i) => (frame >= b.frame ? i : acc), 0);
   const currentBeatAction = scene.beats[activeBeat]?.action ?? '';
-  const isDark = ['concept_intro', 'equation_walkthrough', 'model_simplification', 'animated_illustration', 'experiment_demo'].includes(scene.template);
+  const isDark = ['equation_walkthrough', 'model_simplification', 'animated_illustration', 'experiment_demo'].includes(scene.template)
+    && !(scene.template === 'experiment_demo' && deriveLineMotion(list(scene.params.setup)) !== null); // a line-motion demo is drawn on the light paper look
 
   return {
     scene,
+    meta,
     fps,
     frame,
     dur,

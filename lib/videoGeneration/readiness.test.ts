@@ -9,7 +9,7 @@ import {
   isActiveVideoGeneration,
   statusLabelForVideoProject,
 } from './readiness';
-import { DEFAULT_VIDEO_CONFIG, VIDEO_VISUAL_STYLE_OPTIONS, VideoVisualStyleSchema } from './types';
+import { DEFAULT_VIDEO_CONFIG, VIDEO_CINEMATIC_3D_OPTION, VIDEO_VISUAL_STYLE_OPTIONS, VideoVisualStyleSchema } from './types';
 
 function makeChapter(overrides: Partial<Chapter> = {}): Chapter {
   return {
@@ -60,6 +60,13 @@ test('cinematic visual style is added without changing the existing choices or d
   );
   assert.equal(VideoVisualStyleSchema.safeParse('cinematic_video_explanation').success, true);
   assert.equal(DEFAULT_VIDEO_CONFIG.visualStyle, 'animated_visual_explanation');
+});
+
+test('experimental Cinematic 3D style is a valid value but never in the default option list', () => {
+  assert.equal(VideoVisualStyleSchema.safeParse('cinematic_3d_experimental').success, true);
+  assert.equal(VIDEO_VISUAL_STYLE_OPTIONS.some((o) => o.value === 'cinematic_3d_experimental'), false);
+  assert.deepEqual(VIDEO_CINEMATIC_3D_OPTION, { value: 'cinematic_3d_experimental', label: 'Cinematic 3D (Experimental)' });
+  assert.equal(VideoVisualStyleSchema.safeParse('something_else').success, false);
 });
 
 test('assessChapterSourceReadiness reports ready when textbook, intelligence, curriculum, and classroom resources exist', () => {

@@ -1,0 +1,629 @@
+{
+ "models": [
+  "gemini-2.5-flash",
+  "gemini-3.5-flash-lite"
+ ],
+ "fallbacks": [],
+ "parallel": 3,
+ "wallSeconds": 85.893,
+ "results": [
+  {
+   "id": "s7",
+   "ok": true,
+   "models": [
+    "gemini-2.5-flash"
+   ],
+   "finalModel": "gemini-2.5-flash",
+   "attempts": 6,
+   "firstTryOk": false,
+   "errorsByType": {
+    "out-of-stage": 1,
+    "camera": 8,
+    "other": 1,
+    "bad-reference-or-enum": 1,
+    "overlap": 2,
+    "motion-density": 1
+   },
+   "ms": 26425,
+   "tokens": {
+    "prompt": 43249,
+    "output": 8912,
+    "thought": 0
+   },
+   "lastErrors": []
+  },
+  {
+   "id": "s8",
+   "ok": true,
+   "models": [
+    "gemini-2.5-flash"
+   ],
+   "finalModel": "gemini-2.5-flash",
+   "attempts": 4,
+   "firstTryOk": false,
+   "errorsByType": {
+    "unknown-field": 2,
+    "bad-reference-or-enum": 3,
+    "camera": 2,
+    "other": 1,
+    "motion-density": 1
+   },
+   "ms": 30688,
+   "tokens": {
+    "prompt": 20249,
+    "output": 5370,
+    "thought": 0
+   },
+   "lastErrors": []
+  },
+  {
+   "id": "s17",
+   "ok": true,
+   "models": [
+    "gemini-2.5-flash"
+   ],
+   "finalModel": "gemini-2.5-flash",
+   "attempts": 3,
+   "firstTryOk": false,
+   "errorsByType": {
+    "camera": 2,
+    "motion-density": 1
+   },
+   "ms": 29520,
+   "tokens": {
+    "prompt": 14620,
+    "output": 4421,
+    "thought": 0
+   },
+   "lastErrors": []
+  },
+  {
+   "id": "s9",
+   "ok": true,
+   "models": [
+    "gemini-2.5-flash"
+   ],
+   "finalModel": "gemini-2.5-flash",
+   "attempts": 5,
+   "firstTryOk": false,
+   "errorsByType": {
+    "camera": 4,
+    "overlap": 1,
+    "motion-density": 2
+   },
+   "ms": 62310,
+   "tokens": {
+    "prompt": 33134,
+    "output": 8796,
+    "thought": 0
+   },
+   "lastErrors": []
+  },
+  {
+   "id": "s11",
+   "ok": true,
+   "models": [
+    "gemini-2.5-flash"
+   ],
+   "finalModel": "gemini-2.5-flash",
+   "attempts": 3,
+   "firstTryOk": false,
+   "errorsByType": {
+    "bad-reference-or-enum": 1,
+    "motion-density": 1
+   },
+   "ms": 39844,
+   "tokens": {
+    "prompt": 13174,
+    "output": 4380,
+    "thought": 0
+   },
+   "lastErrors": []
+  },
+  {
+   "id": "s18",
+   "ok": true,
+   "models": [
+    "gemini-2.5-flash"
+   ],
+   "finalModel": "gemini-2.5-flash",
+   "attempts": 3,
+   "firstTryOk": false,
+   "errorsByType": {
+    "camera": 2,
+    "overlap": 1,
+    "motion-density": 1
+   },
+   "ms": 13105,
+   "tokens": {
+    "prompt": 14693,
+    "output": 4751,
+    "thought": 0
+   },
+   "lastErrors": []
+  },
+  {
+   "id": "s19",
+   "ok": true,
+   "models": [
+    "gemini-2.5-flash"
+   ],
+   "finalModel": "gemini-2.5-flash",
+   "attempts": 3,
+   "firstTryOk": false,
+   "errorsByType": {
+    "camera": 4,
+    "other": 1
+   },
+   "ms": 13533,
+   "tokens": {
+    "prompt": 12468,
+    "output": 3329,
+    "thought": 0
+   },
+   "lastErrors": []
+  },
+  {
+   "id": "s20",
+   "ok": true,
+   "models": [
+    "gemini-2.5-flash"
+   ],
+   "finalModel": "gemini-2.5-flash",
+   "attempts": 3,
+   "firstTryOk": false,
+   "errorsByType": {
+    "camera": 3
+   },
+   "ms": 15173,
+   "tokens": {
+    "prompt": 14983,
+    "output": 5187,
+    "thought": 629
+   },
+   "lastErrors": []
+  },
+  {
+   "id": "s22",
+   "ok": true,
+   "models": [
+    "gemini-2.5-flash"
+   ],
+   "finalModel": "gemini-2.5-flash",
+   "attempts": 3,
+   "firstTryOk": false,
+   "errorsByType": {
+    "camera": 2,
+    "motion-density": 1
+   },
+   "ms": 12541,
+   "tokens": {
+    "prompt": 13009,
+    "output": 4710,
+    "thought": 0
+   },
+   "lastErrors": []
+  }
+ ],
+ "calls": [
+  {
+   "purpose": "scene:s8:try0",
+   "model": "gemini-2.5-flash",
+   "cached": false,
+   "ms": 5880,
+   "attempt": 0,
+   "promptTokens": 3013,
+   "outputTokens": 1113,
+   "thoughtTokens": 0,
+   "totalTokens": 4126
+  },
+  {
+   "purpose": "scene:s7:try0",
+   "model": "gemini-2.5-flash",
+   "cached": false,
+   "ms": 6073,
+   "attempt": 0,
+   "promptTokens": 3447,
+   "outputTokens": 1225,
+   "thoughtTokens": 0,
+   "totalTokens": 4672
+  },
+  {
+   "purpose": "scene:s7:try1",
+   "model": "gemini-2.5-flash",
+   "cached": false,
+   "ms": 3372,
+   "attempt": 0,
+   "promptTokens": 4868,
+   "outputTokens": 1262,
+   "thoughtTokens": 0,
+   "totalTokens": 6130
+  },
+  {
+   "purpose": "scene:s8:try1",
+   "model": "gemini-2.5-flash",
+   "cached": false,
+   "ms": 4693,
+   "attempt": 0,
+   "promptTokens": 4352,
+   "outputTokens": 1270,
+   "thoughtTokens": 0,
+   "totalTokens": 5622
+  },
+  {
+   "purpose": "scene:s7:try2",
+   "model": "gemini-2.5-flash",
+   "cached": false,
+   "ms": 3695,
+   "attempt": 0,
+   "promptTokens": 6321,
+   "outputTokens": 1424,
+   "thoughtTokens": 0,
+   "totalTokens": 7745
+  },
+  {
+   "purpose": "scene:s8:try2",
+   "model": "gemini-2.5-flash",
+   "cached": false,
+   "ms": 4838,
+   "attempt": 0,
+   "promptTokens": 5687,
+   "outputTokens": 1294,
+   "thoughtTokens": 0,
+   "totalTokens": 6981
+  },
+  {
+   "purpose": "scene:s8:try3",
+   "model": "gemini-2.5-flash",
+   "cached": false,
+   "ms": 951,
+   "attempt": 0,
+   "error": "503 This model is currently experiencing high demand. Spikes in demand are usually temporary. Please try again later."
+  },
+  {
+   "purpose": "scene:s7:try3",
+   "model": "gemini-2.5-flash",
+   "cached": false,
+   "ms": 4919,
+   "attempt": 0,
+   "promptTokens": 7807,
+   "outputTokens": 1495,
+   "thoughtTokens": 0,
+   "totalTokens": 9302
+  },
+  {
+   "purpose": "scene:s9:try0",
+   "model": "gemini-2.5-flash",
+   "cached": false,
+   "ms": 7037,
+   "attempt": 1,
+   "promptTokens": 3125,
+   "outputTokens": 1537,
+   "thoughtTokens": 0,
+   "totalTokens": 4662
+  },
+  {
+   "purpose": "scene:s7:try4",
+   "model": "gemini-2.5-flash",
+   "cached": false,
+   "ms": 4182,
+   "attempt": 0,
+   "promptTokens": 9513,
+   "outputTokens": 1718,
+   "thoughtTokens": 0,
+   "totalTokens": 11231
+  },
+  {
+   "purpose": "scene:s9:try1",
+   "model": "gemini-2.5-flash",
+   "cached": false,
+   "ms": 5074,
+   "attempt": 0,
+   "promptTokens": 4725,
+   "outputTokens": 1616,
+   "thoughtTokens": 0,
+   "totalTokens": 6341
+  },
+  {
+   "purpose": "scene:s7:try5",
+   "model": "gemini-2.5-flash",
+   "cached": false,
+   "ms": 4173,
+   "attempt": 0,
+   "promptTokens": 11293,
+   "outputTokens": 1788,
+   "thoughtTokens": 0,
+   "totalTokens": 13081
+  },
+  {
+   "purpose": "scene:s9:try2",
+   "model": "gemini-2.5-flash",
+   "cached": false,
+   "ms": 5813,
+   "attempt": 0,
+   "promptTokens": 6460,
+   "outputTokens": 1697,
+   "thoughtTokens": 0,
+   "totalTokens": 8157
+  },
+  {
+   "purpose": "scene:s8:try3",
+   "model": "gemini-2.5-flash",
+   "cached": false,
+   "ms": 10303,
+   "attempt": 1,
+   "promptTokens": 7197,
+   "outputTokens": 1693,
+   "thoughtTokens": 0,
+   "totalTokens": 8890
+  },
+  {
+   "purpose": "scene:s17:try0",
+   "model": "gemini-2.5-flash",
+   "cached": true,
+   "ms": 0,
+   "originalMs": 4580,
+   "promptTokens": 3397,
+   "outputTokens": 1315,
+   "thoughtTokens": 0,
+   "totalTokens": 4712
+  },
+  {
+   "purpose": "scene:s11:try0",
+   "model": "gemini-2.5-flash",
+   "cached": false,
+   "ms": 6751,
+   "attempt": 0,
+   "promptTokens": 2951,
+   "outputTokens": 1366,
+   "thoughtTokens": 0,
+   "totalTokens": 4317
+  },
+  {
+   "purpose": "scene:s17:try1",
+   "model": "gemini-2.5-flash",
+   "cached": false,
+   "ms": 3561,
+   "attempt": 0,
+   "promptTokens": 4816,
+   "outputTokens": 1474,
+   "thoughtTokens": 0,
+   "totalTokens": 6290
+  },
+  {
+   "purpose": "scene:s9:try3",
+   "model": "gemini-2.5-flash",
+   "cached": false,
+   "ms": 5975,
+   "attempt": 0,
+   "promptTokens": 8403,
+   "outputTokens": 1932,
+   "thoughtTokens": 0,
+   "totalTokens": 10335
+  },
+  {
+   "purpose": "scene:s9:try4",
+   "model": "gemini-2.5-flash",
+   "cached": false,
+   "ms": 185,
+   "attempt": 0,
+   "error": "429 You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://aistudio.g"
+  },
+  {
+   "purpose": "scene:s17:try2",
+   "model": "gemini-2.5-flash",
+   "cached": false,
+   "ms": 2003,
+   "attempt": 0,
+   "error": "503 This model is currently experiencing high demand. Spikes in demand are usually temporary. Please try again later."
+  },
+  {
+   "purpose": "scene:s11:try1",
+   "model": "gemini-2.5-flash",
+   "cached": false,
+   "ms": 5741,
+   "attempt": 0,
+   "promptTokens": 4370,
+   "outputTokens": 1366,
+   "thoughtTokens": 0,
+   "totalTokens": 5736
+  },
+  {
+   "purpose": "scene:s11:try2",
+   "model": "gemini-2.5-flash",
+   "cached": false,
+   "ms": 179,
+   "attempt": 0,
+   "error": "429 You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://aistudio.g"
+  },
+  {
+   "purpose": "scene:s9:try4",
+   "model": "gemini-2.5-flash",
+   "cached": false,
+   "ms": 203,
+   "attempt": 1,
+   "error": "429 You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://aistudio.g"
+  },
+  {
+   "purpose": "scene:s17:try2",
+   "model": "gemini-2.5-flash",
+   "cached": false,
+   "ms": 171,
+   "attempt": 1,
+   "error": "429 You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://aistudio.g"
+  },
+  {
+   "purpose": "scene:s11:try2",
+   "model": "gemini-2.5-flash",
+   "cached": false,
+   "ms": 164,
+   "attempt": 1,
+   "error": "429 You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://aistudio.g"
+  },
+  {
+   "purpose": "scene:s17:try2",
+   "model": "gemini-2.5-flash",
+   "cached": false,
+   "ms": 3766,
+   "attempt": 2,
+   "promptTokens": 6407,
+   "outputTokens": 1632,
+   "thoughtTokens": 0,
+   "totalTokens": 8039
+  },
+  {
+   "purpose": "scene:s18:try0",
+   "model": "gemini-2.5-flash",
+   "cached": true,
+   "ms": 0,
+   "originalMs": 7367,
+   "promptTokens": 3300,
+   "outputTokens": 1437,
+   "thoughtTokens": 0,
+   "totalTokens": 4737
+  },
+  {
+   "purpose": "scene:s9:try4",
+   "model": "gemini-2.5-flash",
+   "cached": false,
+   "ms": 5884,
+   "attempt": 2,
+   "promptTokens": 10421,
+   "outputTokens": 2014,
+   "thoughtTokens": 0,
+   "totalTokens": 12435
+  },
+  {
+   "purpose": "scene:s19:try0",
+   "model": "gemini-2.5-flash",
+   "cached": true,
+   "ms": 0,
+   "originalMs": 3880,
+   "promptTokens": 3040,
+   "outputTokens": 953,
+   "thoughtTokens": 0,
+   "totalTokens": 3993
+  },
+  {
+   "purpose": "scene:s11:try2",
+   "model": "gemini-2.5-flash",
+   "cached": false,
+   "ms": 6877,
+   "attempt": 2,
+   "promptTokens": 5853,
+   "outputTokens": 1648,
+   "thoughtTokens": 0,
+   "totalTokens": 7501
+  },
+  {
+   "purpose": "scene:s20:try0",
+   "model": "gemini-2.5-flash",
+   "cached": true,
+   "ms": 0,
+   "originalMs": 4232,
+   "promptTokens": 3271,
+   "outputTokens": 1619,
+   "thoughtTokens": 0,
+   "totalTokens": 4890
+  },
+  {
+   "purpose": "scene:s18:try1",
+   "model": "gemini-2.5-flash",
+   "cached": false,
+   "ms": 7650,
+   "attempt": 0,
+   "promptTokens": 4841,
+   "outputTokens": 1595,
+   "thoughtTokens": 0,
+   "totalTokens": 6436
+  },
+  {
+   "purpose": "scene:s19:try1",
+   "model": "gemini-2.5-flash",
+   "cached": false,
+   "ms": 6518,
+   "attempt": 0,
+   "promptTokens": 4108,
+   "outputTokens": 1108,
+   "thoughtTokens": 0,
+   "totalTokens": 5216
+  },
+  {
+   "purpose": "scene:s18:try2",
+   "model": "gemini-2.5-flash",
+   "cached": false,
+   "ms": 5448,
+   "attempt": 0,
+   "promptTokens": 6552,
+   "outputTokens": 1719,
+   "thoughtTokens": 0,
+   "totalTokens": 8271
+  },
+  {
+   "purpose": "scene:s22:try0",
+   "model": "gemini-2.5-flash",
+   "cached": true,
+   "ms": 0,
+   "originalMs": 6199,
+   "promptTokens": 2797,
+   "outputTokens": 1378,
+   "thoughtTokens": 0,
+   "totalTokens": 4175
+  },
+  {
+   "purpose": "scene:s20:try1",
+   "model": "gemini-2.5-flash",
+   "cached": false,
+   "ms": 7685,
+   "attempt": 0,
+   "promptTokens": 4952,
+   "outputTokens": 1704,
+   "thoughtTokens": 0,
+   "totalTokens": 6656
+  },
+  {
+   "purpose": "scene:s19:try2",
+   "model": "gemini-2.5-flash",
+   "cached": false,
+   "ms": 7010,
+   "attempt": 0,
+   "promptTokens": 5320,
+   "outputTokens": 1268,
+   "thoughtTokens": 0,
+   "totalTokens": 6588
+  },
+  {
+   "purpose": "scene:s22:try1",
+   "model": "gemini-2.5-flash",
+   "cached": false,
+   "ms": 6570,
+   "attempt": 0,
+   "promptTokens": 4279,
+   "outputTokens": 1536,
+   "thoughtTokens": 0,
+   "totalTokens": 5815
+  },
+  {
+   "purpose": "scene:s20:try2",
+   "model": "gemini-2.5-flash",
+   "cached": false,
+   "ms": 7470,
+   "attempt": 0,
+   "promptTokens": 6760,
+   "outputTokens": 1864,
+   "thoughtTokens": 629,
+   "totalTokens": 9253
+  },
+  {
+   "purpose": "scene:s22:try2",
+   "model": "gemini-2.5-flash",
+   "cached": false,
+   "ms": 5708,
+   "attempt": 0,
+   "promptTokens": 5933,
+   "outputTokens": 1796,
+   "thoughtTokens": 0,
+   "totalTokens": 7729
+  }
+ ]
+}

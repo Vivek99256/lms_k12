@@ -3,14 +3,24 @@
 // render with the list of scenes, it is never drawn as a placeholder.
 //
 //   node scripts/render.mjs --manifest m.json --public <dir with audio/> --out video.mp4 [--concurrency 3]
+//        [--frames-dir <dir> --scope <json>] [--chunk 600]
 //   node scripts/render.mjs --manifest m.json --public <dir> --stills <outdir> [--at 0.65]   (one still per scene, at a fraction of its length)
+//
+// Video renders are RESUMABLE. Every frame is saved as a JPEG under <frames-dir>/<key>/ (key = hash of the manifest, the engine source and the
+// job's pictures). A run first validates the frames already there and renders only the missing ones, in chunks, then encodes the MP4 from the
+// frame files and the scenes' audio. Without --frames-dir the frames live in a temporary folder and nothing is kept.
+//
+// Safety (render-guard.mjs): every scene WAV is checked first (exit 4), the file server uses a reserved port of its own (--port /
+// VIDEO_ENGINE_PORT, exit 5 when the range is busy), and temporary errors are retried per chunk. Lines: PROGRESS <n>, STAGE <text>, RESUME,
+// RETRY, PORT, DONE; the last line of a failed run is "ERROR <reason>".
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {bundle} from '@remotion/bundler';
-import {ensureBrowser, renderMedia, renderStill, selectComposition} from '@remotion/renderer';
-
+import {ensureBrowser, renderStill, selectComposition} from '@remotion/renderer';
+import {PermanentError, checkAssets, reservePort, sweepStaleTemp} from './render-guard.mjs';
+import {renderResumable} from './render-loop.mjs';
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const args = process.argv.slice(2);
 const flag = (n, d) => { const i = args.indexOf(n); return i >= 0 ? args[i + 1] : d; };
@@ -18,7 +28,7 @@ const fail = (msg, code = 1) => { console.error(`ERROR ${msg}`); process.exit(co
 
 const manifestPath = flag('--manifest');
 if (!manifestPath) fail('--manifest is required');
-const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
+let manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
 
 // ---- gate: template support ----------------------------------------------------------------------------------------------------------
 const registry = fs.readFileSync(path.join(root, 'src/templates/registry.ts'), 'utf8');
@@ -31,45 +41,79 @@ const stillsDir = flag('--stills');
 if (!outPath && !stillsDir) fail('--out or --stills is required');
 const concurrency = Number(flag('--concurrency', String(Math.max(1, Math.min(3, os.cpus().length - 1)))));
 const publicSrc = flag('--public');
+const framesBase = flag('--frames-dir');
+const chunkSize = Math.max(30, Number(flag('--chunk', '600')));
 
 // A private public dir per run: the engine's fonts plus this job's audio, so parallel renders never share files.
+// Leftovers of renders that were killed (no cleanup ran) are removed first; only folders idle for 24 h, never a running render's.
+sweepStaleTemp();
 const work = fs.mkdtempSync(path.join(os.tmpdir(), 'video-engine-'));
 const publicDir = path.join(work, 'public');
 fs.cpSync(path.join(root, 'public'), publicDir, {recursive: true});
-if (publicSrc && fs.existsSync(publicSrc)) fs.cpSync(publicSrc, publicDir, {recursive: true});
+if (publicSrc && fs.existsSync(publicSrc)) {
+  // The frame store can sit inside the job folder: never copy it (or the voice cache) into the bundle's public dir.
+  fs.cpSync(publicSrc, publicDir, {recursive: true, filter: (src) => !['frames', 'voice'].includes(path.basename(src)) || path.dirname(src) !== path.resolve(publicSrc)});
+}
 
+const log = (line) => console.log(line);
+
+if (args.includes('--port')) process.env.VIDEO_ENGINE_PORT = flag('--port');
 try {
   const browserExecutable = process.env.VIDEO_ENGINE_BROWSER || undefined;
   if (!browserExecutable) await ensureBrowser();
-  console.log('PROGRESS 1');
-  const serveUrl = await bundle({entryPoint: path.join(root, 'src/index.ts'), publicDir});
-  console.log('PROGRESS 5');
+  log('PROGRESS 1');
+  log('STAGE Validating assets');
+  const assetProblems = checkAssets(manifest, publicDir);
+  if (assetProblems.length) throw new PermanentError(`ASSETS_MISSING ${assetProblems.slice(0, 5).join('; ')}${assetProblems.length > 5 ? ` (+${assetProblems.length - 5} more)` : ''}`, 4);
+  // Cinematic 3D only (any other style passes through untouched): compile the scenes with their real timings, then let Blender pre-render the
+  // backgrounds of the few scenes where it helps (stills only with --plates). Neither step can fail the render: problems fall back per scene.
+  let framesFrom = 5;
+  if (manifest.visualStyle === 'cinematic_3d_experimental') {
+    // loaded only here (they import the TypeScript compiler sources), so every other style runs exactly as before
+    const {prepareManifest} = await import('./direct.mjs');
+    const {renderPlates} = await import('./blender.mjs');
+    manifest = prepareManifest(manifest, publicDir, log);
+    if (!stillsDir || args.includes('--plates')) {
+      const cacheDir = framesBase ? path.join(framesBase, 'plates') : path.join(work, 'plates');
+      let shown = 1;
+      const res = await renderPlates(manifest, {publicDir, cacheDir, log, progress: (f) => { const p = 1 + Math.floor(f * 34); if (p !== shown) { shown = p; log(`PROGRESS ${p}`); } }});
+      manifest = res.manifest;
+      if (res.rendered) framesFrom = 36;
+    }
+  }
+  const serveUrl = await bundle({entryPoint: path.join(root, 'src/index.ts'), publicDir, outDir: path.join(work, 'bundle')});
+  log(`PROGRESS ${framesFrom}`);
   const chromiumOptions = {gl: 'angle'};
-  const composition = await selectComposition({serveUrl, id: 'ChapterVideo', inputProps: {manifest}, browserExecutable, chromiumOptions});
 
   if (stillsDir) {
+    const {port, release} = await reservePort();
+    const composition = await selectComposition({serveUrl, id: 'ChapterVideo', inputProps: {manifest}, browserExecutable, chromiumOptions, port});
     fs.mkdirSync(stillsDir, {recursive: true});
     const at = Number(flag('--at', '0.65'));
     let start = 0;
     for (const s of manifest.scenes) {
       const frame = Math.min(composition.durationInFrames - 1, start + Math.round(s.durationInFrames * at));
-      await renderStill({composition, serveUrl, frame, output: path.join(stillsDir, `${s.id}-${s.template}.png`), inputProps: {manifest}, browserExecutable, chromiumOptions});
+      await renderStill({composition, serveUrl, frame, output: path.join(stillsDir, `${s.id}-${s.template}.png`), inputProps: {manifest}, browserExecutable, chromiumOptions, port});
       start += s.durationInFrames;
     }
-    console.log('PROGRESS 100');
+    release();
+    log('PROGRESS 100');
   } else {
-    fs.mkdirSync(path.dirname(outPath), {recursive: true});
-    let last = -1;
-    await renderMedia({
-      composition, serveUrl, codec: 'h264', imageFormat: 'png', crf: 20, pixelFormat: 'yuv420p', audioCodec: 'aac', audioBitrate: '192k',
-      outputLocation: outPath, inputProps: {manifest}, browserExecutable, chromiumOptions, concurrency, timeoutInMilliseconds: 240000,
-      onProgress: ({progress}) => { const p = 5 + Math.floor(progress * 94); if (p !== last) { last = p; console.log(`PROGRESS ${p}`); } },
+    await renderResumable({
+      root, work, serveUrl, compositionId: 'ChapterVideo', inputProps: {manifest}, manifest, publicDir, publicSrc,
+      framesBase, scope: flag('--scope', ''), outPath, chunkSize, concurrency, jpegQuality: 92, encodeOpts: {crf: 20},
+      browserExecutable, chromiumOptions, log, framesFrom,
     });
-    console.log('PROGRESS 100');
-    console.log(`DONE ${outPath} ${fs.statSync(outPath).size}`);
+    log('PROGRESS 100');
+    log(`DONE ${outPath} ${fs.statSync(outPath).size}`);
   }
 } catch (e) {
-  fail(String(e && e.message ? e.message : e).split('\n')[0].slice(0, 300), 2);
+  fs.rmSync(work, {recursive: true, force: true});
+  fail(String(e && e.message ? e.message : e).split('\n')[0].slice(0, 300), e?.exitCode ?? 2);
 } finally {
   fs.rmSync(work, {recursive: true, force: true});
 }
+
+// An abandoned Remotion call (see render-loop.mjs) can keep a 240 s timer or a spare browser alive after the work is done; the caller
+// (Laravel) waits for this process to exit, so leave at most 3 s after the end. Unref: a clean exit happens earlier.
+setTimeout(() => process.exit(process.exitCode ?? 0), 3000).unref();

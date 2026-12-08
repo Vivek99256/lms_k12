@@ -1,0 +1,299 @@
+{
+  "version": 2,
+  "idea": "A model car travels between two towers on a studio floor while a clock dial adjusts speed to show that higher speed means less time.",
+  "env": "studio",
+  "transition": "fade",
+  "objects": [
+    {
+      "id": "c1",
+      "type": "prop",
+      "prop": "car",
+      "variant": "full",
+      "pos": [-6, 0, 0],
+      "size": 1.2,
+      "color": "red",
+      "label": "Trip",
+      "show": {
+        "s": 1,
+        "dt": 0.1
+      }
+    },
+    {
+      "id": "t1",
+      "type": "prop",
+      "prop": "house",
+      "pos": [-6, 0, -2],
+      "size": 1.5,
+      "color": "wood",
+      "label": "Delhi",
+      "show": {
+        "s": 3,
+        "dt": 0.1
+      }
+    },
+    {
+      "id": "t2",
+      "type": "prop",
+      "prop": "house",
+      "pos": [6, 0, -2],
+      "size": 1.5,
+      "color": "white",
+      "label": "Jaipur",
+      "show": {
+        "s": 3,
+        "dt": 0.2
+      }
+    },
+    {
+      "id": "clk",
+      "type": "prop",
+      "prop": "clock",
+      "pos": [-2, 3, -3],
+      "size": 1.5,
+      "color": "amber",
+      "label": "7 hrs",
+      "show": {
+        "s": 4,
+        "dt": 0.5
+      }
+    },
+    {
+      "id": "clk2",
+      "type": "prop",
+      "prop": "clock",
+      "pos": [2, 3, -3],
+      "size": 1.5,
+      "color": "teal",
+      "label": "4.7 hrs",
+      "show": {
+        "s": 5,
+        "dt": 0.5
+      }
+    }
+  ],
+  "camera": [
+    {
+      "at": {
+        "s": 0
+      },
+      "focus": [
+        "all"
+      ],
+      "angle": "high",
+      "dist": "wide",
+      "move": "ease",
+      "fov": 45
+    },
+    {
+      "at": {
+        "s": 1,
+        "dt": 4.7
+      },
+      "focus": [
+        "c1"
+      ],
+      "angle": "front",
+      "dist": "medium",
+      "move": "ease",
+      "fov": 45
+    },
+    {
+      "at": {
+        "s": 3
+      },
+      "focus": [
+        "c1",
+        "t1",
+        "t2"
+      ],
+      "angle": "three_quarter",
+      "dist": "medium",
+      "move": "ease",
+      "fov": 50
+    },
+    {
+      "at": {
+        "s": 3,
+        "dt": 7.7
+      },
+      "focus": [
+        "t1"
+      ],
+      "angle": "left",
+      "dist": "close",
+      "move": "ease",
+      "fov": 45
+    },
+    {
+      "at": {
+        "s": 4,
+        "dt": 6.4
+      },
+      "focus": [
+        "clk"
+      ],
+      "angle": "front",
+      "dist": "close",
+      "move": "ease",
+      "fov": 40
+    },
+    {
+      "at": {
+        "s": 5,
+        "dt": 6.6
+      },
+      "focus": [
+        "clk2"
+      ],
+      "angle": "front",
+      "dist": "close",
+      "move": "ease",
+      "fov": 40
+    },
+    {
+      "at": {
+        "s": 6,
+        "dt": 6.4
+      },
+      "focus": [
+        "all"
+      ],
+      "angle": "high",
+      "dist": "wide",
+      "move": "ease",
+      "fov": 55
+    },
+    {
+      "at": {
+        "s": 6,
+        "dt": 12.1
+      },
+      "focus": [
+        "c1"
+      ],
+      "angle": "front",
+      "dist": "medium",
+      "move": "ease",
+      "fov": 50
+    },
+    {
+      "at": {
+        "s": 7,
+        "dt": 2.9
+      },
+      "focus": [
+        "all"
+      ],
+      "angle": "front",
+      "dist": "wide",
+      "move": "ease",
+      "fov": 50
+    }
+  ],
+  "guide": [
+    {
+      "at": {
+        "s": 0
+      },
+      "pose": "think",
+      "emote": "wonder",
+      "slot": "right",
+      "look": "camera"
+    },
+    {
+      "at": {
+        "s": 2
+      },
+      "pose": "explain",
+      "emote": "happy",
+      "slot": "right",
+      "look": "camera"
+    },
+    {
+      "at": {
+        "s": 3
+      },
+      "pose": "point",
+      "target": "c1",
+      "emote": "neutral",
+      "slot": "off",
+      "look": "object"
+    },
+    {
+      "at": {
+        "s": 6
+      },
+      "pose": "nod",
+      "emote": "proud",
+      "slot": "left",
+      "look": "camera"
+    }
+  ],
+  "events": [
+    {
+      "at": {
+        "s": 4,
+        "dt": 0.1
+      },
+      "target": "c1",
+      "do": "move",
+      "to": [
+        6,
+        0,
+        0
+      ],
+      "dur": 3.0
+    },
+    {
+      "at": {
+        "s": 5,
+        "dt": 0.1
+      },
+      "target": "c1",
+      "do": "move",
+      "to": [
+        -6,
+        0,
+        0
+      ],
+      "dur": 0.1
+    },
+    {
+      "at": {
+        "s": 5,
+        "dt": 0.5
+      },
+      "target": "c1",
+      "do": "move",
+      "to": [
+        6,
+        0,
+        0
+      ],
+      "dur": 1.8
+    },
+    {
+      "at": {
+        "s": 6,
+        "dt": 1.0
+      },
+      "target": "clk2",
+      "do": "pulse"
+    }
+  ],
+  "covers": [
+    {
+      "concept": "Equations express scientific relationships",
+      "objects": [
+        "c1",
+        "t1",
+        "t2",
+        "clk",
+        "clk2"
+      ],
+      "at": {
+        "s": 6
+      }
+    }
+  ]
+}

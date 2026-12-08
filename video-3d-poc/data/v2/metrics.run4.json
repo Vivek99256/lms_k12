@@ -1,0 +1,290 @@
+{
+ "models": [
+  "gemini-2.5-flash",
+  "gemini-3.5-flash-lite"
+ ],
+ "fallbacks": [],
+ "parallel": 2,
+ "wallSeconds": 25.357,
+ "results": [
+  {
+   "id": "s6",
+   "ok": true,
+   "models": [
+    "gemini-2.5-flash"
+   ],
+   "finalModel": "gemini-2.5-flash",
+   "attempts": 2,
+   "firstTryOk": false,
+   "errorsByType": {
+    "camera": 3
+   },
+   "ms": 12522,
+   "tokens": {
+    "prompt": 7569,
+    "output": 2791,
+    "thought": 0
+   },
+   "lastErrors": []
+  },
+  {
+   "id": "s8",
+   "ok": true,
+   "models": [
+    "gemini-2.5-flash"
+   ],
+   "finalModel": "gemini-2.5-flash",
+   "attempts": 5,
+   "firstTryOk": false,
+   "errorsByType": {
+    "unknown-field": 2,
+    "bad-reference-or-enum": 3,
+    "camera": 2,
+    "other": 2,
+    "motion-density": 2
+   },
+   "ms": 13170,
+   "tokens": {
+    "prompt": 29396,
+    "output": 7357,
+    "thought": 0
+   },
+   "lastErrors": []
+  },
+  {
+   "id": "s12",
+   "ok": true,
+   "models": [
+    "gemini-2.5-flash"
+   ],
+   "finalModel": "gemini-2.5-flash",
+   "attempts": 4,
+   "firstTryOk": false,
+   "errorsByType": {
+    "shape-or-range": 1,
+    "camera": 3,
+    "other": 2,
+    "bad-reference-or-enum": 1
+   },
+   "ms": 11845,
+   "tokens": {
+    "prompt": 18280,
+    "output": 3803,
+    "thought": 0
+   },
+   "lastErrors": []
+  },
+  {
+   "id": "s9",
+   "ok": true,
+   "models": [
+    "gemini-2.5-flash"
+   ],
+   "finalModel": "gemini-2.5-flash",
+   "attempts": 6,
+   "firstTryOk": false,
+   "errorsByType": {
+    "camera": 5,
+    "overlap": 1,
+    "other": 1,
+    "motion-density": 2
+   },
+   "ms": 12830,
+   "tokens": {
+    "prompt": 45112,
+    "output": 10260,
+    "thought": 0
+   },
+   "lastErrors": []
+  }
+ ],
+ "calls": [
+  {
+   "purpose": "scene:s8:try0",
+   "model": "gemini-2.5-flash",
+   "cached": true,
+   "ms": 0,
+   "originalMs": 5880,
+   "promptTokens": 3013,
+   "outputTokens": 1113,
+   "thoughtTokens": 0,
+   "totalTokens": 4126
+  },
+  {
+   "purpose": "scene:s8:try1",
+   "model": "gemini-2.5-flash",
+   "cached": true,
+   "ms": 0,
+   "originalMs": 4693,
+   "promptTokens": 4352,
+   "outputTokens": 1270,
+   "thoughtTokens": 0,
+   "totalTokens": 5622
+  },
+  {
+   "purpose": "scene:s8:try2",
+   "model": "gemini-2.5-flash",
+   "cached": true,
+   "ms": 0,
+   "originalMs": 4838,
+   "promptTokens": 5687,
+   "outputTokens": 1294,
+   "thoughtTokens": 0,
+   "totalTokens": 6981
+  },
+  {
+   "purpose": "scene:s6:try0",
+   "model": "gemini-2.5-flash",
+   "cached": false,
+   "ms": 6405,
+   "attempt": 0,
+   "promptTokens": 3068,
+   "outputTokens": 1316,
+   "thoughtTokens": 0,
+   "totalTokens": 4384
+  },
+  {
+   "purpose": "scene:s8:try3",
+   "model": "gemini-2.5-flash",
+   "cached": false,
+   "ms": 6975,
+   "attempt": 0,
+   "promptTokens": 7241,
+   "outputTokens": 1777,
+   "thoughtTokens": 0,
+   "totalTokens": 9018
+  },
+  {
+   "purpose": "scene:s6:try1",
+   "model": "gemini-2.5-flash",
+   "cached": false,
+   "ms": 6104,
+   "attempt": 0,
+   "promptTokens": 4501,
+   "outputTokens": 1475,
+   "thoughtTokens": 0,
+   "totalTokens": 5976
+  },
+  {
+   "purpose": "scene:s9:try0",
+   "model": "gemini-2.5-flash",
+   "cached": true,
+   "ms": 0,
+   "originalMs": 7037,
+   "promptTokens": 3125,
+   "outputTokens": 1537,
+   "thoughtTokens": 0,
+   "totalTokens": 4662
+  },
+  {
+   "purpose": "scene:s9:try1",
+   "model": "gemini-2.5-flash",
+   "cached": true,
+   "ms": 0,
+   "originalMs": 5074,
+   "promptTokens": 4725,
+   "outputTokens": 1616,
+   "thoughtTokens": 0,
+   "totalTokens": 6341
+  },
+  {
+   "purpose": "scene:s9:try2",
+   "model": "gemini-2.5-flash",
+   "cached": true,
+   "ms": 0,
+   "originalMs": 5813,
+   "promptTokens": 6460,
+   "outputTokens": 1697,
+   "thoughtTokens": 0,
+   "totalTokens": 8157
+  },
+  {
+   "purpose": "scene:s8:try4",
+   "model": "gemini-2.5-flash",
+   "cached": false,
+   "ms": 6132,
+   "attempt": 0,
+   "promptTokens": 9103,
+   "outputTokens": 1903,
+   "thoughtTokens": 0,
+   "totalTokens": 11006
+  },
+  {
+   "purpose": "scene:s12:try0",
+   "model": "gemini-2.5-flash",
+   "cached": true,
+   "ms": 0,
+   "originalMs": 4388,
+   "promptTokens": 3052,
+   "outputTokens": 809,
+   "thoughtTokens": 0,
+   "totalTokens": 3861
+  },
+  {
+   "purpose": "scene:s9:try3",
+   "model": "gemini-2.5-flash",
+   "cached": false,
+   "ms": 4229,
+   "attempt": 0,
+   "promptTokens": 8447,
+   "outputTokens": 1724,
+   "thoughtTokens": 0,
+   "totalTokens": 10171
+  },
+  {
+   "purpose": "scene:s12:try1",
+   "model": "gemini-2.5-flash",
+   "cached": false,
+   "ms": 3585,
+   "attempt": 0,
+   "promptTokens": 4019,
+   "outputTokens": 987,
+   "thoughtTokens": 0,
+   "totalTokens": 5006
+  },
+  {
+   "purpose": "scene:s12:try2",
+   "model": "gemini-2.5-flash",
+   "cached": false,
+   "ms": 3306,
+   "attempt": 0,
+   "promptTokens": 5071,
+   "outputTokens": 1003,
+   "thoughtTokens": 0,
+   "totalTokens": 6074
+  },
+  {
+   "purpose": "scene:s9:try4",
+   "model": "gemini-2.5-flash",
+   "cached": false,
+   "ms": 4284,
+   "attempt": 0,
+   "promptTokens": 10233,
+   "outputTokens": 1803,
+   "thoughtTokens": 0,
+   "totalTokens": 12036
+  },
+  {
+   "purpose": "scene:s12:try3",
+   "model": "gemini-2.5-flash",
+   "cached": false,
+   "ms": 4940,
+   "attempt": 0,
+   "promptTokens": 6138,
+   "outputTokens": 1004,
+   "thoughtTokens": 0,
+   "totalTokens": 7142
+  },
+  {
+   "purpose": "scene:s9:try5",
+   "model": "gemini-2.5-flash",
+   "cached": false,
+   "ms": 4291,
+   "attempt": 0,
+   "promptTokens": 12122,
+   "outputTokens": 1883,
+   "thoughtTokens": 0,
+   "totalTokens": 14005
+  }
+ ]
+}

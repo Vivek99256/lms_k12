@@ -261,21 +261,30 @@ export function VideoProjectStep({
               ? 'The video plan could not be written'
               : project.failedStage === 'voice'
                 ? 'The voice-over could not be generated'
-                : 'The video could not be generated'}
+                : project.failedStage === 'store'
+                  ? 'The video was made but could not be saved'
+                  : 'The video could not be generated'}
           </p>
           <p className="mt-1 text-sm text-rose-800">{project.errorMessage || 'Something went wrong.'}</p>
           {canCreate ? (
             <div className="mt-3 flex flex-wrap gap-2">
               <Button
                 type="button"
-                disabled={busy !== null || (project.failedStage !== 'plan' && !renderAvailable)}
+                // Saving a finished video needs the database, not the render engine, so only that retry ignores renderAvailable.
+                disabled={busy !== null || (project.failedStage !== 'plan' && project.failedStage !== 'store' && !renderAvailable)}
                 onClick={() =>
                   run('retry', () => (project.failedStage === 'plan' ? retryVideoPlan(project.id) : startVideoRender(project.id)))
                 }
                 className="rounded-xl bg-rose-600 text-white hover:bg-rose-700"
               >
                 {busy === 'retry' ? <Loader2 size={14} className="mr-1.5 animate-spin" /> : <RefreshCw size={14} className="mr-1.5" />}
-                {project.failedStage === 'plan' ? 'Try again' : project.failedStage === 'voice' ? 'Try again (scenes already voiced are kept)' : 'Try again (the voice-over is kept)'}
+                {project.failedStage === 'plan'
+                  ? 'Try again'
+                  : project.failedStage === 'voice'
+                    ? 'Try again (scenes already voiced are kept)'
+                    : project.failedStage === 'store'
+                      ? 'Save the video again (no re-rendering)'
+                      : 'Try again (the voice-over is kept)'}
               </Button>
               {project.failedStage !== 'plan' ? (
                 <Button type="button" variant="outline" disabled={busy !== null} onClick={() => run('reopen', () => reopenVideoPlan(project.id))} className="rounded-xl">

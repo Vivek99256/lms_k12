@@ -1,0 +1,428 @@
+{
+  "version": 1,
+  "module": "projectile_model",
+  "params": {
+    "speed": 28,
+    "angle": 38,
+    "rope": 68,
+    "flightSeconds": 5.8
+  },
+  "guidePlacement": {
+    "pos": [
+      0,
+      0,
+      0
+    ],
+    "yaw": 1.1
+  },
+  "camera": [
+    {
+      "at": {
+        "s": 0,
+        "dt": 0
+      },
+      "pos": {
+        "abs": [
+          4.2,
+          1.7,
+          8.2
+        ]
+      },
+      "look": [
+        0.7,
+        1.4,
+        0
+      ],
+      "fov": 44
+    },
+    {
+      "at": {
+        "s": 1,
+        "dt": 1.9
+      },
+      "pos": {
+        "abs": [
+          2.6,
+          1.3,
+          5.8
+        ]
+      },
+      "look": [
+        0.9,
+        1.35,
+        0
+      ],
+      "fov": 38
+    },
+    {
+      "at": {
+        "s": 1,
+        "dt": 3
+      },
+      "pos": {
+        "rel": "ball",
+        "off": [
+          -5,
+          -0.3,
+          8
+        ]
+      },
+      "look": "ball",
+      "fov": 40
+    },
+    {
+      "at": {
+        "s": 1,
+        "dt": 4.2
+      },
+      "pos": {
+        "rel": "ball",
+        "off": [
+          -12,
+          0.5,
+          15
+        ]
+      },
+      "look": "ball",
+      "fov": 36
+    },
+    {
+      "at": {
+        "s": 1,
+        "dt": 6.2
+      },
+      "pos": {
+        "abs": [
+          32,
+          2,
+          24
+        ]
+      },
+      "look": "ball",
+      "fov": 40
+    },
+    {
+      "at": {
+        "s": 2,
+        "dt": 0.6
+      },
+      "pos": {
+        "abs": [
+          58,
+          3,
+          22
+        ]
+      },
+      "look": "ball",
+      "fov": 38
+    },
+    {
+      "at": {
+        "s": 2,
+        "dt": 1.44
+      },
+      "pos": {
+        "abs": [
+          58,
+          3,
+          22
+        ]
+      },
+      "look": "ball",
+      "fov": 38
+    },
+    {
+      "at": {
+        "s": 2,
+        "dt": 1.45
+      },
+      "pos": {
+        "rel": "ball",
+        "off": [
+          -7,
+          1.2,
+          16
+        ]
+      },
+      "look": "ball",
+      "fov": 38
+    },
+    {
+      "at": {
+        "s": 3,
+        "dt": 0.2
+      },
+      "pos": {
+        "rel": "ball",
+        "off": [
+          8,
+          2.5,
+          15
+        ]
+      },
+      "look": "ball",
+      "fov": 38
+    },
+    {
+      "at": {
+        "s": 3,
+        "dt": 2.45
+      },
+      "pos": {
+        "abs": [
+          -13,
+          3.4,
+          25
+        ]
+      },
+      "look": [
+        25,
+        7.5,
+        0
+      ],
+      "fov": 52
+    },
+    {
+      "at": {
+        "s": 4,
+        "dt": 0
+      },
+      "pos": {
+        "abs": [
+          -11,
+          3.2,
+          23
+        ]
+      },
+      "look": [
+        25,
+        7.5,
+        0
+      ],
+      "fov": 50
+    },
+    {
+      "at": {
+        "s": 5,
+        "dt": 0
+      },
+      "pos": {
+        "abs": [
+          10,
+          7,
+          34
+        ]
+      },
+      "look": [
+        34,
+        8,
+        0
+      ],
+      "fov": 46
+    },
+    {
+      "at": {
+        "s": 5,
+        "dt": 3
+      },
+      "pos": {
+        "abs": [
+          44,
+          8,
+          38
+        ]
+      },
+      "look": [
+        46,
+        6,
+        0
+      ],
+      "fov": 44
+    },
+    {
+      "at": {
+        "s": 6,
+        "dt": 0
+      },
+      "pos": {
+        "abs": [
+          4.8,
+          2.2,
+          9.2
+        ]
+      },
+      "look": [
+        0.4,
+        1.4,
+        0
+      ],
+      "fov": 42
+    },
+    {
+      "at": {
+        "s": 6,
+        "dt": 6
+      },
+      "pos": {
+        "abs": [
+          4,
+          2,
+          8
+        ]
+      },
+      "look": [
+        0.5,
+        1.45,
+        0
+      ],
+      "fov": 38
+    }
+  ],
+  "guide": [
+    {
+      "at": {
+        "s": 1,
+        "dt": 5.4
+      },
+      "pose": "idle",
+      "look": "ball",
+      "emote": "wonder"
+    },
+    {
+      "at": {
+        "s": 3,
+        "dt": 0
+      },
+      "pose": "explain",
+      "look": "camera",
+      "emote": "neutral"
+    },
+    {
+      "at": {
+        "s": 4,
+        "dt": 0
+      },
+      "pose": "point",
+      "look": "object",
+      "target": [
+        35,
+        14,
+        0
+      ],
+      "emote": "happy"
+    },
+    {
+      "at": {
+        "s": 5,
+        "dt": 0
+      },
+      "pose": "present",
+      "look": "object",
+      "target": [
+        6,
+        3,
+        0
+      ],
+      "emote": "neutral"
+    },
+    {
+      "at": {
+        "s": 5,
+        "dt": 2.6
+      },
+      "pose": "point",
+      "look": "object",
+      "target": [
+        68,
+        4,
+        0
+      ],
+      "emote": "neutral"
+    },
+    {
+      "at": {
+        "s": 6,
+        "dt": 0
+      },
+      "pose": "explain",
+      "look": "camera",
+      "emote": "happy"
+    },
+    {
+      "at": {
+        "s": 6,
+        "dt": 4.8
+      },
+      "pose": "wave",
+      "look": "camera",
+      "emote": "happy"
+    }
+  ],
+  "events": [
+    {
+      "at": {
+        "s": 1,
+        "dt": 2.6
+      },
+      "kind": "hit"
+    },
+    {
+      "at": {
+        "s": 2,
+        "dt": 1.45
+      },
+      "kind": "replay_freeze",
+      "value": 0.5
+    },
+    {
+      "at": {
+        "s": 2,
+        "dt": 2
+      },
+      "kind": "show_complexity"
+    },
+    {
+      "at": {
+        "s": 3,
+        "dt": 0.6
+      },
+      "kind": "hide_complexity"
+    },
+    {
+      "at": {
+        "s": 3,
+        "dt": 0.3
+      },
+      "kind": "model_morph",
+      "value": 2.4
+    },
+    {
+      "at": {
+        "s": 3,
+        "dt": 2.7
+      },
+      "kind": "loop_model"
+    },
+    {
+      "at": {
+        "s": 4,
+        "dt": 0.6
+      },
+      "kind": "show_forces"
+    },
+    {
+      "at": {
+        "s": 4,
+        "dt": 1.4
+      },
+      "kind": "show_angle"
+    },
+    {
+      "at": {
+        "s": 5,
+        "dt": 0.3
+      },
+      "kind": "spotlight_ball"
+    }
+  ]
+}
