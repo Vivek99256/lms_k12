@@ -6,7 +6,7 @@
   "type": "module",
   "scripts": {
     "typecheck": "tsc --noEmit",
-    "test": "node --test scripts/frame-store.test.mjs scripts/render-guard.test.mjs scripts/blender.test.mjs scripts/hybrid-regression.test.mjs src/motion/line.test.ts src/motion/motion.test.ts src/motion/derive.test.ts src/motion/family.test.ts src/intro/concept.test.ts src/cinematic3d/validate2.test.ts src/cinematic3d/compile/compile.test.ts",
+    "test": "node --test scripts/frame-store.test.mjs scripts/render-guard.test.mjs scripts/blender.test.mjs scripts/hybrid-regression.test.mjs src/motion/line.test.ts src/motion/motion.test.ts src/motion/derive.test.ts src/motion/family.test.ts src/intro/concept.test.ts src/lib/beat-items.test.ts src/cinematic3d/validate2.test.ts src/cinematic3d/compile/compile.test.ts",
     "hybrid:check": "node scripts/hybrid-regression.mjs",
     "check": "node scripts/check.mjs",
     "studio": "remotion studio src/index.ts",

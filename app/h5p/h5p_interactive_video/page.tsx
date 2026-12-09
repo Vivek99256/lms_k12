@@ -5,7 +5,7 @@ import { friendlyError } from '@/lib/user-messages';
 import { Suspense, useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { ExternalLink, Eye, Pencil, Plus, Search, Trash2, Video } from 'lucide-react';
+import { ClipboardCheck, ExternalLink, Eye, Pencil, Plus, Search, Trash2, Video } from 'lucide-react';
 import {
   deleteVideo,
   fetchVideos,
@@ -256,6 +256,14 @@ function InteractiveVideoListContent() {
                               </Link>
                               {!isStudent ? (
                                 <>
+                                  <Link
+                                    href={`/h5p/h5p_interactive_video/${video.id}?${contextQuery}&mode=assessment`}
+                                    className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 text-slate-500 transition hover:bg-slate-50 hover:text-[#4f46e5]"
+                                    title="Open as assessment (questions cannot be skipped)"
+                                    aria-label="Open video as assessment"
+                                  >
+                                    <ClipboardCheck className="h-4 w-4" />
+                                  </Link>
                                   <Link
                                     href={`/h5p/h5p_interactive_video/${video.id}/edit?${contextQuery}`}
                                     className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 text-slate-500 transition hover:bg-slate-50 hover:text-[#4f46e5]"

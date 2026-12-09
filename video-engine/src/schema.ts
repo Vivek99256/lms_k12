@@ -1,5 +1,6 @@
 // The manifest Laravel writes for one render: the approved plan's scenes with the REAL audio timings. Nothing here names a chapter.
-export type Beat = {frame: number; action: string}; // scene-relative start frame of an animation step
+/** Scene-relative start frame of an animation step. `items` (optional) names the 1-based items of the template's main list this step reveals; `reveal` (optional, knowledge checks) marks the step where the answer is shown. */
+export type Beat = {frame: number; action: string; items?: number[]; reveal?: boolean};
 export type Sentence = {text: string; startFrame: number; endFrame: number; words?: {word: string; start: number; end: number}[]}; // scene-relative, from the real audio (word times in seconds, Cinematic 3D only)
 
 /**
@@ -20,6 +21,8 @@ export type SceneManifest = {
   template: string;
   params: Record<string, unknown>;
   onScreenText: string[];
+  /** Optional. false hides the live callout ribbon (a scene that has no on-screen text of its own); absent keeps the previous behaviour. */
+  ribbon?: boolean;
   beats: Beat[];
   sentences: Sentence[];
   durationInFrames: number;

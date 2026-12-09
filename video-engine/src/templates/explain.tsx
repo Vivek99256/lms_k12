@@ -4,7 +4,7 @@ import React from 'react';
 import {C, accent} from '../lib/theme';
 import {fitSize, list, pairs, str, useScene} from '../components/scene';
 import {Arrow, Card, Dot, Layer, Tag, Text} from '../components/ui';
-import {Cube3D, SceneIllustration3D, Sphere3D} from '../components/Visuals3D';
+import {Cube3D, SceneIllustration3D, Sphere3D, hasIllustration} from '../components/Visuals3D';
 import {LineMotionDemo, hasLineDemo} from './line-demo';
 import {ConceptIntroScene} from '../intro/ConceptIntroScene';
 
@@ -12,7 +12,7 @@ import {ConceptIntroScene} from '../intro/ConceptIntroScene';
 export const ConceptIntro: React.FC = ConceptIntroScene;
 
 export const EquationWalkthrough: React.FC = () => {
-  const {params, startOf, appear, frame, fps, scene, currentBeatAction, activeSentence} = useScene();
+  const {params, startOf, appear, frame, fps, scene, currentBeatAction, activeSentence, focus} = useScene();
   const expr = str(params.expression);
   const terms = pairs(params.terms).slice(0, 6);
   const n = terms.length;
@@ -29,7 +29,12 @@ export const EquationWalkthrough: React.FC = () => {
   const starts = terms.map((_, i) => startOf(i, n));
   const chars = Array.from(expr);
   const cardW = Math.floor((1728 - 28 * (n - 1)) / Math.max(1, n));
-  const activeIdx = Math.min(n - 1, Math.floor((activeSentence / Math.max(1, scene.sentences.length)) * n));
+  const litTerms = focus ? focus.slots.filter((s) => s >= 0 && s < n) : [];
+  const activeIdx = focus ? (litTerms.length ? litTerms[litTerms.length - 1] : -1) : Math.min(n - 1, Math.floor((activeSentence / Math.max(1, scene.sentences.length)) * n));
+  const caption = focus ? focus.action : currentBeatAction;
+  const mentionsTerm = (i: number) => caption.toLowerCase().includes(parsed[i].symbol.toLowerCase()) || caption.toLowerCase().includes(parsed[i].name.toLowerCase());
+  // The caption is shown only when it says something the term cards do not already say.
+  const showCaption = caption.trim() !== '' && !parsed.some((t, i) => t.note.trim().toLowerCase() === caption.trim().toLowerCase() || (i === activeIdx && t.name !== '' && t.name.toLowerCase() === caption.trim().toLowerCase()));
 
   return (
     <>
@@ -49,7 +54,7 @@ export const EquationWalkthrough: React.FC = () => {
       {parsed.map((t, i) => {
         const p = appear(starts[i]);
         const a = accent(i);
-        const on = frame >= starts[i] && (i === activeIdx || frame < starts[i] + fps * 3);
+        const on = focus ? litTerms.includes(i) : frame >= starts[i] && (i === activeIdx || frame < starts[i] + fps * 3);
         return (
           <Card
             key={i}
@@ -70,16 +75,12 @@ export const EquationWalkthrough: React.FC = () => {
           </Card>
         );
       })}
-      {/* Visual Example Strip below terms so later comparison examples (elephant vs mouse, speed=d/t) animate visually */}
-      <Card x={180} y={645} w={1560} h={150} opacity={appear(10)} fill="rgba(255,255,255,0.12)" border="rgba(124,140,255,0.5)" style={{display: 'flex', alignItems: 'center', gap: 36, padding: '8px 34px', backdropFilter: 'blur(8px)'}}>
-        <SceneIllustration3D hint={`${expr} ${scene.title} ${currentBeatAction}`} frame={frame} fps={fps} size={150} primary={C.amber} secondary={C.teal} />
-        <div style={{flex: 1}}>
-          <Text size={19} weight={800} color={C.amber}>IN ACTION</Text>
-          <Text size={fitSize(currentBeatAction || `${expr} shows how quantities relate.`, 28, 20, 68)} weight={700} color={C.white}>
-            {currentBeatAction || `${expr} shows how these quantities work together.`}
-          </Text>
-        </div>
-      </Card>
+      {showCaption && caption.trim() !== '' ? (
+        <Card x={180} y={655} w={1560} h={120} opacity={appear(starts[Math.max(0, activeIdx)] ?? 10)} fill="rgba(255,255,255,0.12)" border="rgba(124,140,255,0.5)" style={{display: 'flex', alignItems: 'center', gap: 28, padding: '8px 34px'}}>
+          {activeIdx >= 0 && parsed[activeIdx] ? <Text size={26} weight={800} color={accent(activeIdx).solid}>{parsed[activeIdx].symbol}</Text> : null}
+          <Text size={fitSize(caption, 32, 22, 64)} weight={700} color={C.white}>{caption}</Text>
+        </Card>
+      ) : null}
     </>
   );
 };
@@ -129,7 +130,7 @@ export const RealLifeExample: React.FC = () => {
 };
 
 export const LabeledDiagram: React.FC = () => {
-  const {params, startOf, appear, frame, fps, activeSentence, scene, currentBeatAction} = useScene();
+  const {params, startOf, appear, frame, fps, activeSentence, scene, currentBeatAction, focus} = useScene();
   const subject = str(params.subject);
   const parts = pairs(params.parts).slice(0, 6);
   const n = parts.length;
@@ -144,7 +145,8 @@ export const LabeledDiagram: React.FC = () => {
     const k = group.findIndex((x) => x.i === i);
     return {isLeft, y: slotY(k, group.length)};
   };
-  const activePart = Math.min(n - 1, Math.floor((activeSentence / Math.max(1, scene.sentences.length)) * n));
+  const litParts = focus ? focus.slots.filter((s) => s >= 0 && s < n) : [];
+  const activePart = focus ? (litParts.length ? litParts[litParts.length - 1] : -1) : Math.min(n - 1, Math.floor((activeSentence / Math.max(1, scene.sentences.length)) * n));
 
   return (
     <>
@@ -223,7 +225,7 @@ export const ExperimentDemo: React.FC = () => {
 };
 
 export const AnimatedIllustration: React.FC = () => {
-  const {params, startOf, appear, frame, fps, activeSentence, scene} = useScene();
+  const {params, startOf, appear, frame, fps, activeSentence, scene, focus} = useScene();
   const subject = str(params.subject);
   const items = pairs(params.items).slice(0, 5);
   const n = items.length;
@@ -235,7 +237,8 @@ export const AnimatedIllustration: React.FC = () => {
   const k = Math.min(n - 2, Math.floor(seg));
   const f = seg - Math.floor(seg);
   const cxOf = (i: number) => 96 + gap * i + gap / 2;
-  const focusIdx = Math.min(n - 1, Math.floor((activeSentence / Math.max(1, scene.sentences.length)) * n));
+  const litItems = focus ? focus.slots.filter((s) => s >= 0 && s < n) : [];
+  const focusIdx = focus ? (litItems.length ? litItems[litItems.length - 1] : -1) : Math.min(n - 1, Math.floor((activeSentence / Math.max(1, scene.sentences.length)) * n));
 
   return (
     <>
@@ -252,15 +255,16 @@ export const AnimatedIllustration: React.FC = () => {
         const p = appear(starts[i]);
         const bob = Math.sin((frame + i * 17) / 14) * 7 * p;
         const a = accent(i);
-        const on = i === focusIdx;
+        const on = focus ? litItems.includes(i) : i === focusIdx;
+        const picture = hasIllustration(`${it.label} ${it.note}`);
         return (
           <div key={i} style={{position: 'absolute', left: cxOf(i) - gap / 2 + 12, top: 315 + (1 - p) * 38 + bob, width: gap - 24, textAlign: 'center', opacity: p, transform: `scale(${on ? 1.05 : 0.96})`}}>
             <div style={{display: 'flex', justifyContent: 'center'}}>
               <div style={{width: 215, height: 215, borderRadius: 108, background: on ? 'rgba(255,255,255,0.96)' : 'rgba(255,255,255,0.12)', border: `4px solid ${on ? C.amber : a.solid}`, boxShadow: on ? `0 18px 36px ${a.solid}66` : '0 10px 22px rgba(0,0,0,0.28)', display: 'flex', alignItems: 'center', justifyContent: 'center'}}>
-                <SceneIllustration3D hint={`${it.label} ${it.note}`} frame={frame} fps={fps} size={160} primary={a.solid} secondary={C.amber} />
+                {picture ? <SceneIllustration3D hint={`${it.label} ${it.note}`} frame={frame} fps={fps} size={160} primary={a.solid} secondary={C.amber} /> : <Text size={fitSize(it.label, 64, 34, 5)} weight={800} color={on ? C.ink : C.white} align="center">{it.label}</Text>}
               </div>
             </div>
-            <Text size={fitSize(it.label, 32, 22, 20)} weight={800} color={C.white} align="center" style={{marginTop: 18}}>{it.label}</Text>
+            {picture ? <Text size={fitSize(it.label, 32, 22, 20)} weight={800} color={C.white} align="center" style={{marginTop: 18}}>{it.label}</Text> : null}
             {it.note ? <Text size={fitSize(it.note, 23, 18, 56)} weight={500} color="#C7D2FE" align="center" style={{marginTop: 6}}>{it.note}</Text> : null}
           </div>
         );

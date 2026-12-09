@@ -300,6 +300,11 @@ export function causeEffect(b: Builder, cause: string, effects: string[], src: s
   });
 }
 
+const NUM_WORDS = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve', 'thirteen', 'fourteen', 'fifteen', 'sixteen', 'seventeen', 'eighteen', 'nineteen', 'twenty'];
+/** How an option written with digits is SPOKEN ("-3/5" -> "minus three by five"), so a narrated answer matches an option written as a number. */
+const spokenForm = (t: string): string =>
+  t.replace(/[−–]/g, '-').replace(/\d+/g, (m) => (Number(m) <= 20 ? ` ${NUM_WORDS[Number(m)]} ` : m)).replace(/-(?=\s*[a-z0-9])/g, ' minus ').replace(/\//g, ' by ');
+
 /** Question with options on pedestals; the verdict is shown only if the narration itself gives the answer. */
 export function quiz(b: Builder, question: string, options: string[], answer: number, src: string): void {
   const opts = options.slice(0, 4);
@@ -322,7 +327,7 @@ export function quiz(b: Builder, question: string, options: string[], answer: nu
   let vs = 0, bestD = 0;
   for (let j = half; j <= b.S; j++) {
     const st = new Set(tokens(b.sc.sentences[j - 1].text));
-    const sc = (t: string) => tokens(t).filter((x) => st.has(x)).length;
+    const sc = (t: string) => [...new Set([...tokens(t), ...tokens(spokenForm(t))])].filter((x) => st.has(x)).length;
     const wrong = Math.max(0, ...opts.filter((_, i) => i !== answer).map(sc));
     const d = sc(opts[answer] ?? '') - wrong;
     if (d > bestD) { bestD = d; vs = j; }
