@@ -97,6 +97,11 @@ test('quiz: the verdict is drawn only when the narration itself states the answe
   assert.ok(silent.report.notes.some((n) => n.includes('does not state the answer')));
 });
 
+test('quiz: an option written as a number matches the answer when it is spoken in words', () => {
+  const r = compileScene(mk('q3', 'knowledge_check', {question: 'Which of these is a rational number?', options: ['7/0', '-3/5', 'pi'], answer_index: 1}, ['Which of these is a rational number?', 'Think about it for a moment.', 'The answer is minus three by five.', 'Seven by zero is not allowed.']));
+  assert.ok(r.spec!.events.some((e) => e.do === 'color' && e.color === 'green'), 'the spoken answer turns the numeric option green');
+});
+
 test('fallbacks are reported with a reason, never silent, and still animate', () => {
   const r = compileScene(mk('x1', 'something_new', {}, ['An unusual scene about rivers and farms.', 'Rivers carry water to farms.', 'Farms grow food for the village.']));
   assert.ok(r.spec);

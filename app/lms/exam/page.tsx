@@ -3419,7 +3419,9 @@ export function ExamOperationsScreen({ scopedExamType }: ExamOperationsScreenPro
 
             <div
               ref={scopeScrollRef}
-              className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-7 py-6"
+              // relative: the sr-only checkboxes inside are absolutely positioned; without a positioned scroll parent,
+              // focusing one on click scrolls the whole overflow-hidden dialog instead of this list.
+              className="relative min-h-0 flex-1 overflow-y-auto overscroll-contain px-7 py-6"
             >
               {createExamStep === 1 ? (
                 <>

@@ -5,6 +5,7 @@ import {CauseEffect, Cycle, ProcessFlow, Timeline} from './flow';
 import {Comparison, MisconceptionFix, ModelSimplification, WhiteboardSort} from './compare';
 import {AnimatedIllustration, ConceptIntro, EquationWalkthrough, ExperimentDemo, LabeledDiagram, RealLifeExample} from './explain';
 import {GraphTrend, KnowledgeCheck, Recap} from './check';
+import {MathModel} from './math-model';
 
 export const TEMPLATES: Record<string, React.FC> = {
   concept_intro: ConceptIntro,
@@ -24,4 +25,5 @@ export const TEMPLATES: Record<string, React.FC> = {
   knowledge_check: KnowledgeCheck,
   recap: Recap,
   animated_illustration: AnimatedIllustration,
+  math_model: MathModel,
 };

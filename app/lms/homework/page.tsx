@@ -296,8 +296,8 @@ function StudentHomeworkForm() {
     return () => { cancelled = true; };
   }, [fromChapters, subject, standard, selectedChapterIds, selectedQuestionTypeIds]);
 
-  // standard|subject only matter once a chapter narrows the list; without one the original unscoped list is used.
-  const paperScopeKey = paperChapterId ? [paperChapterId, standard, subject].join("|") : "";
+  // Papers are always limited to the selected standard and subject; the chapter narrows them further when chosen.
+  const paperScopeKey = [paperChapterId, standard, subject].join("|");
 
   useEffect(() => {
     // While the originating chapter is still being matched, wait instead of loading the unscoped list.
@@ -305,12 +305,18 @@ function StudentHomeworkForm() {
     let cancelled = false;
     queueMicrotask(() => {
       if (cancelled) return;
+      // Without a standard and subject there is nothing to scope to; show no papers rather than every paper.
+      if (!standard || !subject) {
+        setExamPapers([]);
+        setExamPapersError("");
+        setExamPapersLoading(false);
+        setSelectedExamPaperId("");
+        return;
+      }
       setExamPapersLoading(true);
       setExamPapersError("");
       const [chapterId] = paperScopeKey.split("|");
-      // The chapter id alone identifies the paper's chapter; also pinning standard/subject hid papers whose own
-      // standard/subject differ from the teacher's class selection.
-      listHomeworkExamPapers(chapterId ? { chapterId } : {})
+      listHomeworkExamPapers({ standardId: standard, subjectId: subject, ...(chapterId ? { chapterId } : {}) })
         .then((rows) => {
           if (cancelled) return;
           setExamPapers(rows);
@@ -328,7 +334,7 @@ function StudentHomeworkForm() {
         .finally(() => { if (!cancelled) setExamPapersLoading(false); });
     });
     return () => { cancelled = true; };
-  }, [fromExamPaper, contextPending, paperScopeKey]);
+  }, [fromExamPaper, contextPending, paperScopeKey, standard, subject]);
 
   useEffect(() => {
     let cancelled = false;
@@ -632,24 +638,16 @@ function StudentHomeworkForm() {
   return (
     <RequireStaff>
       <main className="mx-auto  space-y-5 p-4 sm:p-6">
-        {/* Page header */}
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <h1 className="text-2xl font-bold text-slate-900">Student homework</h1>
-            <p className="mt-0.5 text-sm text-slate-500">
-              Search students by class and assign homework
-            </p>
+        {/* The sub-tab bar above already names this screen, so there is no page heading. */}
+        {success ? (
+          <div
+            role="status"
+            className="flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-2 text-sm font-medium text-emerald-700"
+          >
+            <CheckCircle2 className="size-4 shrink-0 text-emerald-500" />
+            {success}
           </div>
-          {success ? (
-            <div
-              role="status"
-              className="flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-2 text-sm font-medium text-emerald-700"
-            >
-              <CheckCircle2 className="size-4 shrink-0 text-emerald-500" />
-              {success}
-            </div>
-          ) : null}
-        </div>
+        ) : null}
 
         {/* Error banner */}
         {error ? (
@@ -663,16 +661,8 @@ function StudentHomeworkForm() {
         ) : null}
 
         {/* ── Step 1: Assign to ── */}
-        <section className="rounded-2xl border border-slate-200 bg-white shadow-sm">
-          {/* Section header */}
-          <div className="flex items-center gap-3 border-b border-slate-100 px-5 py-4">
-            <div className="flex size-7 items-center justify-center rounded-lg bg-indigo-100">
-              <span className="text-xs font-bold text-indigo-700">1</span>
-            </div>
-            <h2 className="text-sm font-bold text-slate-700">Select class &amp; assign to</h2>
-          </div>
-
-          <div className="p-5 space-y-5">
+        <section className="rounded-2xl bg-white">
+          <div className="space-y-5">
             {/* Same segmented control the Assignment, Worksheet and Project screens use. */}
             <StudentScopeToggle value={scope} onChange={changeScope} name="homework-scope" />
 
@@ -721,13 +711,6 @@ function StudentHomeworkForm() {
 
             {/* Homework details card */}
             <section className="rounded-2xl border border-slate-200 bg-white shadow-sm">
-              <div className="flex items-center gap-3 border-b border-slate-100 px-5 py-4">
-                <div className="flex size-7 items-center justify-center rounded-lg bg-amber-100">
-                  <span className="text-xs font-bold text-amber-700">2</span>
-                </div>
-                <h2 className="text-sm font-bold text-slate-700">Homework details</h2>
-              </div>
-
               <div className="space-y-5 p-5">
                 <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
                   {/* Title */}
@@ -1056,7 +1039,7 @@ function StudentHomeworkForm() {
                           className="h-11 w-full max-w-xl appearance-none rounded-xl border border-emerald-200 bg-white px-4 pr-10 text-sm text-slate-700 outline-none transition focus:border-emerald-500 focus:ring-2 focus:ring-emerald-100 disabled:cursor-not-allowed disabled:bg-slate-100 disabled:text-slate-400"
                         >
                           <option value="">
-                            {examPapersLoading ? "Loading homework papers…" : examPapers.length === 0 ? (paperChapterId ? "No homework papers for this chapter" : "No homework papers available") : "Select a homework paper"}
+                            {examPapersLoading ? "Loading homework papers…" : examPapers.length === 0 ? (!standard || !subject ? "Select a standard and subject first" : paperChapterId ? "No homework papers for this chapter" : "No homework papers for this standard and subject") : "Select a homework paper"}
                           </option>
                           {examPapers.map((paper) => (
                             <option key={paper.id} value={paper.id}>{examPaperLabel(paper)}</option>
@@ -1169,29 +1152,13 @@ function StudentHomeworkForm() {
 
             {/* ── Step 3: Student selection ── */}
             <section className="rounded-2xl border border-slate-200 bg-white shadow-sm">
-              <div className="flex items-center gap-3 border-b border-slate-100 px-5 py-4">
-                <div
-                  className={`flex size-7 items-center justify-center rounded-lg ${
-                    assignToAll ? "bg-violet-100" : "bg-indigo-100"
-                  }`}
-                >
-                  <span
-                    className={`text-xs font-bold ${
-                      assignToAll ? "text-violet-700" : "text-indigo-700"
-                    }`}
-                  >
-                    3
-                  </span>
-                </div>
-                <h2 className="text-sm font-bold text-slate-700">
-                  {assignToAll ? "Confirm class assignment" : "Select students"}
-                </h2>
-                {!assignToAll && selected.size > 0 && (
-                  <span className="ml-auto rounded-full bg-indigo-100 px-2.5 py-0.5 text-xs font-bold text-indigo-700">
+              {!assignToAll && selected.size > 0 && (
+                <div className="flex justify-end px-5 pt-4">
+                  <span className="rounded-full bg-indigo-100 px-2.5 py-0.5 text-xs font-bold text-indigo-700">
                     {selected.size} selected
                   </span>
-                )}
-              </div>
+                </div>
+              )}
 
               <div className="p-5">
                 {/* ALL STUDENTS MODE */}
