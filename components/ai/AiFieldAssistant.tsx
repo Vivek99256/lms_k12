@@ -259,6 +259,10 @@ export function AiFieldAssistant({
         headers: {
           "Content-Type": "application/json",
           ...(session ? { Authorization: `Bearer ${session.token}` } : {}),
+          // A selection, not a grant: the server checks both against the token. Used only when the Intelligence
+          // API gateway is switched on for field edits (AI_GATEWAY_FIELD_EDIT); otherwise they are ignored.
+          ...(session?.instituteId ? { "X-MCP-Institute-Id": session.instituteId } : {}),
+          ...(session?.userId ? { "X-MCP-User-Id": session.userId } : {}),
         },
         signal: controller.signal,
         body: JSON.stringify({
