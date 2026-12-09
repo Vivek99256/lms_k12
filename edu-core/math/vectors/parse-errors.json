@@ -1,0 +1,27 @@
+{
+  "description": "Inputs that must not parse. expect.code is the first error code; pos is the offset the error points at.",
+  "vectors": [
+    { "id": "empty", "source": "", "expect": { "code": "empty" } },
+    { "id": "blank", "source": "   ", "expect": { "code": "empty" } },
+    { "id": "dangling-plus", "source": "2 +", "expect": { "code": "unexpected_end" } },
+    { "id": "unclosed", "source": "(2 + 3", "expect": { "code": "unclosed_bracket", "pos": 0 } },
+    { "id": "extra-close", "source": "2 + 3)", "expect": { "code": "unexpected_token", "pos": 5 } },
+    { "id": "mismatched", "source": "(2 + 3]", "expect": { "code": "mismatched_bracket", "pos": 6 } },
+    { "id": "bad-char", "source": "2 @ 3", "expect": { "code": "unexpected_char", "pos": 2 } },
+    { "id": "ratio-colon", "source": "3 : 4", "expect": { "code": "unsupported_ratio" } },
+    { "id": "function", "source": "sin(x)", "expect": { "code": "unsupported_function" } },
+    { "id": "prose-word", "source": "2 and 3", "expect": { "code": "unexpected_word" } },
+    { "id": "two-numbers", "source": "2 3", "expect": { "code": "unexpected_token" } },
+    { "id": "letter-then-digit", "source": "x2", "expect": { "code": "ambiguous" } },
+    { "id": "sqrt-power-ambiguous", "source": "√x²", "expect": { "code": "ambiguous" } },
+    { "id": "empty-brackets", "source": "()", "expect": { "code": "unexpected_token" } },
+    { "id": "two-decimal-points", "source": "1.2.3", "expect": { "code": "unexpected_token" } },
+    { "id": "bad-subscript", "source": "x_", "expect": { "code": "bad_subscript" } },
+    { "id": "relation-in-brackets", "source": "(a = b)", "expect": { "code": "relation_in_group" } },
+    { "id": "unclosed-bar", "source": "|x", "expect": { "code": "unclosed_bar" } },
+    { "id": "dangling-caret", "source": "x^", "expect": { "code": "unexpected_end" } },
+    { "id": "double-relation", "source": "2 = = 3", "expect": { "code": "unexpected_token" } },
+    { "id": "long-word", "source": "abcde", "expect": { "code": "unexpected_word" } },
+    { "id": "sqrt-nothing", "source": "√", "expect": { "code": "unexpected_end" } }
+  ]
+}

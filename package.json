@@ -10,7 +10,9 @@
     "typecheck": "tsc --noEmit",
     "test": "node --import tsx --test \"lib/**/*.test.ts\" \"lib/**/*.test.tsx\" \"packages/**/*.test.ts\"",
     "intelligence:types": "node scripts/intelligence-client-types.mjs",
-    "intelligence:types:check": "node scripts/intelligence-client-types.mjs --check"
+    "intelligence:types:check": "node scripts/intelligence-client-types.mjs --check",
+    "lint:edu": "eslint -c eslint.edu.config.mjs edu-core voice-engine && node voice-engine/tests/lint_python.mjs",
+    "test:edu": "node --test edu-core/ voice-engine/tests/"
   },
   "dependencies": {
     "@ai-sdk/google": "^4.0.28",

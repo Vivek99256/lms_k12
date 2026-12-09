@@ -1,0 +1,5 @@
+{
+  "note": "Golden hashes of the legacy English path at the start of Phase 1 (HEAD of student_workflow). Female voice, base speed 0.91, 4 threads, Indic Tiny TTS English, onnxruntime 1.20.1 CPU. Audio hashes are machine-specific; the plan hash is not.",
+  "planJsonMd5": "1d9fbc3c6dfa396061853c46fc9eee47",
+  "wavMd5": {"s1": "6cd5a36aa6526a2357f3b3cd6072adf5", "s2": "0156ac032094a7910f3e600bb49cba45", "s3": "a7bd8fd415479d1421f8c235ed161fe3"}
+}
