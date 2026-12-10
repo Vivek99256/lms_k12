@@ -6,11 +6,8 @@ import { buildSessionContext, createAuthHeaders } from '@/lib/erp-client';
 import { API_BASE_URL } from '@/app/components/utils/api_url';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
-import { Badge } from '@/components/ui/badge';
 import {
   LoaderCircle,
   Upload,
@@ -19,6 +16,7 @@ import {
   CheckCircle2,
   FileSpreadsheet,
   RotateCcw,
+  SlidersHorizontal,
   ListChecks,
   CheckCheck,
   RefreshCw,
@@ -31,6 +29,8 @@ import MatchFieldsBoard, { type MatchField } from './MatchFieldsBoard';
 import StepTabs, { type StepTab } from './StepTabs';
 import AlertBanner from './AlertBanner';
 import MetricTile from './MetricTile';
+import SetDefaultsStep from './SetDefaultsStep';
+import RowIssuesTable, { type RowIssue } from './RowIssuesTable';
 
 type ImportTable = { table_name: string; display_table_name: string; is_customized_table: number };
 type TableField = { field: string; display_field: string; is_required: number };
@@ -45,6 +45,7 @@ type ImportResult = {
   totalOverwiteRecordArray: number[];
   totalSkipRecordArray: number[];
   successCount: number;
+  rowIssues?: RowIssue[];
 };
 
 type MatchResult = {
@@ -285,22 +286,26 @@ export default function ImportDataPage() {
     if (fileInputRef.current) fileInputRef.current.value = '';
   };
 
-  const totalMapped = Object.values(fieldMapping).filter((v) => v !== '0').length;
-
   return (
     <main className="min-h-screen p-4 sm:p-6">
       <div className="mx-auto  space-y-6">
         <div className="flex items-center justify-between">
           <div>
-            <h1 className="text-2xl font-bold text-slate-950">Import data</h1>
+            <h1 className="text-2xl font-bold text-slate-950">Data Ingestion</h1>
             <p className="mt-1 text-sm text-slate-500">Upload a CSV or Excel file to bulk-import data into an ERP module.</p>
           </div>
-          {step > 1 && (
-            <Button variant="outline" onClick={handleReset} className="gap-2">
-              <RotateCcw className="size-4" />
-              Start over
+          <div className="flex items-center gap-2">
+            {step > 1 && (
+              <Button variant="outline" onClick={handleReset} className="gap-2">
+                <RotateCcw className="size-4" />
+                Start over
+              </Button>
+            )}
+            <Button variant="outline" onClick={() => router.push('/general/fields_configuration')} className="gap-2">
+              <SlidersHorizontal className="size-4" />
+              Field settings
             </Button>
-          )}
+          </div>
         </div>
 
         {error && (
@@ -489,80 +494,19 @@ export default function ImportDataPage() {
         )}
 
         {step === 3 && parseResult && (
-          <div className="space-y-6">
-            <Card className="bg-white shadow-sm">
-              <CardHeader className="border-b">
-                <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Step 3</p>
-                <CardTitle className="mt-1 flex items-center gap-2 text-xl">
-                  Set defaults
-
-                  <Badge variant="secondary" className="ml-2">{parseResult.totalRows} rows detected</Badge>
-                  <Badge variant="outline" className="ml-1">{totalMapped}/{parseResult.csvHeaderFields.length} mapped</Badge>
-                </CardTitle>
-              </CardHeader>
-              <CardContent className="p-0">
-                <div className="overflow-x-auto">
-                  <Table>
-                    <TableHeader>
-                      <TableRow>
-                        <TableHead className="w-[80px]">#</TableHead>
-                        <TableHead>CSV column</TableHead>
-                        <TableHead>Sample value</TableHead>
-                        <TableHead className="w-[200px]">Map to field</TableHead>
-                        <TableHead className="w-[180px]">Default value</TableHead>
-                      </TableRow>
-                    </TableHeader>
-                    <TableBody>
-                      {parseResult.csvHeaderFields.map((header, idx) => (
-                        <TableRow key={idx}>
-                          <TableCell className="font-mono text-xs text-slate-500">{idx + 1}</TableCell>
-                          <TableCell className="font-medium">{header}</TableCell>
-                          <TableCell className="max-w-[200px] truncate text-xs text-slate-600">
-                            {parseResult.csvData[0]?.[idx] ?? '—'}
-                          </TableCell>
-                          <TableCell>
-                            <Select
-                              value={fieldMapping[idx] ?? '0'}
-                              onValueChange={(val) => { if (val) setFieldMapping((prev) => ({ ...prev, [idx]: val })); }}
-                            >
-                              <SelectTrigger className="h-9">
-                                <SelectValue placeholder="Skip (don't import)" />
-                              </SelectTrigger>
-                              <SelectContent>
-                                <SelectItem value="0">-- skip --</SelectItem>
-                                {parseResult.tableFields.map((field) => (
-                                  <SelectItem key={field.field} value={field.field}>
-                                    {field.display_field} {field.is_required ? '*' : ''}
-                                  </SelectItem>
-                                ))}
-                              </SelectContent>
-                            </Select>
-                          </TableCell>
-                          <TableCell>
-                            <Input
-                              className="h-9 text-xs"
-                              placeholder="Optional default..."
-                              value={customText[idx] ?? ''}
-                              onChange={(e) => setCustomText((prev) => ({ ...prev, [idx]: e.target.value }))}
-                            />
-                          </TableCell>
-                        </TableRow>
-                      ))}
-                    </TableBody>
-                  </Table>
-                </div>
-                <div className="flex items-center justify-between border-t px-4 py-3">
-                  <Button variant="ghost" onClick={() => setStep(2)} className="gap-2">
-                    <ArrowLeft className="size-4" /> Back
-                  </Button>
-                  <Button onClick={handleProcess} disabled={processing} className="gap-2 bg-indigo-600 hover:bg-indigo-700">
-                    {processing ? <LoaderCircle className="size-4 animate-spin" /> : <Upload className="size-4" />}
-                    {processing ? 'Importing…' : 'Import data'}
-                  </Button>
-                </div>
-              </CardContent>
-            </Card>
-          </div>
+          <SetDefaultsStep
+            totalRows={parseResult.totalRows}
+            headers={parseResult.csvHeaderFields}
+            sampleRow={parseResult.csvData[0]}
+            tableFields={parseResult.tableFields}
+            mapping={fieldMapping}
+            customText={customText}
+            processing={processing}
+            onMappingChange={(idx, field) => setFieldMapping((prev) => ({ ...prev, [idx]: field }))}
+            onCustomTextChange={(idx, value) => setCustomText((prev) => ({ ...prev, [idx]: value }))}
+            onBack={() => setStep(2)}
+            onImport={handleProcess}
+          />
         )}
 
         {step === 4 && importResult && (
@@ -584,13 +528,17 @@ export default function ImportDataPage() {
 
               {importResult.totalFailedRecordCount > 0 && (
                 <div className="mt-4">
-                  <AlertBanner variant="error" title={`Failed: ${importResult.totalFailedRecordCount} records`}>
-                    {importResult.totalFailedRecordArray.length > 0
-                      ? `Row numbers: [${importResult.totalFailedRecordArray.join(', ')}]`
-                      : 'See the source file for details.'}
+                  <AlertBanner variant="error" title={`${importResult.totalFailedRecordCount} rows were not imported`}>
+                    {importResult.rowIssues?.length
+                      ? 'The reason for each row is listed below.'
+                      : importResult.totalFailedRecordArray.length > 0
+                        ? `Row numbers: [${importResult.totalFailedRecordArray.join(', ')}]`
+                        : 'See the source file for details.'}
                   </AlertBanner>
                 </div>
               )}
+
+              <RowIssuesTable issues={importResult.rowIssues ?? []} />
 
               {importResult.failedFields && importResult.failedFields.length > 0 && (
                 <div className="mt-4">

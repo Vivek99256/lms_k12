@@ -7,7 +7,7 @@ import {
   CirclePlus, ClipboardCheck, FileClock, FileText, GraduationCap, LayoutDashboard,
   LayoutTemplate, Lightbulb, LogOut, Map as MapIcon, Menu, MessageSquareText,
   MessagesSquare, Plug, Rocket, Server, Share2, Shield, ShieldCheck,
-  Network, SlidersHorizontal, Smartphone, UserPlus, Waypoints, Workflow,
+  Network, Smartphone, Upload, UserPlus, Waypoints, Workflow,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
@@ -128,7 +128,7 @@ const menuDisplayLabels: Record<string, string> = {
   'Event Bus': 'Activity feed',
   'Version Docs': 'Version docs',
   'Add Process': 'Add process',
-  'Fields Configuration': 'Field settings',
+  'Fields Configuration': 'Data ingestion',
   'Mobile App Rights': 'Mobile app rights',
   'Role Access': 'Roles & access',
   'Platform Administration': 'Platform administration',
@@ -191,7 +191,7 @@ const platformSetupIcons: Record<string, LucideIcon> = {
   'Implementation': Rocket,
   'Onboarding': UserPlus,
   'Add Process': CirclePlus,
-  'Fields Configuration': SlidersHorizontal,
+  'Fields Configuration': Upload,
   'Group-wise Rights': ShieldCheck,
   'Individual Rights': UserPlus,
   'Role Access': ShieldCheck,
@@ -269,7 +269,9 @@ export default function Header({
     'Implementation': '/general/implementation_management',
     'Onboarding': '/general/onboarding',
     'Add Process': '/general/add_process',
-    'Fields Configuration': '/general/fields_configuration',
+    // The menu entry is now "Data ingestion" (Import data). Fields Configuration is
+    // reached from the "Field settings" button on that page.
+    'Fields Configuration': '/import-data',
     'Group-wise Rights': '/general/groupwise_rights',
     'Individual Rights': '/general/individual_rights',
     'Role Access': '/general/role_access',
