@@ -1,0 +1,22 @@
+{
+  "about": "Two real components side by side, timed to narration cues, with emphasis and a camera move. English.",
+  "lang": "en-IN",
+  "narration": [
+    {"text": "Three quarters is more than two thirds.", "start": 0.8, "end": 3.4, "cues": [{"id": "models", "tokenIndex": 0}]},
+    {"text": "We can check it by adding fractions with a common denominator.", "start": 4.2, "end": 8.0, "cues": [{"id": "sum", "tokenIndex": 3}]},
+    {"text": "Look at the sum on the right.", "start": 8.8, "end": 10.6, "cues": [{"id": "look", "tokenIndex": 2}]}
+  ],
+  "tailSeconds": 1.5,
+  "scene": {
+    "version": 2,
+    "layout": {"preset": "split"},
+    "background": "paper",
+    "captions": "word",
+    "lang": "en-IN",
+    "panels": [
+      {"id": "models", "component": "maths.fraction_model", "region": "left", "params": {"fractions": ["3/4", "2/3"], "kind": "circle"}, "enter": {"cue": "models"}, "transition": {"type": "fade", "ms": 500}},
+      {"id": "sum", "component": "maths.typeset", "region": "right", "params": {"expr": "3/4 + 2/3 = 17/12"}, "enter": {"cue": "sum"}, "transition": {"type": "slide-right", "ms": 600}, "emphasis": [{"at": {"cue": "look"}, "kind": "glow", "ms": 1200}]}
+    ],
+    "camera": [{"at": {"cue": "look"}, "focus": "sum", "zoom": 1.5, "ms": 900}]
+  }
+}

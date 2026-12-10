@@ -1,0 +1,19 @@
+{
+  "about": "A catalogue template embedded as a panel next to a v2 component (legacy.scene).",
+  "lang": "en-IN",
+  "narration": [
+    {"text": "First the water is heated, then it turns to steam.", "start": 0.8, "end": 4.2, "cues": []},
+    {"text": "Compare the two parts on the right.", "start": 5.0, "end": 7.4, "cues": [{"id": "parts", "tokenIndex": 3}]}
+  ],
+  "tailSeconds": 1.5,
+  "scene": {
+    "version": 2,
+    "layout": {"preset": "split-wide-left"},
+    "background": "paper",
+    "captions": "word",
+    "panels": [
+      {"id": "flow", "component": "legacy.scene", "region": "left", "params": {"template": "process_flow", "params": {"steps": ["Heat the water", "It boils", "Steam rises", "Steam cools"]}}, "enter": {"sentence": 0}, "transition": {"type": "none"}},
+      {"id": "parts", "component": "maths.fraction_model", "region": "right", "params": {"fractions": ["1/2", "3/4"], "kind": "bar"}, "enter": {"cue": "parts"}}
+    ]
+  }
+}

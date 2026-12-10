@@ -1,0 +1,15 @@
+{
+  "id": "07-hindi-gujarati", "title": "Gujarati and Hindi text rendering (wording pending native review)",
+  "scenes": [
+    {"lang": "hi-IN", "voice": "female",
+     "narration": "{{cue:h}}परिमेय संख्या। {{cue:b}}वह संख्या जिसे p/q के रूप में लिखा जा सकता है, परिमेय संख्या कहलाती है। {{cue:c}}हर शून्य नहीं होना चाहिए।",
+     "scene": {"version": 2, "layout": {"preset": "full"}, "background": "board", "captions": "word", "lang": "hi-IN",
+       "panels": [{"id": "w", "component": "board.write", "params": {"lines": [{"text": "परिमेय संख्याएँ", "scale": 1.3, "color": "blue", "at": {"cue": "h"}}, {"text": "वह संख्या जिसे p/q के रूप में लिखा जा सके", "at": {"cue": "b"}}, {"text": "क्षेत्रफल, ज्ञान, श्रम, त्रिभुज", "color": "green", "at": {"cue": "c"}}], "marks": [{"kind": "underline", "line": 0, "at": {"cue": "b"}}]}}]}},
+    {"lang": "gu-IN", "voice": "female",
+     "narration": "{{cue:h}}પરિમેય સંખ્યા. {{cue:b}}જે સંખ્યાને p/q સ્વરૂપે લખી શકાય તેને પરિમેય સંખ્યા કહેવાય. {{cue:c}}છેદ શૂન્ય ન હોવો જોઈએ.",
+     "scene": {"version": 2, "layout": {"preset": "stack"}, "background": "paper", "captions": "word", "lang": "gu-IN",
+       "panels": [
+         {"id": "t", "component": "board.text", "region": "top", "params": {"heading": "પરિમેય સંખ્યા", "body": ["જે સંખ્યાને p/q સ્વરૂપે લખી શકાય, જ્યાં q શૂન્ય ન હોય.", "ઉદાહરણ: ક્ષેત્રફળ, જ્ઞાન, શ્રમ અને ત્રિકોણ."], "color": "teal", "enter": {"cue": "h"}}},
+         {"id": "m", "component": "maths.typeset", "region": "bottom", "params": {"expr": "3/4 + 1/4 = 4/4 = 1"}, "enter": {"cue": "c"}, "transition": {"type": "scale", "ms": 500}}]}}
+  ]
+}

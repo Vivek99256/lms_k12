@@ -177,14 +177,42 @@ export function analyze(script, source, P, engine) {
 }
 
 // ---------------------------------------------------------------------------------------------- CLI
+// Two paths. LEGACY (features.multilingual and features.mathSpeech off or absent, language absent or en-IN): the code below the marker, byte-identical output.
+// NEW (a feature is on, or the language is not en-IN): ./analyze-lang.mjs is imported lazily; it needs edu-core next to this folder.
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const [inFile, outFile] = process.argv.slice(2);
   const input = JSON.parse(fs.readFileSync(inFile, 'utf8'));
   const profiles = JSON.parse(fs.readFileSync(path.join(HERE, 'profiles.json'), 'utf8'));
-  const caps = JSON.parse(fs.readFileSync(path.join(HERE, 'capabilities.json'), 'utf8'))['tiny-tts-en-IN'];
-  const result = analyze({scenes: input.scenes}, input.source ?? {}, profiles, {wordTiming: !!caps.wordTiming, intensity: caps.expressionIntensity ?? 1});
-  fs.writeFileSync(outFile, JSON.stringify({engine: 'tiny-tts-en-IN', profilesVersion: profiles.version, ...result}, null, 1));
-  const counts = {};
-  for (const s of result.sentences) counts[s.intent] = (counts[s.intent] ?? 0) + 1;
-  console.log(`plan: ${result.sentences.length} sentences`, JSON.stringify(counts));
+  const capsAll = JSON.parse(fs.readFileSync(path.join(HERE, 'capabilities.json'), 'utf8'));
+  let newPath = false, nl = null;
+  try {
+    nl = (input.features?.multilingual === true || input.features?.mathSpeech === true || !(input.language == null || input.language === '' || input.language === 'en-IN')) ? await import('./analyze-lang.mjs') : null;
+    newPath = nl !== null;
+    // a non-canonical spelling of English ('en', 'English') with both features off is still the legacy path
+    if (nl && !(input.features?.multilingual === true || input.features?.mathSpeech === true)) {
+      const edu = await nl.loadEduCore();
+      if (edu.lang.normaliseLanguageCode(input.language) === 'en-IN') newPath = false;
+    }
+  } catch (e) {
+    console.error(`error[${e.code ?? 'analyze'}]: ${e.message}`);
+    process.exit(1);
+  }
+  if (!newPath) {
+    const caps = capsAll['tiny-tts-en-IN'];
+    const result = analyze({scenes: input.scenes}, input.source ?? {}, profiles, {wordTiming: !!caps.wordTiming, intensity: caps.expressionIntensity ?? 1});
+    fs.writeFileSync(outFile, JSON.stringify({engine: 'tiny-tts-en-IN', profilesVersion: profiles.version, ...result}, null, 1));
+    const counts = {};
+    for (const s of result.sentences) counts[s.intent] = (counts[s.intent] ?? 0) + 1;
+    console.log(`plan: ${result.sentences.length} sentences`, JSON.stringify(counts));
+  } else {
+    let plan;
+    try { plan = await nl.buildNewPlan(input, profiles, capsAll); } catch (e) {
+      console.error(`error[${e.code ?? 'analyze'}]: ${e.message}`);
+      process.exit(1);
+    }
+    fs.writeFileSync(outFile, JSON.stringify(plan, null, 1));
+    const counts = {};
+    for (const s of plan.sentences) counts[s.intent] = (counts[s.intent] ?? 0) + 1;
+    console.log(`plan (${plan.lang}): ${plan.sentences.length} sentences`, JSON.stringify(counts));
+  }
 }

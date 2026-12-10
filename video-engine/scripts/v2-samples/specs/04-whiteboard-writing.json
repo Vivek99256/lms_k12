@@ -1,0 +1,11 @@
+{
+  "id": "04-whiteboard-writing", "title": "Realistic whiteboard writing",
+  "scenes": [{
+    "lang": "en-IN", "voice": "female",
+    "narration": "{{cue:t}}Rational numbers. {{cue:d}}A rational number is a number that can be written as p over q, {{cue:q}}where q is not zero. {{cue:e}}For example, three quarters is a rational number.",
+    "scene": {"version": 2, "layout": {"preset": "full"}, "background": "board", "captions": "word", "lang": "en-IN",
+      "panels": [{"id": "w", "component": "board.write", "params": {
+        "lines": [{"text": "Rational numbers", "scale": 1.3, "color": "blue", "at": {"cue": "t"}}, {"text": "A number that can be written as p/q", "at": {"cue": "d"}}, {"text": "where q is not zero.", "at": {"cue": "q"}}, {"text": "Example: 3/4", "color": "green", "at": {"cue": "e"}}],
+        "marks": [{"kind": "underline", "line": 0, "at": {"cue": "d", "offsetMs": -300}}, {"kind": "circle", "line": 3, "from": 1, "to": 1, "color": "red", "at": {"cue": "e", "offsetMs": 1400}}], "align": "start"}}]}
+  }]
+}

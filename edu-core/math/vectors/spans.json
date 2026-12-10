@@ -1,0 +1,301 @@
+{
+  "description": "findMathSpans. expect lists the `display` of every span in order. `none` vectors are ordinary prose that must NOT be detected as maths. Explicit $...$ spans carry the delimiters inside start/end but not inside display.",
+  "detect": [
+    {
+      "id": "equation",
+      "text": "Solve x + 2 = 13 now.",
+      "expect": [
+        {
+          "display": "x + 2 = 13",
+          "kind": "equation"
+        }
+      ]
+    },
+    {
+      "id": "squares",
+      "text": "We know 3² + 4² = 5².",
+      "expect": [
+        {
+          "display": "3² + 4² = 5²",
+          "kind": "equation"
+        }
+      ]
+    },
+    {
+      "id": "neg-fractions",
+      "text": "So -3/4 + 2/3 = -1/12 is true.",
+      "expect": [
+        {
+          "display": "-3/4 + 2/3 = -1/12",
+          "kind": "equation"
+        }
+      ]
+    },
+    {
+      "id": "neg-product",
+      "text": "Compute (−2) × (−3) = 6 first.",
+      "expect": [
+        {
+          "display": "(−2) × (−3) = 6"
+        }
+      ]
+    },
+    {
+      "id": "vulgar",
+      "text": "Remember ½ + ¼ = ¾ always.",
+      "expect": [
+        {
+          "display": "½ + ¼ = ¾"
+        }
+      ]
+    },
+    {
+      "id": "distributive",
+      "text": "Here a(b + c) = ab + ac holds.",
+      "expect": [
+        {
+          "display": "a(b + c) = ab + ac"
+        }
+      ]
+    },
+    {
+      "id": "abs",
+      "text": "Note |−5| = 5 in general.",
+      "expect": [
+        {
+          "display": "|−5| = 5"
+        }
+      ]
+    },
+    {
+      "id": "mixed-number",
+      "text": "Add 2 1/3 + 1/3 = 8/3 here.",
+      "expect": [
+        {
+          "display": "2 1/3 + 1/3 = 8/3"
+        }
+      ]
+    },
+    {
+      "id": "fraction-alone",
+      "text": "Take the fraction 3/4 of the pie.",
+      "expect": [
+        {
+          "display": "3/4",
+          "kind": "expression"
+        }
+      ]
+    },
+    {
+      "id": "unary-minus-number",
+      "text": "The temperature fell to -3 degrees.",
+      "expect": [
+        {
+          "display": "-3",
+          "kind": "number"
+        }
+      ]
+    },
+    {
+      "id": "inequality",
+      "text": "If x < 5 then stop.",
+      "expect": [
+        {
+          "display": "x < 5",
+          "kind": "inequality"
+        }
+      ]
+    },
+    {
+      "id": "sqrt",
+      "text": "Since √16 = 4 we continue.",
+      "expect": [
+        {
+          "display": "√16 = 4"
+        }
+      ]
+    },
+    {
+      "id": "factorised",
+      "text": "Then x² − 4 = (x − 2)(x + 2) follows.",
+      "expect": [
+        {
+          "display": "x² − 4 = (x − 2)(x + 2)"
+        }
+      ]
+    },
+    {
+      "id": "two-spans",
+      "text": "First x + 2 = 13 and then 3 + 4 = 7.",
+      "expect": [
+        {
+          "display": "x + 2 = 13"
+        },
+        {
+          "display": "3 + 4 = 7"
+        }
+      ]
+    },
+    {
+      "id": "times-sign-x",
+      "text": "Remember 3 x 4 = 12 today.",
+      "expect": [
+        {
+          "display": "3 x 4 = 12"
+        }
+      ]
+    },
+    {
+      "id": "physics-product",
+      "text": "Use v = u + at here.",
+      "expect": [
+        {
+          "display": "v = u + at"
+        }
+      ]
+    },
+    {
+      "id": "hindi-prose",
+      "text": "x + 2 = 13 का मान ज्ञात करें",
+      "expect": [
+        {
+          "display": "x + 2 = 13"
+        }
+      ]
+    },
+    {
+      "id": "gujarati-prose",
+      "text": "ધારો કે 2x + 3 = 11 છે",
+      "expect": [
+        {
+          "display": "2x + 3 = 11"
+        }
+      ]
+    },
+    {
+      "id": "mixed-with-words-flagged",
+      "text": "Find 20% of 50 = 10 here.",
+      "expect": [
+        {
+          "display": "50 = 10",
+          "partial": true
+        }
+      ]
+    }
+  ],
+  "none": [
+    "Std 8",
+    "Chapter 1.2",
+    "5-10 minutes",
+    "well-known",
+    "e.g. a fraction",
+    "i.e. a sum",
+    "1. Add the numbers",
+    "2. Subtract them",
+    "Page 12 of 40",
+    "On 12/05/2024 we met",
+    "On 12-05-2024 we met",
+    "Call +91 98765 43210",
+    "the value of x is four",
+    "x is the unknown",
+    "Meet at 10:30 sharp",
+    "The ratio is 2:3",
+    "Version 2.1.3 is out",
+    "Q&A session",
+    "A/B testing",
+    "Use and/or here",
+    "N/A",
+    "Open 24/7 for you",
+    "50% of the students passed",
+    "Mr. X was there",
+    "C++ is a language",
+    "A+ grade",
+    "Rs. 5.50 only",
+    "H2O is water",
+    "x",
+    "Cost is $5 and $10 total",
+    "5 cm + 3 cm = 8 cm",
+    "next -> step",
+    "a -> b",
+    "1,000 students",
+    "10 - 4 apples",
+    "Grade 3 and 4 students",
+    "Lesson 4: fractions",
+    "the 2nd and 3rd rows",
+    "-- note --",
+    "see f(x) in the figure",
+    "Visit www.example.com/a-b/c",
+    "The room is 20 m long",
+    "बच्चों को 5 उदाहरण करें",
+    "આજે 3 સવાલો કરીએ",
+    "R2 + R3 are resistors",
+    "Use an A4 sheet of paper",
+    "Take Q1 and Q2 together",
+    "Mix H2 and O2 in a 2 to 1 ratio"
+  ],
+  "explicit": [
+    {
+      "id": "simple",
+      "text": "Use $x^2$ here.",
+      "expect": [
+        {
+          "start": 4,
+          "end": 9,
+          "display": "x^2",
+          "innerStart": 5,
+          "innerEnd": 8
+        }
+      ]
+    },
+    {
+      "id": "with-spaces-inside",
+      "text": "Let $x_1 + x_2 = 5$ be given",
+      "expect": [
+        {
+          "start": 4,
+          "end": 19,
+          "display": "x_1 + x_2 = 5"
+        }
+      ]
+    },
+    {
+      "id": "currency-is-not-maths",
+      "text": "It costs $5 and $10 today",
+      "expect": []
+    },
+    {
+      "id": "escaped-dollar",
+      "text": "Pay \\$5 and $x$ ok",
+      "expect": [
+        {
+          "display": "x"
+        }
+      ]
+    },
+    {
+      "id": "invalid-explicit-kept",
+      "text": "See $2 +$ there",
+      "expect": [
+        {
+          "display": "2 +",
+          "valid": false,
+          "kind": "invalid"
+        }
+      ]
+    },
+    {
+      "id": "no-auto-inside-explicit",
+      "text": "Say $a + b$ and c + d = e",
+      "expect": [
+        {
+          "display": "a + b",
+          "explicit": true
+        },
+        {
+          "display": "c + d = e",
+          "explicit": false
+        }
+      ]
+    }
+  ]
+}
