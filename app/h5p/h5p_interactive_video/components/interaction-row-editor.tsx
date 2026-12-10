@@ -179,6 +179,25 @@ export function InteractionRowEditor(props: {
             </div>
           </div>
 
+          <InteractionFields row={row} saving={saving} onChange={props.onChange} />
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+/**
+ * The editable fields of one question, without the time and type controls. Shared with the scenario popup
+ * studio so the two screens cannot drift apart on what a valid question looks like.
+ */
+export function InteractionFields(props: {
+  row: InteractionRow;
+  saving: boolean;
+  onChange: (updater: (row: InteractionRow) => InteractionRow) => void;
+}) {
+  const { row, saving } = props;
+  return (
+    <>
           {row.type === 'text_input' ? (
             <div className="grid gap-1.5">
               <Label className="text-slate-700">Title</Label>
@@ -426,8 +445,6 @@ export function InteractionRowEditor(props: {
               {row.errors.correct ? <p className="text-xs text-red-600">{row.errors.correct}</p> : null}
             </div>
           ) : null}
-        </div>
-      ) : null}
-    </div>
+    </>
   );
 }

@@ -1,6 +1,7 @@
 import { API_BASE_URL } from '@/app/components/utils/api_url';
 import type { DragDropImageFit } from '@/lib/h5p/drag-drop-canvas';
 import type { TextActivityType } from '@/lib/h5p/text-activity-markup';
+import type { ScenarioBlockData, WirePoint } from '@/lib/h5p/scenario-hotspots';
 import { getRequestContext, getSyear } from '@/app/course-master/page';
 
 /**
@@ -216,8 +217,16 @@ export interface H5pScenarioPoint {
   scenario_id: number;
   title: string;
   description: string | null;
+  /** Legacy pixels while `coord_unit` is 'px'; the rounded percent otherwise. Use `x_pct` / `y_pct` for converted hotspots. */
   position_x: number;
   position_y: number;
+  /** Percent of the picture (0-100). Null until a teacher saves the hotspot in the popup studio. */
+  x_pct?: number | null;
+  y_pct?: number | null;
+  coord_unit?: 'px' | 'pct' | string;
+  sort_order?: number;
+  /** The popup's content and questions. Absent on servers that predate the popup hotspots. */
+  blocks?: ScenarioBlockData[];
 }
 
 export interface H5pScenario {
@@ -231,6 +240,14 @@ export interface H5pScenario {
   sub_institute_id: number | null;
   created_by?: number | null;
   points?: H5pScenarioPoint[];
+  /** Absent on servers that predate the popup hotspots; treat as published / exploration. */
+  status?: 'draft' | 'published';
+  mode?: 'exploration' | 'assessment';
+  max_attempts?: number;
+  pass_percentage?: number;
+  ai_generated?: boolean;
+  image_width?: number | null;
+  image_height?: number | null;
 }
 
 /** Payload shape the Laravel store/update actions expect in the `points` JSON string. */
@@ -514,6 +531,182 @@ export async function deleteScenario(id: number | string, ctx: H5pContext): Prom
     throw new Error(getApiErrorMessage(raw, 'Couldn’t delete scenario'));
   }
   return { status: true, message: (raw.message as string) || 'Scenario deleted successfully!' };
+}
+
+// --- Popup hotspots: studio, media, AI draft, learner attempts ----------------
+
+/** A scenario and whether this learner's answers are graded by the server (always false for teachers). */
+export async function fetchScenarioDetail(
+  id: number | string,
+  ctx: H5pContext
+): Promise<{ scenario: H5pScenario; serverGraded: boolean }> {
+  const url = buildGetUrl(`/h5p/scenario_based/${id}`, contextParams(ctx));
+  const res = await fetch(url, { headers: authHeaders(), cache: 'no-store' });
+  const raw = await readApiJson(res, 'Couldn’t load scenario');
+  if (!res.ok || !raw.scenario) {
+    throw new Error(getApiErrorMessage(raw, (raw.error as string) || 'Scenario not found'));
+  }
+  return { scenario: raw.scenario as H5pScenario, serverGraded: raw.server_graded === true };
+}
+
+export interface ScenarioStudioPayload {
+  title: string;
+  description: string;
+  status: 'draft' | 'published';
+  mode: 'exploration' | 'assessment';
+  maxAttempts: number;
+  passPercentage: number;
+  aiGenerated: boolean;
+  /** The teacher ticked "I have reviewed this". Required by the server to publish AI-generated content. */
+  teacherReviewed: boolean;
+  points: WirePoint[];
+  image?: File | null;
+}
+
+/** Create (no id) or update a scenario from the popup studio. The server validates everything again. */
+export async function saveScenarioStudio(
+  ctx: H5pContext,
+  payload: ScenarioStudioPayload,
+  id?: number | string
+): Promise<{ id: number; message: string }> {
+  const session = requireSession();
+  const fd = buildFormData({
+    ...(id ? { _method: 'PUT' } : {}),
+    ...contextParams(ctx),
+    sub_institute_id: session.sub_institute_id,
+    user_id: session.user_id,
+    studio: 1,
+    title: payload.title,
+    description: payload.description,
+    status: payload.status,
+    mode: payload.mode,
+    max_attempts: payload.maxAttempts,
+    pass_percentage: payload.passPercentage,
+    ai_generated: payload.aiGenerated ? 1 : 0,
+    teacher_reviewed: payload.teacherReviewed ? 1 : 0,
+    points: JSON.stringify(payload.points),
+  });
+  if (payload.image) fd.append('image', payload.image);
+
+  const res = await fetch(`${API_BASE_URL}/h5p/scenario_based${id ? `/${id}` : ''}`, { method: 'POST', headers: authHeaders(), body: fd });
+  const raw = await readApiJson(res, 'Couldn’t save the scenario');
+  if (!res.ok || !isApiSuccess(raw)) throw new Error(getApiErrorMessage(raw, 'Couldn’t save the scenario'));
+  return { id: Number(raw.id ?? id), message: (raw.message as string) || 'Scenario saved' };
+}
+
+/** Uploads one image, audio or video file for a block; returns the URL to store in it. */
+export async function uploadScenarioMedia(ctx: H5pContext, kind: 'image' | 'audio' | 'video', file: File): Promise<string> {
+  const session = requireSession();
+  const fd = buildFormData({ ...contextParams(ctx), sub_institute_id: session.sub_institute_id, user_id: session.user_id, kind });
+  fd.append('file', file);
+  const res = await fetch(`${API_BASE_URL}/h5p/scenario_based/media`, { method: 'POST', headers: authHeaders(), body: fd });
+  const raw = await readApiJson(res, 'Couldn’t upload the file');
+  if (!res.ok || !isApiSuccess(raw) || typeof raw.url !== 'string') throw new Error(getApiErrorMessage(raw, 'Couldn’t upload the file'));
+  return raw.url;
+}
+
+export interface ScenarioAiDraftResult {
+  title: string;
+  description: string;
+  points: Array<{ title: string; concept: string; x_pct: number | null; y_pct: number | null; blocks: Array<Record<string, unknown>> }>;
+  warnings: string[];
+  positionsSuggested: boolean;
+}
+
+/** A PROPOSAL grounded in the chapter's textbook and concept intelligence. Nothing is saved. */
+export async function requestScenarioAiDraft(
+  ctx: H5pContext,
+  input: { title: string; hotspots: number; image?: File | null }
+): Promise<ScenarioAiDraftResult> {
+  const session = requireSession();
+  const fd = buildFormData({ ...contextParams(ctx), sub_institute_id: session.sub_institute_id, user_id: session.user_id, title: input.title, hotspots: input.hotspots });
+  if (input.image) fd.append('image', input.image);
+  const res = await fetch(`${API_BASE_URL}/h5p/scenario_based/ai-draft`, { method: 'POST', headers: authHeaders(), body: fd });
+  const raw = await readApiJson(res, 'The AI draft failed');
+  const draft = raw.draft as Omit<ScenarioAiDraftResult, 'positionsSuggested'> | undefined;
+  if (!res.ok || !isApiSuccess(raw) || !draft) throw new Error(getApiErrorMessage(raw, 'The AI draft failed'));
+  return { ...draft, positionsSuggested: raw.positions_suggested === true };
+}
+
+export interface ScenarioProgress {
+  mode: 'exploration' | 'assessment';
+  exploration: { done: number; total: number; percent: number; points: Record<string, boolean> };
+  /** While an assessment runs this holds counts only; the score arrives with the final result. */
+  assessment: { basis: 'questions' | 'coverage'; scored: number; answered?: number; correct?: number; percent?: number | null; passed?: boolean | null; complete: boolean };
+}
+
+export interface ScenarioAnswerResult extends ScenarioProgress {
+  correct: boolean | null;
+  details: boolean[] | null;
+  /** Null while an assessment is still running: the key is shown only once the attempt is over. */
+  correctAnswer: string | null;
+  feedback: string | null;
+  selected: string | null;
+  alreadyAnswered: boolean;
+  canRetry: boolean;
+}
+
+export interface ScenarioCompletionResult extends ScenarioProgress {
+  completed: boolean;
+  /** The key per scored block, revealed now that the attempt is over. */
+  answers: Record<string, string>;
+}
+
+async function postScenarioAttempt(
+  id: number | string,
+  segment: 'answer' | 'progress' | 'complete',
+  ctx: H5pContext,
+  fields: Record<string, string>
+): Promise<Record<string, unknown>> {
+  const session = requireSession();
+  const fd = buildFormData({ ...contextParams(ctx), sub_institute_id: session.sub_institute_id, user_id: session.user_id, syear: session.syear, ...fields });
+  const res = await fetch(`${API_BASE_URL}/h5p/scenario_based/${id}/${segment}`, { method: 'POST', headers: authHeaders(), body: fd });
+  const raw = await readApiJson(res, 'Couldn’t check your answer');
+  if (!res.ok || !isApiSuccess(raw)) {
+    // A refused attempt (no attempts left, not finished) still carries a plain message and the progress so far.
+    const error = new Error(getApiErrorMessage(raw, 'Couldn’t check your answer')) as Error & { payload?: Record<string, unknown> };
+    error.payload = raw;
+    throw error;
+  }
+  return raw;
+}
+
+/** The server grades; the key comes back only after the learner has submitted (and, in an assessment, only when the attempt is over). */
+export async function submitScenarioAnswer(
+  id: number | string,
+  ctx: H5pContext,
+  input: { blockId: number; answer: string; registration: string }
+): Promise<ScenarioAnswerResult> {
+  const raw = await postScenarioAttempt(id, 'answer', ctx, { block_id: String(input.blockId), answer: input.answer, registration: input.registration });
+  return {
+    ...(raw as unknown as ScenarioProgress),
+    correct: typeof raw.correct === 'boolean' ? raw.correct : null,
+    details: Array.isArray(raw.details) ? (raw.details as boolean[]) : null,
+    correctAnswer: raw.correct_answer == null ? null : String(raw.correct_answer),
+    feedback: raw.feedback == null ? null : String(raw.feedback),
+    selected: raw.selected == null ? null : String(raw.selected),
+    alreadyAnswered: raw.already_answered === true,
+    canRetry: raw.can_retry === true,
+  };
+}
+
+/** A hotspot was opened / a content block was shown. Exploration progress; never a score. */
+export async function trackScenarioProgress(
+  id: number | string,
+  ctx: H5pContext,
+  input: { pointId: number; blockId?: number; registration: string }
+): Promise<ScenarioProgress> {
+  const raw = await postScenarioAttempt(id, 'progress', ctx, {
+    point_id: String(input.pointId),
+    registration: input.registration,
+    ...(input.blockId ? { block_id: String(input.blockId) } : {}),
+  });
+  return raw as unknown as ScenarioProgress;
+}
+
+export async function completeScenario(id: number | string, ctx: H5pContext, input: { registration: string }): Promise<ScenarioCompletionResult> {
+  const raw = await postScenarioAttempt(id, 'complete', ctx, { registration: input.registration });
+  return { ...(raw as unknown as ScenarioProgress), completed: raw.completed === true, answers: (raw.answers as Record<string, string>) ?? {} };
 }
 
 export interface AiScenarioRequest {
