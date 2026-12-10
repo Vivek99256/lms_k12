@@ -242,7 +242,13 @@ export interface ScenarioPointInput {
   y: number;
 }
 
-export type VideoInteractionType = 'multiple_choice' | 'true_false' | 'text_input';
+export type VideoInteractionType =
+  | 'multiple_choice'
+  | 'true_false'
+  | 'text_input'
+  | 'fill_blanks'
+  | 'drag_words'
+  | 'match_pairs';
 
 export interface H5pVideoInteraction {
   id: number;
@@ -252,7 +258,8 @@ export interface H5pVideoInteraction {
   question: string | null;
   /** JSON object keyed "1".."n", stored as a string. */
   options: string | null;
-  correct_answer: string | null;
+  /** Absent for learners: the server only reveals it after the learner has submitted an answer. */
+  correct_answer?: string | null;
 }
 
 export interface H5pInteractiveVideo {
@@ -267,6 +274,8 @@ export interface H5pInteractiveVideo {
   created_by?: number | null;
   interactions?: H5pVideoInteraction[];
   interactions_count?: number;
+  /** True when the server grades answers for this viewer (learners); teachers get the keys and grade locally. */
+  server_graded?: boolean;
 }
 
 export interface VideoInteractionInput {
@@ -638,7 +647,7 @@ export async function fetchVideo(id: number | string, ctx: H5pContext): Promise<
   if (!res.ok || !video) {
     throw new Error(getApiErrorMessage(raw, 'Interactive video not found'));
   }
-  return video;
+  return { ...video, server_graded: raw.server_graded === true };
 }
 
 export interface VideoSavePayload {
@@ -655,7 +664,8 @@ function appendInteractions(fd: FormData, interactions: VideoInteractionInput[])
     fd.append(`interactions[${i}][time]`, String(interaction.time));
     fd.append(`interactions[${i}][interaction_type]`, interaction.interaction_type);
     fd.append(`interactions[${i}][question]`, interaction.question);
-    if (interaction.interaction_type === 'multiple_choice') {
+    // text_input carries the optional title, drag_words the word bank; match_pairs sends its pairs in correct_answer.
+    if (['multiple_choice', 'text_input', 'drag_words'].includes(interaction.interaction_type)) {
       for (const option of interaction.options) {
         fd.append(`interactions[${i}][options][]`, option);
       }
@@ -743,17 +753,86 @@ export async function deleteVideo(id: number | string, ctx: H5pContext): Promise
   return { status: true, message: (raw.message as string) || 'Video deleted successfully' };
 }
 
-/** Convert "30", "11:50" or "1:30:00" into seconds, as the Blade form does. */
-export function parseTimeToSeconds(value: string): number | null {
-  const trimmed = value.trim();
-  if (!trimmed) return null;
-  if (/^\d+(\.\d+)?$/.test(trimmed)) return Number(trimmed);
-  const parts = trimmed.split(':').map((part) => part.trim());
-  if (parts.some((part) => part === '' || !/^\d+$/.test(part))) return null;
-  if (parts.length === 2) return Number(parts[0]) * 60 + Number(parts[1]);
-  if (parts.length === 3) return Number(parts[0]) * 3600 + Number(parts[1]) * 60 + Number(parts[2]);
-  return null;
+export interface VideoAnswerResult {
+  correct: boolean | null;
+  /** The option key the server holds as correct, revealed only in reply to a submitted answer. */
+  correctAnswer: string | null;
+  alreadyAnswered: boolean;
 }
+
+export interface VideoCompletionResult {
+  completed: boolean;
+  correct: number;
+  scored: number;
+  answered: number;
+  percent: number | null;
+}
+
+type AttemptMode = 'practice' | 'assessment';
+
+async function postVideoAttempt(
+  videoId: number | string,
+  segment: 'answer' | 'complete',
+  ctx: H5pContext,
+  fields: Record<string, string>
+): Promise<Record<string, unknown>> {
+  const session = requireSession();
+  const fd = buildFormData({
+    ...contextParams(ctx),
+    sub_institute_id: session.sub_institute_id,
+    user_id: session.user_id,
+    syear: session.syear,
+    ...fields,
+  });
+  const res = await fetch(`${API_BASE_URL}/h5p/h5p_interactive_video/${videoId}/${segment}`, {
+    method: 'POST',
+    headers: authHeaders(),
+    body: fd,
+  });
+  const raw = await readApiJson(res, 'Couldn’t check your answer');
+  if (!res.ok || !isApiSuccess(raw)) {
+    throw new Error(getApiErrorMessage(raw, 'Couldn’t check your answer'));
+  }
+  return raw;
+}
+
+/** The server grades the answer, records it, and only then reveals the correct key. */
+export async function submitVideoAnswer(
+  videoId: number | string,
+  ctx: H5pContext,
+  input: { interactionId: number; answer: string; registration: string; mode: AttemptMode }
+): Promise<VideoAnswerResult> {
+  const raw = await postVideoAttempt(videoId, 'answer', ctx, {
+    interaction_id: String(input.interactionId),
+    answer: input.answer,
+    registration: input.registration,
+    mode: input.mode,
+  });
+  return {
+    correct: typeof raw.correct === 'boolean' ? raw.correct : null,
+    correctAnswer: raw.correct_answer == null ? null : String(raw.correct_answer),
+    alreadyAnswered: raw.already_answered === true,
+  };
+}
+
+/** The score comes back from the server; an assessment cannot be completed with a scored question unanswered. */
+export async function completeVideo(
+  videoId: number | string,
+  ctx: H5pContext,
+  input: { registration: string; mode: AttemptMode }
+): Promise<VideoCompletionResult> {
+  const raw = await postVideoAttempt(videoId, 'complete', ctx, { registration: input.registration, mode: input.mode });
+  return {
+    completed: raw.completed === true,
+    correct: Number(raw.correct ?? 0),
+    scored: Number(raw.scored ?? 0),
+    answered: Number(raw.answered ?? 0),
+    percent: raw.percent == null ? null : Number(raw.percent),
+  };
+}
+
+// Lives in lib/ so the authoring rules around it can be unit tested without this browser-only module.
+export { parseTimeToSeconds } from '@/lib/h5p/interactive-video';
 
 export function formatSeconds(totalSeconds: number): string {
   const seconds = Math.max(0, Math.floor(totalSeconds));
@@ -763,7 +842,9 @@ export function formatSeconds(totalSeconds: number): string {
 }
 
 /** Parse the stored interaction `options` JSON ("1".."n" keyed object). */
-export function parseInteractionOptions(interaction: H5pVideoInteraction): Array<{ key: string; label: string }> {
+export function parseInteractionOptions(
+  interaction: Pick<H5pVideoInteraction, 'interaction_type' | 'options'>
+): Array<{ key: string; label: string }> {
   if (interaction.interaction_type === 'true_false') {
     const fallback = [
       { key: '1', label: 'True' },

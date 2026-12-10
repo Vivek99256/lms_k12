@@ -192,8 +192,8 @@ const COPY: Record<WorkType, WorkTypeCopy> = {
     Noun: "Assignment",
     noun: "assignment",
     idPrefix: "asg",
-    examType: undefined,
-    noPaperText: "No offline assignment paper found",
+    examType: "assignment",
+    noPaperText: "No assignment paper found for this standard and subject",
     uploadTitleLabel: "Homework Title",
     uploadTitlePlaceholder: "Homework title",
     titlePlaceholder: "Assignment title",
@@ -338,13 +338,13 @@ export function AssignWorkPanel({
   // Load the question papers of this work type whenever the subject changes.
   useEffect(() => {
     let active = true;
-    if (!subject) {
+    if (!subject || !standard) {
       setExamPapers([]);
       setExamPaper("");
       return;
     }
     setLoadingExams(true);
-    listExamPapers(subject, examType)
+    listExamPapers(subject, examType, standard)
       .then((rows) => {
         if (active) setExamPapers(rows);
       })
@@ -357,7 +357,7 @@ export function AssignWorkPanel({
     return () => {
       active = false;
     };
-  }, [subject, examType]);
+  }, [subject, standard, examType]);
 
   // Switching modes drops whatever was ticked, so a stale selection can never
   // leak back into a later submit.
@@ -621,7 +621,7 @@ export function AssignWorkPanel({
         </div>
       ) : null}
 
-      <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
+      <section className="rounded-xl bg-white">
         <div className="mb-5 border-b border-slate-100 pb-4">
           <StudentScopeToggle
             value={scope}

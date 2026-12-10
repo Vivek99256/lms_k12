@@ -1270,8 +1270,10 @@ export function ModuleCategoryPage({
             />
           )}
 
+          {/* A grouped tab's sub-tabs and its screen share one card, like the Exam screen. */}
+          <div className={activeGroup ? 'overflow-hidden rounded-2xl border border-[#D9E3F1] bg-white shadow-sm' : undefined}>
           {activeGroup ? (
-            <div className="rounded-2xl border border-[#D9E3F1] bg-white px-4 pt-3 shadow-sm">
+            <div className="px-4 pt-4 sm:px-6">
               <div role="tablist" aria-label={`${activeGroup.label} sections`} className="flex flex-wrap items-center gap-5">
                 {activeGroup.members.map((member) => {
                   const isActive = member.id === activeTab?.id;
@@ -1316,6 +1318,7 @@ export function ModuleCategoryPage({
               <p className="text-sm text-slate-500">Choose a page above to open it.</p>
             </div>
           )}
+          </div>
         </>
       ) : null}
     </PageFrame>

@@ -32,9 +32,10 @@ export const Shell: React.FC<{
   // Subtle opening settle and slow continuous push-in for the standard visual styles.
   const introZoom = 0.032 * (1 - prog(frame, 0, 22));
   const progress = frame / Math.max(1, durationInFrames);
-  const zoom = cinematic ? 1.055 + 0.035 * progress + 0.008 * Math.sin(Math.PI * progress) : 1 + introZoom + 0.018 * progress;
-  const cameraX = cinematic ? Math.sin(progress * Math.PI * 2) * 20 : 0;
-  const cameraY = cinematic ? Math.sin(progress * Math.PI) * 12 : 0;
+  // Cinematic push-in stays inside the safe area: content starts 96 px from the left edge, so scale (<= 1.041) plus sideways drift (<= 12 px) always leaves >= 48 px.
+  const zoom = cinematic ? 1.015 + 0.02 * progress + 0.006 * Math.sin(Math.PI * progress) : 1 + introZoom + 0.018 * progress;
+  const cameraX = cinematic ? Math.sin(progress * Math.PI * 2) * 12 : 0;
+  const cameraY = cinematic ? Math.sin(progress * Math.PI) * 8 : 0;
   const stageTransform = cinematic
     ? `perspective(1600px) translate3d(${cameraX}px, ${cameraY}px, 0) scale(${zoom})`
     : `scale(${zoom})`;
@@ -124,7 +125,7 @@ export const Shell: React.FC<{
       ) : null}
 
       {/* Synchronized live callout ribbon */}
-      {!cinematic && scene.template !== 'knowledge_check' && scene.template !== 'recap' ? (
+      {!cinematic && scene.template !== 'knowledge_check' && scene.template !== 'recap' && scene.ribbon !== false ? (
         <LiveBeatRibbon items={ribbonItems} activeIdx={Math.max(activeBeat, ribbonIdx)} frame={frame} fps={fps} dark={dark} />
       ) : null}
 

@@ -27,6 +27,8 @@ export type SceneManifest = {
   template: string;
   params: Record<string, unknown>;
   onScreenText: string[];
+  /** Optional. false hides the live callout ribbon (a scene that has no on-screen text of its own); absent keeps the previous behaviour. */
+  ribbon?: boolean;
   beats: Beat[];
   sentences: Sentence[];
   durationInFrames: number;

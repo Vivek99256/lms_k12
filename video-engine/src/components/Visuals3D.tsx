@@ -114,6 +114,19 @@ export const Cube3D: React.FC<{
  * Dynamic animated 2D+3D SVG+CSS scene illustration driven by text context (title + scenario + beat action).
  * Never chapter-specific: matches universal STEM & classroom concepts cleanly, with an animated 3D geometric fallback.
  */
+/** True when SceneIllustration3D has a real subject for this hint (the same keyword groups it draws), so a template can lay out text instead when it has none. */
+export const hasIllustration = (hint: string): boolean => {
+  const s = hint.toLowerCase();
+  return [
+    /\b(?:cricket|ball|six|traject|projectile|kick|throw|gravity|fall)/,
+    /\b(?:plane|aircraft|glider|flight|fuel|cars?\b|vehicle|bicycle|bus\b|velocity|distance)/,
+    /\b(?:leaf|plant|photosynth|chlorophyll|mask|virus)/,
+    /\b(?:scale|kilogram|weight|mass|rice\b|family|calor|kcal|elephant|mouse|units?\b|measure)/,
+    /\b(?:weather|cloud|rain|forecast|humidity|wind|eclipse|shadow|breath|balloon|air\b|star|sun)/,
+    /\b(?:observ|curios|compass|magnif|explor|question|discov|world|method|why\b|how\b)/,
+  ].some((r) => r.test(s));
+};
+
 export const SceneIllustration3D: React.FC<{
   hint: string;
   frame: number;
@@ -121,7 +134,9 @@ export const SceneIllustration3D: React.FC<{
   size?: number;
   primary?: string;
   secondary?: string;
-}> = ({hint, frame, fps, size = 240, primary = C.indigo, secondary = C.teal}) => {
+  /** The orbiting sphere + cube drawn when no subject matches the hint says nothing about the lesson, so it is off unless a template asks for it. */
+  generic?: boolean;
+}> = ({hint, frame, fps, size = 240, primary = C.indigo, secondary = C.teal, generic = false}) => {
   const s = hint.toLowerCase();
   const loop = (frame % (fps * 3)) / (fps * 3);
   const pulse = 0.5 + 0.5 * Math.sin(frame / 10);
@@ -317,7 +332,8 @@ export const SceneIllustration3D: React.FC<{
     );
   }
 
-  // 7. Default Cinematic 3D Hybrid: Orbiting sphere + floating glass cube
+  // 7. Default Cinematic 3D Hybrid: Orbiting sphere + floating glass cube (decoration only; opt-in)
+  if (!generic) return null;
   return (
     <div style={{width: size, height: size * 0.8, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 18, transformStyle: 'preserve-3d'}}>
       <Sphere3D size={Math.round(size * 0.48)} color={primary} accent={secondary} frame={frame} />

@@ -5,24 +5,34 @@ import {ease, tween} from '../lib/anim';
 import {fitSize, list, str, useScene} from '../components/scene';
 import {Card, Dot, Layer, Text, Tick} from '../components/ui';
 import {SceneIllustration3D} from '../components/Visuals3D';
+import {revealFrame} from '../lib/beat-items';
 
 const LETTERS = ['A', 'B', 'C', 'D', 'E'];
 
 export const KnowledgeCheck: React.FC = () => {
-  const {params, startOf, appear, frame, fps, dur} = useScene();
+  const {params, scene, startOf, appear, frame, fps, dur, sentence} = useScene();
   const question = str(params.question);
+  const why = str(params.explanation).trim();
   const options = list(params.options).slice(0, 5);
   const answer = Math.max(0, Math.min(options.length - 1, Number(params.answer_index ?? 0) || 0));
   const n = options.length;
   const qp = appear(4);
   const lastIn = (startOf(n - 1, n + 1) ?? 0) + fps;
-  const reveal = Math.max(lastIn + Math.round(fps * 1.2), Math.round(dur * 0.72));
+  // A plan that marks the answer sentence (beat `reveal`) shows the answer there, after at least 1.5 s of thinking time; otherwise the previous timing.
+  const reveal = revealFrame(scene.beats, lastIn + Math.round(fps * 1.5)) ?? Math.max(lastIn + Math.round(fps * 1.2), Math.round(dur * 0.72));
   const rp = tween(frame, reveal, 14, 0, 1, ease.outCubic);
   const think = tween(frame, lastIn, Math.max(1, reveal - lastIn), 0, 1, ease.linear);
-  const h = Math.min(100, Math.floor(440 / Math.max(1, n)) - 12);
+  // The explanation appears when the narration starts explaining: the sentence after the answer sentence (or 1.5 s after the answer when there is none).
+  const revealBeat = scene.beats.find((b) => b.reveal === true);
+  const answerSentence = revealBeat ? scene.sentences.reduce((acc, s, i) => (s.startFrame <= revealBeat.frame + 2 ? i : acc), -1) : -1;
+  const whyAt = revealBeat && answerSentence >= 0 && answerSentence + 1 < scene.sentences.length ? sentence(answerSentence + 1) : reveal + Math.round(fps * 1.5);
+  const wp = tween(frame, whyAt, 14, 0, 1, ease.outCubic);
+  // With an explanation, the options are shorter so the card ends at least 60 px above the captions (which start near y 900).
+  const h = why ? Math.min(92, Math.floor(360 / Math.max(1, n)) - 12) : Math.min(100, Math.floor(440 / Math.max(1, n)) - 12);
+  const whyY = 365 + n * (h + 12) + 8;
   return (
     <>
-      <Card x={196} y={205 + (1 - qp) * -16} w={1528} h={155} opacity={qp} fill={C.indigoSoft} border={C.indigo} style={{display: 'flex', alignItems: 'center', justifyContent: 'center'}}>
+      <Card x={196} y={205 + (1 - qp) * -16} w={1528} h={140} opacity={qp} fill={C.indigoSoft} border={C.indigo} style={{display: 'flex', alignItems: 'center', justifyContent: 'center'}}>
         <Text size={fitSize(question, 40, 26, 80)} weight={800} align="center">{question}</Text>
       </Card>
       {options.map((o, i) => {
@@ -33,7 +43,7 @@ export const KnowledgeCheck: React.FC = () => {
           <Card
             key={i}
             x={196 + (1 - p) * -30}
-            y={385 + i * (h + 14)}
+            y={365 + i * (h + 12)}
             w={1528}
             h={h}
             opacity={p * dim}
@@ -47,8 +57,13 @@ export const KnowledgeCheck: React.FC = () => {
           </Card>
         );
       })}
+      {why && wp > 0 ? (
+        <Card x={196} y={whyY + (1 - wp) * 14} w={1528} h={84} opacity={wp} fill={C.greenSoft} border={C.green} style={{display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '6px 28px'}}>
+          <Text size={fitSize(why, 30, 20, 95)} weight={700} align="center">{why}</Text>
+        </Card>
+      ) : null}
       <Layer>
-        {rp > 0 ? <Tick x={1660} y={385 + answer * (h + 14) + h / 2} s={68} p={rp} /> : null}
+        {rp > 0 ? <Tick x={1660} y={365 + answer * (h + 12) + h / 2} s={68} p={rp} /> : null}
         {think > 0 && think < 1 ? (
           <g transform="translate(120 560)">
             <circle r={34} fill="none" stroke="rgba(27,31,59,0.12)" strokeWidth={9} />

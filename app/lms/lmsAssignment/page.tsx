@@ -28,13 +28,6 @@ function CreateAssignmentScreen() {
   return (
     <RequireStaff redirectTo="/lms/lmsAssignment_submission">
       <main className="mx-auto space-y-5 p-4 sm:p-6">
-        <header>
-          <h1 className="text-2xl font-bold text-slate-900">Create Assignment</h1>
-          <p className="mt-1 text-sm text-slate-500">
-            Search students by class, attach an offline Assignment paper, and assign it.
-          </p>
-        </header>
-
         <AssignWorkPanel workType="assignment" classContext={classContext} />
       </main>
     </RequireStaff>

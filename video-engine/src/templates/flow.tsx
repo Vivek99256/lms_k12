@@ -10,18 +10,23 @@ import {SceneIllustration3D, Sphere3D} from '../components/Visuals3D';
 const GAP = 44;
 
 export const ProcessFlow: React.FC = () => {
-  const {params, scene, startOf, appear, frame, fps, activeSentence, currentBeatAction} = useScene();
+  const {params, scene, startOf, appear, frame, fps, activeSentence, currentBeatAction, focus} = useScene();
   const steps = list(params.steps).slice(0, 6);
   const n = steps.length;
   const w = Math.floor((1728 - GAP * (n - 1)) / Math.max(1, n));
-  const h = 230;
-  const y = 225;
+  const h = 300;
+  const y = 230;
   const starts = steps.map((_, i) => startOf(i, n));
   // Active card stays highlighted in turn even after all cards have appeared.
   const entered = starts.reduce((a, s, i) => (frame >= s ? i : a), -1);
   const cycleFocus = Math.min(n - 1, Math.floor((activeSentence / Math.max(1, scene.sentences.length)) * n));
   const active = entered < n - 1 ? entered : Math.max(entered, cycleFocus);
-  const visualHint = `${scene.title} ${steps[Math.max(0, active)] ?? ''} ${currentBeatAction}`;
+  // When the plan names the steps a sentence is about, those steps are the focus from the moment the sentence starts.
+  const lit = (focus ? focus.slots : [active]).filter((s) => s >= 0 && s < n);
+  const litLabel = focus && focus.items.length > 1 ? `STEPS ${Math.min(...focus.items)}-${Math.max(...focus.items)}` : `STEP ${(lit[0] ?? active) + 1}`;
+  // The caption only says what the step card does not already say.
+  const caption = focus ? focus.action : currentBeatAction;
+  const showCaption = caption.trim() !== '' && lit.every((i) => (steps[i] ?? '').trim().toLowerCase() !== caption.trim().toLowerCase());
 
   return (
     <>
@@ -35,7 +40,7 @@ export const ProcessFlow: React.FC = () => {
       {steps.map((s, i) => {
         const p = appear(starts[i]);
         const a = accent(i);
-        const on = i === active;
+        const on = lit.includes(i);
         const tiltY = (i - (n - 1) / 2) * -2.8;
         return (
           <Card
@@ -56,29 +61,12 @@ export const ProcessFlow: React.FC = () => {
           </Card>
         );
       })}
-      {/* Cinematic Visual Stage below steps so the scene visually demonstrates each step as narration continues */}
-      <Card
-        x={220}
-        y={490}
-        w={1488}
-        h={295}
-        opacity={appear(8)}
-        fill="rgba(255,255,255,0.9)"
-        border={C.indigoSoft}
-        style={{display: 'flex', alignItems: 'center', gap: 44, padding: '18px 44px'}}
-      >
-        <div style={{flex: 'none', width: 280, display: 'flex', justifyContent: 'center'}}>
-          <SceneIllustration3D hint={visualHint} frame={frame} fps={fps} size={235} primary={accent(Math.max(0, active)).solid} secondary={C.teal} />
-        </div>
-        <div style={{flex: 1, display: 'flex', flexDirection: 'column', gap: 10}}>
-          <Text size={21} weight={800} color={accent(Math.max(0, active)).solid}>
-            {active >= 0 ? `STEP ${active + 1}: ${steps[active]?.toUpperCase()}` : 'VISUAL OVERVIEW'}
-          </Text>
-          <Text size={fitSize(currentBeatAction || steps[Math.max(0, active)] || scene.title, 34, 24, 60)} weight={700} color={C.ink}>
-            {currentBeatAction || steps[Math.max(0, active)] || scene.title}
-          </Text>
-        </div>
-      </Card>
+      {showCaption && lit.length > 0 ? (
+        <Card x={216} y={585} w={1488} h={130} opacity={appear(starts[lit[0]] ?? 8)} fill={C.white} border={accent(lit[0]).solid} style={{display: 'flex', alignItems: 'center', gap: 28, padding: '10px 40px'}}>
+          <Text size={22} weight={800} color={accent(lit[0]).solid}>{litLabel}</Text>
+          <Text size={fitSize(caption, 34, 24, 60)} weight={700} color={C.ink}>{caption}</Text>
+        </Card>
+      ) : null}
     </>
   );
 };
@@ -219,7 +207,7 @@ export const Timeline: React.FC = () => {
 };
 
 export const CauseEffect: React.FC = () => {
-  const {params, startOf, appear, fps, frame, activeSentence, scene, currentBeatAction} = useScene();
+  const {params, startOf, appear, fps, frame, activeSentence, scene, focus} = useScene();
   const cause = str(params.cause);
   const effects = list(params.effects).slice(0, 5);
   const n = effects.length;
@@ -227,7 +215,9 @@ export const CauseEffect: React.FC = () => {
   const top = 230, gap = n > 1 ? Math.min(150, Math.floor((560 - h) / (n - 1))) : 0;
   const ys = effects.map((_, i) => top + (560 - h - gap * (n - 1)) / 2 + gap * i);
   const cp = appear(startOf(0, n + 1));
-  const activeEff = Math.min(n - 1, Math.max(0, Math.floor((activeSentence / Math.max(1, scene.sentences.length)) * n)));
+  // Item 0 is the cause (slot -1 here); effects are slots 0..n-1.
+  const litEff = focus ? focus.slots.map((s) => s - 1).filter((s) => s >= 0 && s < n) : [];
+  const activeEff = focus ? (litEff.length ? litEff[litEff.length - 1] : -1) : Math.min(n - 1, Math.max(0, Math.floor((activeSentence / Math.max(1, scene.sentences.length)) * n)));
 
   return (
     <>
@@ -239,23 +229,22 @@ export const CauseEffect: React.FC = () => {
       </Layer>
       <Card
         x={96}
-        y={255 + (1 - cp) * 24}
+        y={355 + (1 - cp) * 24}
         w={540}
-        h={500}
+        h={300}
         opacity={cp}
         tiltY={4}
         fill={C.amberSoft}
         border={C.amber}
         style={{display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 16, textAlign: 'center'}}
       >
-        <SceneIllustration3D hint={`${cause} ${currentBeatAction}`} frame={frame} fps={fps} size={215} primary={C.amber} secondary={C.indigo} />
         <Text size={24} weight={800} color="#8A5A00">CAUSE / CHANGE</Text>
         <Text size={fitSize(cause, 36, 24, 38)} weight={800} align="center">{cause}</Text>
       </Card>
       {effects.map((e, i) => {
         const p = appear(startOf(i + 1, n + 1));
         const a = accent(i + 1);
-        const on = i === activeEff;
+        const on = focus ? litEff.includes(i) : i === activeEff;
         return (
           <Card
             key={i}
