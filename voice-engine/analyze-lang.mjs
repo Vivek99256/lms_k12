@@ -171,7 +171,7 @@ export function analyzeLang(script, source, P, engine, lang) {
       let thinkMs = 0;
       if (R.thinking.test(text)) { thinkMs = P.pauses.thinkMs; why.push('explicit thinking cue'); }
       else if (intent === 'quiz' && isQ) { thinkMs = 2500; why.push('quiz question: thinking time'); }
-      if (plannedPause.has(k + 1)) { pauseAfter = clamp(plannedPause.get(k + 1), 150, 1500); why.push(`plan pause ${pauseAfter} ms`); }
+      if (plannedPause.has(k + 1)) { pauseAfter = clamp(plannedPause.get(k + 1), 150, Number(scene.maxPauseMs) > 1500 ? Number(scene.maxPauseMs) : 1500); why.push(`plan pause ${pauseAfter} ms`); }
       if (!next) pauseAfter = nextScene ? P.pauses.conceptChangeMs : 0;
 
       out.push({

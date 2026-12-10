@@ -586,6 +586,11 @@ export function VideoProjectStep({
 
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex flex-wrap items-center gap-3 text-xs text-slate-600">
+              {media.download ? (
+                <a href={videoMediaUrl(media.download)} download="chapter-video.mp4" className="inline-flex items-center gap-1.5 font-medium text-indigo-700 hover:underline">
+                  <Download size={13} /> Download video (MP4)
+                </a>
+              ) : null}
               {media.srt ? (
                 <a href={videoMediaUrl(media.srt)} className="inline-flex items-center gap-1.5 font-medium text-indigo-700 hover:underline">
                   <Download size={13} /> Subtitles (SRT)

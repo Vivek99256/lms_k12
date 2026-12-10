@@ -40,6 +40,8 @@ interface VideoConfigStepProps {
   readiness: ChapterSourceReadiness | null;
   backendReady: boolean;
   cinematic3dEnabled?: boolean;
+  /** Styles the server draws with the new scene engine; solved examples and practice questions apply only to those. */
+  visualEngineV2Styles?: string[];
   onChange: (next: VideoGenerationConfig) => void;
   onResetDefaults: () => void;
   onBackToOverview: () => void;
@@ -64,6 +66,7 @@ export function VideoConfigStep({
   readiness,
   backendReady,
   cinematic3dEnabled = false,
+  visualEngineV2Styles = [],
   onChange,
   onResetDefaults,
   onBackToOverview,
@@ -72,6 +75,7 @@ export function VideoConfigStep({
   error,
 }: VideoConfigStepProps) {
   const insufficientSources = readiness?.overallStatus === 'insufficient';
+  const usesSceneEngine = visualEngineV2Styles.includes(config.visualStyle);
   const styleOptions = cinematic3dEnabled ? [...VIDEO_VISUAL_STYLE_OPTIONS, VIDEO_CINEMATIC_3D_OPTION] : VIDEO_VISUAL_STYLE_OPTIONS;
 
   return (
@@ -322,6 +326,40 @@ export function VideoConfigStep({
             onChange={(event) => onChange({ ...config, realLifeExamplesEnabled: event.target.checked })}
           />
         </label>
+
+        {usesSceneEngine ? (
+          <>
+            <label
+              htmlFor="vg-solved-examples"
+              className="flex cursor-pointer items-center justify-between gap-4 rounded-xl border border-slate-200/80 bg-slate-50/50 px-4 py-3"
+            >
+              <div>
+                <p className="text-sm font-semibold text-slate-900">Solved examples</p>
+                <p className="text-xs text-slate-600">Add step-by-step solved examples after each major topic.</p>
+              </div>
+              <Switch
+                id="vg-solved-examples"
+                checked={config.solvedExamplesEnabled !== false}
+                onChange={(event) => onChange({ ...config, solvedExamplesEnabled: event.target.checked })}
+              />
+            </label>
+
+            <label
+              htmlFor="vg-practice-questions"
+              className="flex cursor-pointer items-center justify-between gap-4 rounded-xl border border-slate-200/80 bg-slate-50/50 px-4 py-3"
+            >
+              <div>
+                <p className="text-sm font-semibold text-slate-900">Practice questions</p>
+                <p className="text-xs text-slate-600">Pause for a practice question, then reveal the answer step by step.</p>
+              </div>
+              <Switch
+                id="vg-practice-questions"
+                checked={config.practiceQuestionsEnabled !== false}
+                onChange={(event) => onChange({ ...config, practiceQuestionsEnabled: event.target.checked })}
+              />
+            </label>
+          </>
+        ) : null}
       </div>
 
       <div className="mt-5 space-y-1.5">

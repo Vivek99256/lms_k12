@@ -1,0 +1,19 @@
+import type {PackMeta} from '../../types.ts';
+import {meta as coordinatePlane} from './coordinate-plane/coordinate-plane.meta.ts';
+import {meta as chart} from './chart/chart.meta.ts';
+import {meta as geometry} from './geometry/geometry.meta.ts';
+import {meta as arrayBlocks} from './array-blocks/array-blocks.meta.ts';
+import {meta as timeline} from './timeline/timeline.meta.ts';
+import {meta as flow} from './flow/flow.meta.ts';
+import {meta as labeledDiagram} from './labeled-diagram/labeled-diagram.meta.ts';
+import {meta as motionStage} from './motion-stage/motion-stage.meta.ts';
+
+// Component metadata (no React): one `ComponentMeta` per component, defined in its own `*.meta.ts`.
+const meta: PackMeta = {
+  id: 'diagrams',
+  title: 'Diagrams and data',
+  summary: 'Graphs, charts, geometry, arrays and blocks, timelines, labelled diagrams, process maps and 2D animation for any subject.',
+  guidance: "Use this pack when the idea is best shown as a drawn figure built from the parameters you give; it works for any subject and never supplies content of its own. coordinate_plane: functions written as expressions in x (safe grammar: + - * / ^, parentheses, x, pi, e, sin, cos, tan, sqrt, abs, ln), plotted points, lines, shaded regions between curves and axes. Pick it to show how a relationship behaves or where things lie on axes; do not use it for category comparisons (use chart) or for shapes with no axes (use geometry). chart: bars, grouped bars, lines, pie, donut and histogram for data you supply (values, not formulas). Use it to compare amounts, show change across categories or time, or show parts of a whole; do not use it for a continuous function (use coordinate_plane) or for a handful of items better counted out (use array_blocks). geometry: points, segments, polygons, circles, angles, right-angle and equal-length marks, constructions, and reflect, rotate or translate animations, with measures labelled where you ask. Use it for any shape reasoning and for transformations; do not use it for maps or anatomy-style pictures (use labeled_diagram). array_blocks: counters in rows and columns, base-ten flats, rods and units with a regroup animation, tally marks and groups of counters that merge. Use it for small whole-number counting, place value and multiplication models; do not use it for big numbers (keep arrays under 400 cells, values under 1000) or for measured data (use chart). timeline: events in order or proportional to a number, with spans and a focus marker. Use it for sequence over time or any ordered scale; do not use it for branching or looping steps (use flow). flow: a process, chain, tree or cycle of boxes joined by arrows with optional edge labels and an active-node highlight. Use it for steps, decisions, hierarchies and repeating cycles; keep node labels short, about 8 nodes at most. labeled_diagram: your own drawing from simple shapes or SVG paths with callout labels or a numbered legend. Use it to name the parts of any object, specimen, apparatus or layout; supply every shape yourself, since nothing is drawn automatically. motion_stage: a small 2D stage on which shapes move by keyframes, along a line or an orbit, with optional trail. Use it for a short motion that must be seen to be understood, such as drop, route, orbit, grow or turn; do not use it where a still figure would do. General rules: put the words the learner should see in the parameters (labels, titles, units) in the lesson language; text is large by design, so give short labels. Tie reveals to cues with `at` so drawing follows narration. Run verify and fix errors before rendering; warnings on long labels mean the text will shrink.",
+  components: [coordinatePlane, chart, geometry, arrayBlocks, timeline, flow, labeledDiagram, motionStage],
+};
+export default meta;

@@ -1,6 +1,13 @@
 // The manifest Laravel writes for one render: the approved plan's scenes with the REAL audio timings. Nothing here names a chapter.
 export type Beat = {frame: number; action: string}; // scene-relative start frame of an animation step
-export type Sentence = {text: string; startFrame: number; endFrame: number; words?: {word: string; start: number; end: number}[]}; // scene-relative, from the real audio (word times in seconds, Cinematic 3D only)
+export type Sentence = {
+  text: string; startFrame: number; endFrame: number;
+  words?: {word: string; start: number; end: number}[]; // scene-relative, from the real audio (word times in seconds, Cinematic 3D only)
+  /** v2 scenes: the display tokens the viewer reads, with the voice engine's times in seconds from the START OF THE SCENE AUDIO (voice-engine/render.py `tokens`). */
+  tokens?: {i: number; text: string; start: number; end: number}[];
+  /** v2 scenes: `{{cue:id}}` markers written in the narration; `time` is seconds from the start of the scene audio (voice-engine/render.py `cues`). */
+  cues?: {id: string; tokenIndex?: number; time: number}[];
+};
 
 /**
  * Cinematic 3D only. Laravel sends the approved plan scene (`plan3d`); scripts/render.mjs compiles it into `scene3d` before bundling. A scene
@@ -37,6 +44,10 @@ export type Manifest = {
   visualStyle?: 'animated_visual_explanation' | 'diagram_whiteboard' | 'hybrid_2d_3d' | 'cinematic_video_explanation' | 'cinematic_3d_experimental';
   meta: {title: string; chapter: string; subject: string; standard: string; /** Optional: learning objectives and concept names the introduction reads when the backend sends them. */ objectives?: string[]; concepts?: string[]};
   captions: boolean;
+  /** v2 scenes only: look of their own subtitles. Legacy scenes keep the overlay below untouched. */
+  captionStyle?: {fontSize?: number; position?: 'bottom' | 'top'; background?: 'solid' | 'none'};
+  /** v2 scenes only: global multiplier on animation speed (entrances and tweens, never the narration). Default 1. */
+  visualSpeed?: number;
   cues: Cue[];
   scenes: SceneManifest[];
   /** Cinematic 3D only: the chapter's Concept Intelligence (names, definitions, evidence) and the director's checked choices per scene. */
