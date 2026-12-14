@@ -1,0 +1,305 @@
+'use client';
+
+/**
+ * Autonomous Development for a module that has no automation yet.
+ *
+ * Select the module → describe the work → the server analyses that module's real routes, code and tables and proposes the
+ * agents → they are tested in isolation → an administrator approves → the agents are registered → the automation is started
+ * through the central orchestrator. A generated agent is labelled "Proposed" until it is registered, and only "Active" once
+ * the server says so; nothing on this screen marks an agent active by itself.
+ */
+
+import { useCallback, useEffect, useState } from 'react';
+import Link from 'next/link';
+import { ArrowRight, CheckCircle2, Loader2, PlayCircle, ShieldCheck, XCircle } from 'lucide-react';
+
+import {
+  activateModuleAutomation, adviseModuleAutomation, analyzeModuleForAutomation, approveModuleAutomation, startModuleAutomation, testModuleAutomation,
+  type ModuleAdvice, type ModuleAutomationProposal,
+} from '@/lib/intelligence/client';
+import type { ModuleCard } from '@/lib/intelligence/orchestrator-view';
+import { sameModule, type MenuModule } from '@/lib/intelligence/simple-system';
+import { readModuleWorkspaceSession } from '@/lib/module-ai/module-ai-stack';
+
+import { SectionCard } from '../../_components/console-ui';
+import { AdvicePanel, ExistingAgentsPanel } from './ModuleUnderstanding';
+import { useAutomationModules } from './useAutomationModules';
+import { Notice } from '../../orchestration/_components/ui';
+import { errorMessage } from '../../orchestration/_components/useOrchestration';
+
+const STATUS_LABEL: Record<ModuleAutomationProposal['status'], string> = {
+  proposed: 'Proposed (not tested)', rejected: 'Did not pass validation', tested: 'Tested, waiting for approval', approved: 'Approved, not active yet', active: 'Active',
+};
+const STATUS_CLASS: Record<ModuleAutomationProposal['status'], string> = {
+  proposed: 'border-border bg-muted text-muted-foreground', rejected: 'border-destructive/40 bg-destructive/10 text-destructive',
+  tested: 'border-amber-500/40 bg-amber-500/10 text-amber-800', approved: 'border-primary/40 bg-primary/10 text-primary', active: 'border-emerald-500/40 bg-emerald-500/10 text-emerald-700',
+};
+const STEPS = ['Select module', 'Describe the work', 'Analyze', 'Proposed agents', 'Test results', 'Approve', 'Activate'] as const;
+
+/** Which of the seven steps are done, from what the server has actually returned. */
+export function stepsDone(module: string, instruction: string, proposal: ModuleAutomationProposal | null): boolean[] {
+  const ok = !!proposal && proposal.blueprint.mode === 'generate';
+  return [
+    !!module, instruction.trim().length >= 10, !!proposal, ok,
+    !!proposal?.test?.passed, proposal?.status === 'approved' || proposal?.status === 'active', proposal?.status === 'active',
+  ];
+}
+
+export function WizardStepper({ done }: { done: boolean[] }) {
+  const current = done.findIndex((d) => !d);
+  return (
+    <ol className="flex flex-wrap gap-x-4 gap-y-1 text-xs" aria-label="Steps">
+      {STEPS.map((label, i) => (
+        <li key={label} aria-current={i === current ? 'step' : undefined} className={`flex items-center gap-1.5 ${done[i] ? 'text-emerald-700' : i === current ? 'font-semibold text-foreground' : 'text-muted-foreground'}`}>
+          <span className={`grid size-5 place-items-center rounded-full border text-[11px] ${done[i] ? 'border-emerald-500 bg-emerald-500/10' : i === current ? 'border-primary bg-primary/10 text-primary' : 'border-border'}`}>{done[i] ? '✓' : i + 1}</span>
+          {label}
+        </li>
+      ))}
+    </ol>
+  );
+}
+
+const EXAMPLE = 'Analyze this module’s existing manual workflow and implement the same functionality through sequential automation agents. The agents must read and process the actual module data and produce the same expected outputs as the manual workflow.';
+
+export function ModuleAutomationWizard({ preselect, menu, cards }: { preselect?: string | null; menu?: MenuModule[]; cards?: ModuleCard[] } = {}) {
+  const context = readModuleWorkspaceSession();
+  const { modules, error: moduleError } = useAutomationModules(menu, cards);
+  const [module, setModule] = useState('');
+  const [instruction, setInstruction] = useState('');
+  const [proposal, setProposal] = useState<ModuleAutomationProposal | null>(null);
+  const [busy, setBusy] = useState<string | null>(null);
+  const [localError, setError] = useState('');
+  const error = localError || moduleError;
+  const [started, setStarted] = useState<string | null>(null);
+  const [advice, setAdvice] = useState<ModuleAdvice | null>(null);
+
+  // Arriving from a module card: pick that module once the choices are known.
+  useEffect(() => {
+    const hit = preselect && !module ? modules.find((m) => sameModule(preselect, m.label, m.module)) : null;
+    if (hit) choose(hit.module);
+  }, [preselect, modules]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const act = useCallback(async (label: string, work: () => Promise<void>) => {
+    if (busy) return;
+    setBusy(label);
+    setError('');
+    try {
+      await work();
+    } catch (cause) {
+      setError(errorMessage(cause));
+    } finally {
+      setBusy(null);
+    }
+  }, [busy]);
+
+  const selected = modules.find((m) => m.module === module);
+
+  const card = selected ? (cards ?? []).find((c) => sameModule(selected.label, c.key, c.label)) ?? null : null;
+
+  /** Studying a module reads and describes it only. Choosing a module with no agents does it at once; the proposal comes after the user picks an instruction. */
+  function study(value: string) {
+    void act('advise', async () => { setAdvice(await adviseModuleAutomation(context, { module: value })); });
+  }
+
+  function choose(value: string) {
+    setModule(value);
+    setProposal(null);
+    setStarted(null);
+    setAdvice(null);
+    const m = modules.find((x) => x.module === value);
+    if (value && m && !m.has_agents) study(value);
+  }
+
+  return (
+    <SectionCard title="Create automation for a module" description="Describe the manual work in plain words. The system studies how the module really works and proposes the agents; nothing runs until you approve the exact proposal.">
+      <div className="space-y-4">
+        <WizardStepper done={stepsDone(module, instruction, proposal)} />
+        <div className="grid gap-3 md:grid-cols-[16rem_1fr]">
+          <label className="text-xs font-medium text-foreground">
+            1 · Module
+            <select value={module} onChange={(e) => choose(e.target.value)} className="mt-1 h-9 w-full rounded border border-border bg-background px-2 text-sm">
+              <option value="">Choose a module…</option>
+              {[...new Set(modules.map((m) => m.group ?? ''))].map((g) => {
+                const opts = modules.filter((m) => (m.group ?? '') === g).map((m) => <option key={m.module} value={m.module}>{m.label}{m.has_agents ? ` (${m.agents.length} agent${m.agents.length === 1 ? '' : 's'})` : ' (no agents yet)'}</option>);
+                return g ? <optgroup key={g} label={g}>{opts}</optgroup> : opts;
+              })}
+            </select>
+
+          </label>
+          <label className="text-xs font-medium text-foreground">
+            2 · What should be automated?
+            <textarea value={instruction} onChange={(e) => setInstruction(e.target.value)} rows={3} maxLength={2000} placeholder={EXAMPLE} className="mt-1 w-full rounded border border-border bg-background p-2 text-sm font-normal" />
+            <button type="button" className="mt-1 text-xs font-normal underline" onClick={() => setInstruction(EXAMPLE)}>Use the standard instruction</button>
+          </label>
+        </div>
+
+        {selected && selected.has_agents && card && <ExistingAgentsPanel card={card} label={selected.label} />}
+        {selected && selected.has_agents && !card && <p className="text-xs text-muted-foreground">Already automated by: {selected.agents.map((x) => x.name).join(', ')}. These are reused, never duplicated.</p>}
+        {selected && selected.has_agents && !advice && (
+          <button type="button" disabled={busy !== null} onClick={() => study(module)} className="h-8 rounded border border-border bg-background px-3 text-xs font-medium hover:bg-muted disabled:opacity-50">Study this module’s data and suggest more automation</button>
+        )}
+        {busy === 'advise' && <p className="flex items-center gap-2 text-sm text-muted-foreground"><Loader2 className="size-4 animate-spin" /> Reading this module’s screens and tables…</p>}
+        {advice && <AdvicePanel advice={advice} onPick={(p) => setInstruction(p)} />}
+
+        <button
+          type="button"
+          disabled={!module || instruction.trim().length < 10 || busy !== null}
+          onClick={() => void act('analyze', async () => { setStarted(null); setProposal(await analyzeModuleForAutomation(context, { module, instruction: instruction.trim() })) })}
+          className="inline-flex h-9 items-center gap-2 rounded bg-primary px-4 text-sm text-primary-foreground disabled:opacity-50"
+        >
+          {busy === 'analyze' ? <Loader2 className="size-4 animate-spin" /> : <ArrowRight className="size-4" />} 3 · Analyze the module
+        </button>
+        {error && <Notice>{error}</Notice>}
+
+        {proposal && (
+          <ProposalView proposal={proposal} busy={busy} started={started}
+            onTest={() => void act('test', async () => setProposal(await testModuleAutomation(context, proposal.id)))}
+            onApprove={() => void act('approve', async () => setProposal(await approveModuleAutomation(context, proposal.id)))}
+            onActivate={() => void act('activate', async () => setProposal(await activateModuleAutomation(context, proposal.id)))}
+            onStart={() => void act('start', async () => { const r = await startModuleAutomation(context, proposal.id); setStarted(String(r.run?.status ?? 'finished')); })}
+          />
+        )}
+      </div>
+    </SectionCard>
+  );
+}
+
+/** The proposal exactly as the server returned it. Presentational only: it decides nothing and marks nothing active by itself. */
+export function ProposalView({ proposal, busy, started, onTest, onApprove, onActivate, onStart }: {
+  proposal: ModuleAutomationProposal;
+  busy: string | null;
+  started: string | null;
+  onTest: () => void;
+  onApprove: () => void;
+  onActivate: () => void;
+  onStart: () => void;
+}) {
+  const bp = proposal.blueprint;
+  const canTest = proposal.validation.valid && bp.mode === 'generate' && proposal.status !== 'active';
+  return (
+    <div className="space-y-4 border-t border-border pt-4" aria-label="Proposed automation">
+      <div className="flex flex-wrap items-center gap-2">
+        <h3 className="text-sm font-semibold">Proposal for {proposal.module}</h3>
+        <span className={`rounded border px-1.5 py-0.5 text-xs font-medium ${STATUS_CLASS[proposal.status]}`}>{STATUS_LABEL[proposal.status]}</span>
+        <span className="text-xs text-muted-foreground">{proposal.id}</span>
+      </div>
+
+      <div className="rounded border border-border bg-muted/30 p-3 text-xs">
+        <p className="font-semibold text-foreground">What the analysis found in this module</p>
+        <p className="mt-1 text-muted-foreground">
+          {proposal.analysis.routes_found} route(s) across {proposal.analysis.controllers.length} controller(s): {proposal.analysis.manual_workflow.views} screen/read action(s) and {proposal.analysis.manual_workflow.mutations} that change data.
+          {proposal.analysis.tenant_isolated ? ' Every table is separated per institute.' : ' Some tables are not separated per institute; agents only use the ones that are.'}
+        </p>
+        <ul className="mt-1 flex flex-wrap gap-1.5">
+          {proposal.analysis.tables.slice(0, 24).map((t) => (
+            <li key={t.name} className="rounded border border-border bg-background px-1.5 py-0.5">{t.name} <span className="text-muted-foreground">· {t.access.replace('_', '/')}{t.tenant_column ? '' : ' · no institute column'}</span></li>
+          ))}
+        </ul>
+        {proposal.analysis.unresolved_tables.length > 0 && <p className="mt-1 text-muted-foreground">Mentioned in code but not in the database (ignored): {proposal.analysis.unresolved_tables.join(', ')}</p>}
+      </div>
+
+      {bp.mode === 'reuse_existing' && (
+        <Notice tone="info">
+          This module already has automation that covers your request, so nothing new was generated: {bp.reused_agents.map((a) => `${a.name} (${a.agent_key})`).join(', ')}. Existing agents are listed in <Link href="/ai/system?tab=live" className="underline">Live execution</Link>.
+        </Notice>
+      )}
+      {bp.mode === 'blocked' && <Notice>{bp.notes.join(' ')}</Notice>}
+
+      {(proposal.analysis.existing_agents.length > 0 || bp.reused_agents.length > 0) && (
+        <ul className="space-y-1 text-xs" aria-label="Existing agents of this module">
+          {proposal.analysis.existing_agents.map((e) => {
+            const reused = bp.reused_agents.some((r) => r.agent_key === e.agent_key);
+            return (
+              <li key={e.agent_key} className="flex items-center gap-2 rounded border border-border bg-background px-2 py-1">
+                <span className="font-medium text-foreground">{e.name}</span>
+                <span className={`rounded border px-1.5 py-0.5 ${reused ? 'border-primary/40 bg-primary/10 text-primary' : 'border-border text-muted-foreground'}`}>{reused ? 'Reused (existing)' : 'Existing'}</span>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      {bp.agents.length > 0 && (
+        <ol className="space-y-2" aria-label="Proposed agent sequence">
+          {bp.agents.map((a, i) => (
+            <li key={a.key} className="rounded border border-border bg-background p-3 text-xs">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="font-semibold text-sm">{i + 1}. {a.name}</span>
+                <span className={`rounded border px-1.5 py-0.5 font-medium ${proposal.status === 'active' ? STATUS_CLASS.active : proposal.status === 'approved' ? STATUS_CLASS.approved : 'border-border bg-muted text-muted-foreground'}`}>
+                  {proposal.status === 'active' ? 'Active (registered)' : proposal.status === 'approved' ? 'Approved · not active yet' : 'Proposed · not active'}
+                </span>
+                <span className="rounded border border-border px-1.5 py-0.5 text-muted-foreground">New</span>
+                {a.approval && <span className="inline-flex items-center gap-1 rounded border border-amber-500/40 bg-amber-500/10 px-1.5 py-0.5 text-amber-800"><ShieldCheck className="size-3" /> Waits for your approval</span>}
+              </div>
+              <p className="mt-1 text-muted-foreground">{a.responsibility}</p>
+              <p className="mt-1 text-muted-foreground">
+                {a.reads.length > 0 && <>Reads: <b className="text-foreground">{a.reads.join(', ')}</b>. </>}
+                {a.writes.length > 0 && <>Writes: <b className="text-foreground">{a.writes.join(', ')}</b>. </>}
+                {a.requires.length > 0 && <>Receives from the previous agent: {a.requires.join(', ')}. </>}
+                Passes on: {a.produces.join(', ')}. If it fails: {a.on_failure === 'ask_user' ? 'asks you' : 'retries within a limit, then asks you'}.
+              </p>
+            </li>
+          ))}
+        </ol>
+      )}
+      {bp.notes.length > 0 && bp.mode === 'generate' && bp.notes.map((n) => <p key={n} className="text-xs text-muted-foreground">{n}</p>)}
+
+      <div>
+        <p className="text-xs font-semibold text-foreground">Validation (before anything runs)</p>
+        <ul className="mt-1 space-y-0.5 text-xs">
+          {proposal.validation.checks.map((c) => (
+            <li key={c.check} className="flex items-start gap-1.5">
+              {c.passed ? <CheckCircle2 className="mt-0.5 size-3.5 text-emerald-600" aria-label="passed" /> : <XCircle className="mt-0.5 size-3.5 text-destructive" aria-label="failed" />}
+              <span><b className="text-foreground">{c.check.replace(/_/g, ' ')}:</b> <span className="text-muted-foreground">{c.detail}</span></span>
+            </li>
+          ))}
+        </ul>
+      </div>
+
+      {proposal.test && (
+        <div>
+          <p className="text-xs font-semibold text-foreground">Isolated test results {proposal.test.passed ? '— all passed' : '— some failed'}</p>
+          <ul className="mt-1 space-y-0.5 text-xs">
+            {proposal.test.scenarios.map((s) => (
+              <li key={s.scenario} className="flex items-start gap-1.5">
+                {s.passed ? <CheckCircle2 className="mt-0.5 size-3.5 text-emerald-600" aria-label="passed" /> : <XCircle className="mt-0.5 size-3.5 text-destructive" aria-label="failed" />}
+                <span><b className="text-foreground">{s.scenario.replace(/_/g, ' ')}:</b> <span className="text-muted-foreground">{s.detail}</span></span>
+              </li>
+            ))}
+          </ul>
+          <p className="mt-1 text-[11px] text-muted-foreground">{proposal.test.isolation}</p>
+        </div>
+      )}
+
+      <div className="flex flex-wrap gap-2">
+        {canTest && proposal.status !== 'approved' && (
+          <button type="button" disabled={busy !== null} onClick={() => onTest()} className="inline-flex h-9 items-center gap-2 rounded border border-border px-4 text-sm disabled:opacity-50">
+            {busy === 'test' ? <Loader2 className="size-4 animate-spin" /> : <ShieldCheck className="size-4" />} 4 · Run isolated tests
+          </button>
+        )}
+        {proposal.status === 'tested' && bp.agents.length > 0 && (
+          <p className="basis-full text-xs text-muted-foreground">Approving registers exactly these {bp.agents.length} agents{bp.output_target ? ` and lets them store an approved draft in ${bp.output_target.table}` : ''}. They stay inactive until you press Register.</p>
+        )}
+        {proposal.status === 'tested' && (
+          <button type="button" disabled={busy !== null} onClick={() => onApprove()} className="inline-flex h-9 items-center gap-2 rounded bg-primary px-4 text-sm text-primary-foreground disabled:opacity-50">
+            {busy === 'approve' ? <Loader2 className="size-4 animate-spin" /> : <CheckCircle2 className="size-4" />} 6 · Approve this exact proposal
+          </button>
+        )}
+        {proposal.status === 'approved' && (
+          <button type="button" disabled={busy !== null} onClick={() => onActivate()} className="inline-flex h-9 items-center gap-2 rounded bg-primary px-4 text-sm text-primary-foreground disabled:opacity-50">
+            {busy === 'activate' ? <Loader2 className="size-4 animate-spin" /> : <CheckCircle2 className="size-4" />} 6 · Register the agents
+          </button>
+        )}
+        {proposal.status === 'active' && (
+          <button type="button" disabled={busy !== null} onClick={() => onStart()} className="inline-flex h-9 items-center gap-2 rounded bg-primary px-4 text-sm text-primary-foreground disabled:opacity-50">
+            {busy === 'start' ? <Loader2 className="size-4 animate-spin" /> : <PlayCircle className="size-4" />} 7 · Start the automation
+          </button>
+        )}
+      </div>
+      {started && (
+        <Notice tone="info">
+          The run ended with status “{started.replace(/_/g, ' ')}”. Follow its agents, outputs and any approval it is waiting for in <Link href="/ai/system?tab=live" className="underline">Live execution</Link>; it is listed there with the module’s other automation.
+        </Notice>
+      )}
+    </div>
+  );
+}

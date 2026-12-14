@@ -48,6 +48,7 @@ const STATUS_LABEL: Record<OrchestrationTaskStatus, string> = {
   blocked: 'Blocked',
   skipped: 'Skipped',
   awaiting_approval: 'Waiting for approval',
+  awaiting_input: 'Waiting for your answer',
 };
 
 function StatusIcon({ status }: { status: OrchestrationTaskStatus }) {
@@ -65,6 +66,7 @@ function StatusIcon({ status }: { status: OrchestrationTaskStatus }) {
     case 'timed_out':
       return <XCircle className={`${cls} text-red-600`} aria-hidden="true" />;
     case 'awaiting_approval':
+    case 'awaiting_input':
       return <PauseCircle className={`${cls} text-amber-600`} aria-hidden="true" />;
     case 'blocked':
       return <AlertCircle className={`${cls} text-amber-600`} aria-hidden="true" />;

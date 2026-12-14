@@ -24,13 +24,15 @@ const TABS = [
  * The orchestration console. Which view is showing lives in the URL (?view, ?module, ?agent, ?run) so any
  * state can be shared as a link. Everything shown is read from the backend; nothing is listed by hand.
  */
-export function OrchestrationConsole() {
+export function OrchestrationConsole({ embedded }: { embedded?: { tab: 'agents' | 'queue'; goToQueue: (run?: string | null) => void } } = {}) {
   const { data, loading, error, updatedAt, refresh } = useOrchestration();
   const router = useRouter();
   const pathname = usePathname();
   const params = useSearchParams();
 
-  const view = (TABS.find((t) => t.key === params.get('view'))?.key ?? 'overview') as (typeof TABS)[number]['key'];
+  // Inside the System workspace the Queue is its own outer tab, so this console shows only its own views.
+  const tabs = embedded ? TABS.filter((t) => (embedded.tab === 'queue' ? t.key === 'queue' : t.key !== 'queue')) : TABS;
+  const view = (embedded?.tab === 'queue' ? 'queue' : (tabs.find((t) => t.key === params.get('view'))?.key ?? 'overview')) as (typeof TABS)[number]['key'];
   const moduleKey = params.get('module');
   const product = params.get('product') || 'k12';
   const agentKey = params.get('agent');
@@ -38,6 +40,10 @@ export function OrchestrationConsole() {
 
   const nav: Nav = useCallback(
     (patch) => {
+      if (embedded && patch.view === 'queue') {
+        embedded.goToQueue(patch.run ?? null);
+        return;
+      }
       const next = new URLSearchParams(params.toString());
       for (const [k, v] of Object.entries(patch)) {
         if (v === null || v === undefined || v === '') next.delete(k);
@@ -47,7 +53,7 @@ export function OrchestrationConsole() {
       const qs = next.toString();
       router.push(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
     },
-    [params, pathname, router]
+    [params, pathname, router, embedded]
   );
 
   const fallback = useMemo(() => data.fleet?.agents.find((a) => a.agent_key === agentKey), [data.fleet, agentKey]);
@@ -63,8 +69,8 @@ export function OrchestrationConsole() {
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div role="tablist" aria-label="Orchestration views" className="flex flex-wrap gap-1">
-          {TABS.map((t) => (
+        <div role="tablist" aria-label="Orchestration views" className={`flex flex-wrap gap-1 ${tabs.length === 1 ? "hidden" : ""}`}>
+          {tabs.map((t) => (
             <button
               key={t.key}
               role="tab"
@@ -101,7 +107,12 @@ export function OrchestrationConsole() {
         ))}
 
       {view === 'queue' && (
-        <QueueRuns data={data} openRun={runRef} setOpenRun={(ref) => nav({ run: ref })} refresh={refresh} />
+        <QueueRuns
+          data={data}
+          openRun={runRef}
+          setOpenRun={(ref) => (embedded ? embedded.goToQueue(ref) : nav({ run: ref }))}
+          refresh={refresh}
+        />
       )}
 
       {view === 'autonomous' && (

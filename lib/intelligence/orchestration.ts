@@ -23,7 +23,8 @@ export type OrchestrationTaskStatus =
   | 'timed_out'
   | 'blocked'
   | 'skipped'
-  | 'awaiting_approval';
+  | 'awaiting_approval'
+  | 'awaiting_input';
 
 export type OrchestrationRunStatus =
   | 'planning'
@@ -439,7 +440,7 @@ export interface OrchestrationPayload {
 }
 
 const TASK_STATUSES: OrchestrationTaskStatus[] = [
-  'pending', 'dispatched', 'running', 'retrying', 'completed', 'failed', 'timed_out', 'blocked', 'skipped', 'awaiting_approval',
+  'pending', 'dispatched', 'running', 'retrying', 'completed', 'failed', 'timed_out', 'blocked', 'skipped', 'awaiting_approval', 'awaiting_input',
 ];
 
 /**
@@ -561,7 +562,7 @@ export function orchestrationFromRun(run: Json, usage?: Json | null): Orchestrat
     };
   });
 
-  const known = ['completed', 'partial', 'failed', 'awaiting_approval'];
+  const known = ['completed', 'partial', 'failed', 'awaiting_approval', 'awaiting_input'];
   const runStatus: OrchestrationRunStatus = goalStatus === 'awaiting_input'
     ? 'awaiting_input'
     : known.includes(status) ? (status as OrchestrationRunStatus) : 'running';

@@ -125,8 +125,29 @@ export interface AiModuleTurn {
   created_at: string | null;
 }
 
+/** Model calls from `ai_usage_events`: counts are real, tokens are only what providers reported, cost is null unless the model is priced. */
+export type AiModuleCalls =
+  | { available: false; reason: string; days: number }
+  | {
+      available: true;
+      days: number;
+      calls: number;
+      ok: number;
+      failed_attempts: number;
+      avg_latency_ms: number | null;
+      input_tokens: number | null;
+      output_tokens: number | null;
+      calls_with_tokens: number;
+      cost_usd: number | null;
+      calls_with_cost: number;
+      cost_note: string | null;
+      calls_linked_to_a_run: number;
+      by_model: Array<{ provider: string | null; model: string | null; calls: number; failed: number; input_tokens: number | null; output_tokens: number | null; cost_usd: number | null }>;
+    };
+
 export interface AiModuleUsage {
   module: AiModuleIdentity;
+  calls?: AiModuleCalls;
   conversations: AiModuleConversations;
   generation: AiModuleGeneration;
   reports: AiModuleReports;
