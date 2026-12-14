@@ -41,6 +41,7 @@
     "AUDIT",
     "video-engine",
     "video-3d-poc",
-    "voice-engine"
+    "voice-engine",
+    "pdf-engine"
   ]
 }

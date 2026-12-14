@@ -2,40 +2,57 @@
 
 import { useState, useEffect } from 'react';
 import {
-  FileText,
   Download,
   Eye,
   Trash2,
-  Clock,
-  History,
   X,
-  Share2,
-  ExternalLink,
-  Layers,
-  Sparkles,
-  Upload,
+  RotateCcw,
+  Ban,
+  AlertTriangle,
+  Loader2,
+  FileSearch,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { toast } from '@/components/result/toast';
 import { IdmsApi, type AuditEntry, type DocumentItem, type DocumentVersion } from '../_lib/idms-api';
+import {
+  EXTRACTION_STATUS_BADGE,
+  EXTRACTION_STATUS_LABEL,
+  extractionStageLabel,
+  formatShortDateTime,
+  isExtractionActive,
+} from '../_lib/extraction-helpers';
+import { RawExtractionPreview } from './raw-extraction-preview';
 
 interface DetailPanelProps {
   document: DocumentItem | null;
+  initialTab?: 'details' | 'extraction' | 'versions' | 'related' | 'audit';
   onClose: () => void;
   onRefresh: () => void;
+  onCancelExtraction?: (docId: number) => Promise<void>;
+  onRetryExtraction?: (docId: number) => Promise<void>;
 }
 
-export function DocumentDetailPanel({ document, onClose, onRefresh }: DetailPanelProps) {
+export function DocumentDetailPanel({
+  document,
+  initialTab = 'details',
+  onClose,
+  onRefresh,
+  onCancelExtraction,
+  onRetryExtraction,
+}: DetailPanelProps) {
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [deleting, setDeleting] = useState(false);
-  const [activeTab, setActiveTab] = useState<'details' | 'versions' | 'related' | 'audit'>('details');
+  const [activeTab, setActiveTab] = useState<'details' | 'extraction' | 'versions' | 'related' | 'audit'>(initialTab);
   const [versions, setVersions] = useState<DocumentVersion[]>([]);
   const [related, setRelated] = useState<DocumentItem[]>([]);
   const [auditLogs, setAuditLogs] = useState<AuditEntry[]>([]);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
-  const [loading, setLoading] = useState(false);
   const [newVersionFile, setNewVersionFile] = useState<File | null>(null);
   const [changeNote, setChangeNote] = useState('');
   const [uploadingVersion, setUploadingVersion] = useState(false);
+  const [acting, setActing] = useState(false);
+  const [updatingType, setUpdatingType] = useState(false);
 
   /*
    * Per-tab fetches. The panel is mounted with a `key` of the document id by
@@ -149,22 +166,185 @@ export function DocumentDetailPanel({ document, onClose, onRefresh }: DetailPane
       )}
 
       {/* Tabs */}
-      <div className="flex border-b border-slate-200 text-xs font-semibold text-slate-600">
-        {(['details', 'versions', 'related', 'audit'] as const).map((tab) => (
+      <div className="flex flex-wrap border-b border-slate-200 text-xs font-semibold text-slate-600">
+        {(['details', 'extraction', 'versions', 'related', 'audit'] as const).map((tab) => (
           <button
             key={tab}
             onClick={() => setActiveTab(tab)}
-            className={`pb-2 px-3 capitalize ${
+            className={`pb-2 px-2.5 capitalize ${
               activeTab === tab ? 'border-b-2 border-indigo-600 text-indigo-600' : 'hover:text-slate-900'
             }`}
           >
-            {tab}
+            {tab === 'extraction' ? 'Extracted' : tab}
           </button>
         ))}
       </div>
 
       {activeTab === 'details' && (
         <div className="space-y-3 text-xs">
+          {/* Curriculum PDF Extraction Status Card */}
+          {(document.pdf_extraction || document.declared_type === 'curriculum') && (
+            <div className="rounded-lg border border-slate-200 bg-slate-50 p-3 space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-semibold text-slate-800">Curriculum PDF Extraction</span>
+                {document.pdf_extraction && (
+                  <span
+                    className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${
+                      EXTRACTION_STATUS_BADGE[document.pdf_extraction.status] ?? 'bg-slate-100 text-slate-700'
+                    }`}
+                  >
+                    {EXTRACTION_STATUS_LABEL[document.pdf_extraction.status] ?? document.pdf_extraction.status}
+                  </span>
+                )}
+              </div>
+
+              {document.pdf_extraction ? (
+                <>
+                  <div className="flex items-center justify-between text-[11px] text-slate-600">
+                    <span>{extractionStageLabel(document.pdf_extraction.stage)}</span>
+                    {document.pdf_extraction.total_pages ? (
+                      <span className="tabular-nums">
+                        {document.pdf_extraction.processed_pages}/{document.pdf_extraction.total_pages} pages (
+                        {document.pdf_extraction.progress_percent}%)
+                      </span>
+                    ) : isExtractionActive(document.pdf_extraction) ? (
+                      <span className="flex items-center gap-1 text-amber-700">
+                        <Loader2 className="size-3 animate-spin" /> Analyzing…
+                      </span>
+                    ) : null}
+                  </div>
+
+                  {isExtractionActive(document.pdf_extraction) && (
+                    <div className="h-1.5 w-full overflow-hidden rounded-full bg-slate-200">
+                      {document.pdf_extraction.total_pages ? (
+                        <div
+                          className="h-full rounded-full bg-indigo-600 transition-all"
+                          style={{ width: `${Math.min(100, Math.max(2, document.pdf_extraction.progress_percent))}%` }}
+                        />
+                      ) : (
+                        <div className="h-full w-1/3 animate-pulse rounded-full bg-indigo-500" />
+                      )}
+                    </div>
+                  )}
+
+                  {document.pdf_extraction.finished_at && (
+                    <p className="text-[11px] text-slate-500">
+                      Finished: {formatShortDateTime(document.pdf_extraction.finished_at)}
+                      {document.pdf_extraction.integrity_level
+                        ? ` · Integrity: ${document.pdf_extraction.integrity_level.replace(/_/g, ' ')}`
+                        : ''}
+                    </p>
+                  )}
+
+                  {document.pdf_extraction.failure_reason && (
+                    <p className="rounded bg-red-50 p-2 text-[11px] text-red-700">
+                      {document.pdf_extraction.failure_reason}
+                    </p>
+                  )}
+
+                  {document.pdf_extraction.warning_count > 0 && (
+                    <p className="flex items-center gap-1 text-[11px] text-amber-800">
+                      <AlertTriangle className="size-3.5 shrink-0" />
+                      {document.pdf_extraction.warning_count} extraction warning(s)
+                    </p>
+                  )}
+
+                  <div className="flex flex-wrap gap-1.5 pt-1">
+                    {document.pdf_extraction.has_raw_preview && (
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        className="h-7 bg-white text-[11px]"
+                        onClick={() => setActiveTab('extraction')}
+                      >
+                        <FileSearch className="mr-1 size-3" />
+                        View extracted content
+                      </Button>
+                    )}
+                    {document.pdf_extraction.can_cancel && onCancelExtraction && (
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        disabled={acting}
+                        className="h-7 border-red-200 bg-white text-[11px] text-red-700 hover:bg-red-50"
+                        onClick={async () => {
+                          setActing(true);
+                          try {
+                            await onCancelExtraction(document.id);
+                          } finally {
+                            setActing(false);
+                          }
+                        }}
+                      >
+                        <Ban className="mr-1 size-3" />
+                        Cancel
+                      </Button>
+                    )}
+                    {document.pdf_extraction.can_retry && onRetryExtraction && (
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        disabled={acting}
+                        className="h-7 bg-white text-[11px]"
+                        onClick={async () => {
+                          setActing(true);
+                          try {
+                            await onRetryExtraction(document.id);
+                          } finally {
+                            setActing(false);
+                          }
+                        }}
+                      >
+                        <RotateCcw className="mr-1 size-3" />
+                        Retry
+                      </Button>
+                    )}
+                  </div>
+                </>
+              ) : (
+                <p className="text-[11px] text-slate-600">
+                  Queued for offline PDF extraction. Progress will appear automatically.
+                </p>
+              )}
+            </div>
+          )}
+
+          {/* Document classification correction (for PDFs) */}
+          {(document.mime_type === 'application/pdf' || /\.pdf$/i.test(document.original_file_name)) && (
+            <div className="rounded-lg border border-slate-200 bg-white p-2.5">
+              <label className="block font-semibold text-slate-500">
+                Document Category (Manual Override)
+                <select
+                  disabled={updatingType}
+                  value={document.declared_type ?? 'general'}
+                  onChange={async (e) => {
+                    const nextType = e.target.value as 'curriculum' | 'general' | 'textbook';
+                    setUpdatingType(true);
+                    try {
+                      await IdmsApi.updateDocumentType(document.id, nextType);
+                      toast.success(
+                        'Document type updated',
+                        nextType === 'curriculum'
+                          ? 'Queued for automatic curriculum PDF extraction.'
+                          : `Updated category to ${nextType}.`,
+                      );
+                      onRefresh();
+                    } catch (err) {
+                      toast.error('Update failed', err instanceof Error ? err.message : 'Could not update document type.');
+                    } finally {
+                      setUpdatingType(false);
+                    }
+                  }}
+                  className="mt-1 w-full rounded border border-slate-200 px-2 py-1 text-xs font-medium text-slate-800"
+                >
+                  <option value="general">General Document</option>
+                  <option value="curriculum">Curriculum (PDF Engine Extraction)</option>
+                  <option value="textbook">Textbook</option>
+                </select>
+              </label>
+            </div>
+          )}
+
           <div>
             <span className="font-semibold text-slate-500">Logical Location</span>
             <p className="mt-0.5 text-slate-800 bg-slate-50 p-2 rounded border border-slate-100 font-mono">
@@ -205,6 +385,15 @@ export function DocumentDetailPanel({ document, onClose, onRefresh }: DetailPane
             <span>Size: {(document.size / 1024).toFixed(1)} KB | Version: v{document.current_version}</span>
           </div>
         </div>
+      )}
+
+      {activeTab === 'extraction' && (
+        <RawExtractionPreview
+          key={`${document.id}-${document.current_version}`}
+          documentId={document.id}
+          versionNumber={document.current_version}
+          onOpenOriginal={handlePreview}
+        />
       )}
 
       {activeTab === 'versions' && (

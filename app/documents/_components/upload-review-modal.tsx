@@ -46,6 +46,8 @@ interface QueueItem {
   docType?: DocumentKind;
   /** Set for a question paper: extraction continues on the server, so there is nothing to wait for here. */
   jobId?: string;
+  /** Set for curriculum PDFs (explicit or auto-detected): extraction runs in background in the Library. */
+  backgroundExtraction?: boolean;
   scheduleExtraction?: boolean;
   scheduledAt?: string;
   docId?: number;
@@ -113,6 +115,10 @@ function scheduledDateTimeText(value: string): string {
 function formatSize(bytes: number): string {
   if (bytes < 1024 * 1024) return `${Math.max(1, Math.round(bytes / 1024))} KB`;
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+function isPdf(file: File): boolean {
+  return /\.pdf$/i.test(file.name);
 }
 
 /** "<file>: <stage> failed because <reason>." so every failure names its file and says why. */
@@ -202,6 +208,17 @@ export function UploadReviewModal({ isOpen, onClose, onFinished, onOpenQuestionP
       for (;;) {
         try {
           const { data: doc } = await IdmsApi.getDocument(docId);
+          // Backend auto-detected this PDF as curriculum and started the offline PDF engine: hand off to background Library tracking without auto-approving.
+          if (doc.pdf_extraction || doc.declared_type === 'curriculum') {
+            patch(key, {
+              status: 'published',
+              backgroundExtraction: true,
+              readyAt: Date.now(),
+              publishedAt: Date.now(),
+              note: undefined,
+            });
+            return;
+          }
           if (doc.processing_status === 'ready_for_review' || doc.processing_status === 'done') {
             patch(key, { readyAt: Date.now() });
             await publish(key, docId, doc);
@@ -283,6 +300,18 @@ export function UploadReviewModal({ isOpen, onClose, onFinished, onOpenQuestionP
           );
           const docId = res.data?.id as number | undefined;
           if (!docId) throw new Error('the server did not return a document id');
+          // Explicit curriculum PDF: extraction starts automatically in the background without waiting or auto-approving.
+          if ((item.docType === 'curriculum' && isPdf(item.file)) || res.data?.pdf_extraction) {
+            patch(item.key, {
+              status: 'published',
+              backgroundExtraction: true,
+              docId,
+              uploadedAt: Date.now(),
+              publishedAt: Date.now(),
+              note: undefined,
+            });
+            return;
+          }
           patch(item.key, { status: 'processing', docId, uploadedAt: Date.now(), note: undefined });
           void finish(item.key, docId);
           return;
@@ -380,7 +409,7 @@ export function UploadReviewModal({ isOpen, onClose, onFinished, onOpenQuestionP
 
   // Google-Drive style: close by itself when everything went through. Not when a question paper is
   // processing in the background: the person needs to read where to follow it.
-  const hasBackgroundJobs = items.some((it) => it.jobId);
+  const hasBackgroundJobs = items.some((it) => it.jobId || it.backgroundExtraction);
   useEffect(() => {
     if (!settled || failedCount > 0 || hasBackgroundJobs) return;
     const t = setTimeout(() => {
@@ -439,7 +468,6 @@ export function UploadReviewModal({ isOpen, onClose, onFinished, onOpenQuestionP
     setItems((prev) => prev.map((it) => (it.key === key ? { ...it, docType: kind } : it)));
   };
 
-  const isPdf = (file: File) => /\.pdf$/i.test(file.name);
   const untyped = items.filter((it) => !it.docType).length;
   const notPdf = items.filter((it) => it.docType === 'question_paper' && !isPdf(it.file));
   const invalidSchedules = items.filter((it) => {
@@ -507,6 +535,7 @@ export function UploadReviewModal({ isOpen, onClose, onFinished, onOpenQuestionP
 
   const backgroundJobs = items.filter((it) => it.jobId).length;
   const scheduledBackgroundJobs = items.filter((it) => it.jobId && it.scheduledAt).length;
+  const backgroundExtractions = items.filter((it) => it.backgroundExtraction).length;
 
   const header = !started
     ? null
@@ -789,12 +818,23 @@ export function UploadReviewModal({ isOpen, onClose, onFinished, onOpenQuestionP
               </div>
             </div>
 
-            {settled && failedCount === 0 && backgroundJobs === 0 && (
+            {settled && failedCount === 0 && !hasBackgroundJobs && (
               <p className="rounded-lg bg-emerald-50 p-3 text-sm text-emerald-800">
                 {uploadableCount === 0
                   ? `${duplicateCount} duplicate ${duplicateCount === 1 ? 'question paper was' : 'question papers were'} not stored. No extraction job was started.`
                   : 'Everything was uploaded and published to the Document Library. This window will close now.'}
               </p>
+            )}
+
+            {backgroundExtractions > 0 && (
+              <div className="rounded-lg bg-indigo-50 p-3 text-sm text-indigo-900" role="status">
+                <p>
+                  {backgroundExtractions === 1
+                    ? 'The curriculum PDF was uploaded and queued for background extraction.'
+                    : `${backgroundExtractions} curriculum PDFs were uploaded and queued for background extraction.`}{' '}
+                  You can close this window or navigate away; track live progress and preview extracted content directly in the Document Library.
+                </p>
+              </div>
             )}
 
             {backgroundJobs > 0 && (
@@ -921,6 +961,8 @@ function QueueRow({ item, now, onRetry }: { item: QueueItem; now: number; onRetr
             ? item.scheduledAt && new Date(item.scheduledAt).getTime() > now
               ? 'Scheduled'
               : 'Processing in background'
+            : item.backgroundExtraction && status === 'published'
+            ? 'Extracting in background'
             : STATUS_LABEL[status]}
         </span>
       </div>

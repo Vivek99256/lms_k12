@@ -1,0 +1,25 @@
+{
+  "name": "scholar-pdf-engine",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Server-side PDF text extraction and offline OCR (English, Gujarati, Hindi). Separate from the Next.js bundle; no network access at run time.",
+  "type": "module",
+  "engines": {
+    "node": ">=20.16.0"
+  },
+  "scripts": {
+    "test": "node --test --test-concurrency=1 --test-timeout=300000 \"tests/*.test.mjs\"",
+    "extract": "node bin/pdf-engine.mjs extract"
+  },
+  "dependencies": {
+    "@napi-rs/canvas": "0.1.100",
+    "@tesseract.js-data/eng": "1.0.0",
+    "@tesseract.js-data/guj": "1.0.0",
+    "@tesseract.js-data/hin": "1.0.0",
+    "pdfjs-dist": "4.10.38",
+    "tesseract.js": "7.0.0"
+  },
+  "bin": {
+    "pdf-engine": "bin/pdf-engine.mjs"
+  }
+}

@@ -1,6 +1,8 @@
 'use client';
 
 import { buildSessionContext, createAuthHeaders } from '@/lib/erp-client';
+import { choicesQuery } from './curriculum-helpers';
+import type { CurriculumChoices, CurriculumPlan, CurriculumReview, CurriculumRow } from './curriculum-helpers';
 
 export interface DocumentPermission {
   type: 'user' | 'role' | 'department';
@@ -50,6 +52,123 @@ export interface AuditEntry {
   created_at?: string | null;
 }
 
+/** Durable PDF engine extraction lifecycle summary (separate from document approval status). */
+export type PdfExtractionStatus =
+  | 'queued'
+  | 'processing'
+  | 'completed'
+  | 'needs_review'
+  | 'partial'
+  | 'failed'
+  | 'cancelled';
+
+export interface PdfExtractionSummary {
+  job_uuid: string;
+  version_number: number;
+  status: PdfExtractionStatus;
+  stage: string | null;
+  detection_source: 'explicit' | 'auto_detected' | 'manual_override' | string;
+  total_pages: number | null;
+  processed_pages: number;
+  current_page: number | null;
+  progress_percent: number;
+  warning_count: number;
+  technical_status: string | null;
+  content_verified: boolean;
+  integrity_level: string | null;
+  has_raw_preview: boolean;
+  is_partial: boolean;
+  attempts: number;
+  max_attempts: number;
+  error_code: string | null;
+  retryable: boolean;
+  can_cancel: boolean;
+  can_retry: boolean;
+  cancel_requested: boolean;
+  failure_reason: string | null;
+  language_guess: string[];
+  ocr_languages: string[];
+  tables_count: number;
+  review_regions_count: number;
+  review_required_pages: number[];
+  not_processed_pages: number[];
+  last_heartbeat_at: string | null;
+  started_at: string | null;
+  finished_at: string | null;
+  updated_at: string | null;
+}
+
+export interface PdfExtractionStatusBatchItem {
+  id: number;
+  current_version: number;
+  document_type: string | null;
+  declared_type: 'curriculum' | 'general' | 'textbook' | null;
+  processing_status: DocumentItem['processing_status'];
+  processing_error: string | null;
+  warnings: DocumentWarning[];
+  pdf_extraction: PdfExtractionSummary | null;
+}
+
+export interface PdfExtractionPreviewPage {
+  page_number: number;
+  status: string;
+  reason?: string | null;
+  extraction_method?: string | null;
+  selected_source?: string | null;
+  extraction_status?: string | null;
+  review_required: boolean;
+  languages: string[];
+  ocr_languages: string[];
+  selected_text: string;
+  text_layer_text?: string | null;
+  ocr_text?: string | null;
+  tables: Array<{
+    id: string | null;
+    detection: string | null;
+    header_rows: number;
+    rows: string[][];
+    continued_from?: string | null;
+    continues_on?: string | null;
+  }>;
+  review_regions: Array<{
+    id: string | null;
+    kind: string | null;
+    status: string | null;
+    bbox: number[] | null;
+    conflicts: Array<{ ocr?: string; textLayer?: string; agreement?: number }>;
+    uncertain: Array<{ ocr?: string; confidence?: number }>;
+  }>;
+  warnings: Array<{ code?: string; message?: string; page?: number }>;
+}
+
+export interface PdfExtractionPreview {
+  document_id: number;
+  title: string;
+  original_file_name: string;
+  version_number: number;
+  schema_version: string | null;
+  engine_version: string | null;
+  extraction: Partial<PdfExtractionSummary> & { status: string };
+  stats: Record<string, unknown>;
+  quality: Record<string, unknown>;
+  ocr: Record<string, unknown>;
+  integrity: {
+    level: string;
+    fully_verified: boolean;
+    reasons: string[];
+    review_regions: Array<Record<string, unknown>>;
+    unresolved: Array<Record<string, unknown>>;
+    not_processed: number[];
+    note?: string;
+  };
+  warnings: Array<{ code?: string; message?: string; page?: number; pages?: number[] }>;
+  logical_tables: Array<Record<string, unknown>>;
+  paragraph_links: Array<Record<string, unknown>>;
+  selected_text: string;
+  markdown: string | null;
+  pages: PdfExtractionPreviewPage[];
+}
+
 export interface DocumentItem {
   id: number;
   title: string;
@@ -58,6 +177,7 @@ export interface DocumentItem {
   size: number;
   current_version: number;
   document_type: string | null;
+  declared_type?: 'curriculum' | 'general' | 'textbook' | 'question_paper' | null;
   category: string | null;
   department_id: number | null;
   department_name: string | null;
@@ -88,6 +208,7 @@ export interface DocumentItem {
   processing_status: 'pending' | 'processing' | 'ready_for_review' | 'done' | 'failed' | null;
   processing_error: string | null;
   warnings: DocumentWarning[];
+  pdf_extraction?: PdfExtractionSummary | null;
   logical_location: {
     root: string;
     department: string;
@@ -324,5 +445,59 @@ export const IdmsApi = {
   async getAuditLogs(documentId?: number) {
     const q = documentId ? `?document_id=${documentId}` : '';
     return requestApi<{ status: number; data: AuditEntry[]; pagination: DocumentPagination }>(`/audit${q}`);
+  },
+
+  async getExtractionStatusBatch(ids: number[]) {
+    const clean = ids.filter((id) => Number.isInteger(id) && id > 0);
+    if (clean.length === 0) return { status: 1, data: {} as Record<string, PdfExtractionStatusBatchItem> };
+    return requestApi<{ status: number; data: Record<string, PdfExtractionStatusBatchItem> }>(
+      `/documents/extractions/status?ids=${clean.join(',')}`,
+    );
+  },
+
+  async getExtractionPreview(id: number, version?: number) {
+    const q = version ? `?version=${version}` : '';
+    return requestApi<{ status: number; data: PdfExtractionPreview }>(`/documents/${id}/extraction${q}`);
+  },
+
+  async cancelExtraction(id: number) {
+    return requestApi<{ status: number; message: string; data: PdfExtractionSummary | null }>(
+      `/documents/${id}/extraction/cancel`,
+      { method: 'POST' },
+    );
+  },
+
+  async retryExtraction(id: number) {
+    return requestApi<{ status: number; message: string; data: PdfExtractionSummary }>(
+      `/documents/${id}/extraction/retry`,
+      { method: 'POST' },
+    );
+  },
+
+  /** The Curriculum tab: every curriculum document with its extraction and storage counts. */
+  async listCurriculum() {
+    return requestApi<{ status: number; data: CurriculumRow[]; migration_pending?: boolean }>('/documents/curriculum');
+  },
+
+  /** Chapters read from the PDF and what approval would do. Writes nothing. */
+  async getCurriculumReview(id: number, choices: CurriculumChoices = {}) {
+    const q = choicesQuery(choices);
+    return requestApi<{ status: number; data: CurriculumReview }>(`/documents/${id}/curriculum${q ? `?${q}` : ''}`);
+  },
+
+  /** Store the reviewed chapters: all of them or none, safe to repeat. */
+  async approveCurriculum(id: number, choices: CurriculumChoices = {}) {
+    const q = choicesQuery(choices);
+    return requestApi<{ status: number; message: string; data: CurriculumPlan }>(`/documents/${id}/curriculum/approve${q ? `?${q}` : ''}`, {
+      method: 'POST',
+    });
+  },
+
+  async updateDocumentType(id: number, declaredType: 'curriculum' | 'general' | 'textbook') {
+    return requestApi<{ status: number; message: string; data: DocumentItem }>(`/documents/${id}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ declared_type: declaredType }),
+    });
   },
 };
