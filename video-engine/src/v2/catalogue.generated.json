@@ -71,7 +71,8 @@
          "misconception_fix",
          "knowledge_check",
          "recap",
-         "animated_illustration"
+         "animated_illustration",
+         "math_model"
         ]
        },
        "params": {

@@ -11,6 +11,7 @@ import {ConceptIntro, EquationWalkthrough, ExperimentDemo, LabeledDiagram, RealL
 import {CauseEffect, Cycle, ProcessFlow, Timeline} from '../../../../templates/flow.tsx';
 import {Comparison, MisconceptionFix, ModelSimplification, WhiteboardSort} from '../../../../templates/compare.tsx';
 import {GraphTrend, KnowledgeCheck, Recap} from '../../../../templates/check.tsx';
+import {MathModel} from '../../../../templates/math-model.tsx';
 import type {LegacySceneParams} from './scene.meta.ts';
 
 /** The same table as `src/templates/registry.ts` without `scene_v2` (importing the registry here would make a cycle). A test keeps them equal. */
@@ -18,7 +19,7 @@ export const LEGACY_TEMPLATE_COMPONENTS: Record<string, React.FC> = {
   concept_intro: ConceptIntro, process_flow: ProcessFlow, cycle: Cycle, comparison: Comparison, labeled_diagram: LabeledDiagram,
   whiteboard_sort: WhiteboardSort, model_simplification: ModelSimplification, cause_effect: CauseEffect, experiment_demo: ExperimentDemo,
   real_life_example: RealLifeExample, timeline: Timeline, equation_walkthrough: EquationWalkthrough, graph_trend: GraphTrend,
-  misconception_fix: MisconceptionFix, knowledge_check: KnowledgeCheck, recap: Recap, animated_illustration: AnimatedIllustration,
+  misconception_fix: MisconceptionFix, knowledge_check: KnowledgeCheck, recap: Recap, animated_illustration: AnimatedIllustration, math_model: MathModel,
 };
 
 const STAGE = {w: 1920, h: 1080};

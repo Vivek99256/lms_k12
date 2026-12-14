@@ -1,6 +1,6 @@
 import type {At, ComponentMeta, Issue} from '../../../types.ts';
 import {p} from '../../../params.ts';
-import {checkClaim, parseExpression} from '../../../maths-core.ts';
+import {checkClaim, checkTupleEquality, parseExpression, splitOutsideBrackets} from '../../../maths-core.ts';
 import {ROLES, layoutExpression, type Role} from './typeset-layout.ts';
 
 export type Highlight = {tokens: number[]; at: At; /** which row of `rows` (default 0) */ row?: number; /** accent index 0..4 */ color?: number};
@@ -26,6 +26,12 @@ export type TypesetParams = {
 
 export const rowsOf = (pr: {expr?: string; rows?: string[]}): string[] => (pr.rows && pr.rows.length ? pr.rows : pr.expr ? [pr.expr] : []);
 
+/** The statements of a line that joins several with commas or semicolons outside brackets (a decimal or Indian-grouped number such as 1,00,000 is not split); one element when it is a single statement. */
+export function statementsOf(text: string): string[] {
+  const parts = splitOutsideBrackets(text, true);
+  return parts.length > 1 && parts.every((x) => /[=<>≈≠≤≥]/.test(x)) ? parts : [text.trim()];
+}
+
 /** Shared checks for any parameter that holds maths text: syntax, and exact falsity of numeric claims. */
 export function checkExpressions(exprs: string[], path: string): Issue[] {
   const out: Issue[] = [];
@@ -34,9 +40,17 @@ export function checkExpressions(exprs: string[], path: string): Issue[] {
     // a row may continue the one above with a leading relation ("= 17/12"), which the layout supports
     const body = e.replace(/^\s*(=|≈|≠|≤|≥|<|>)\s*/, '');
     const parsed = parseExpression(body);
-    if (!parsed.ok) { out.push({path: where, message: `cannot read "${e}" as maths: ${parsed.message}`, level: 'error'}); return; }
+    if (!parsed.ok) {
+      const parts = statementsOf(body);
+      // Several statements joined by commas ("dx = 6, dy = 8") are the commonest unreadable line: say how to fix it, never guess a split for the author.
+      const hint = parts.length > 1 ? ` This looks like ${parts.length} separate statements; give each its own line ("${parts.join('", "')}") instead of joining them with commas.` : '';
+      out.push({path: where, message: `cannot read "${e}" as maths: ${parsed.message}.${hint}`.replace(/\.\./g, '.'), level: 'error'});
+      return;
+    }
     const c = e === body ? checkClaim(e) : {status: 'unknown' as const, reason: ''};
     if (c.status === 'refuted') out.push({path: where, message: `"${e}" is false: ${c.reason}`, level: 'error'});
+    const t = e === body ? checkTupleEquality(e) : null;
+    if (t) out.push({path: where, message: `"${e}" is false: ${t}`, level: 'error'});
   });
   return out;
 }
