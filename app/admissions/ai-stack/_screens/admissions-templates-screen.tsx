@@ -255,8 +255,8 @@ export function AdmissionsTemplatesScreen() {
       status: form.status,
       user_prompt: '',
       offer_in_module: form.offer_in_module,
-      // Every Admission layout serves the whole estate — see the note at the top.
-      shared: true,
+      // Saved for this school only. Publishing to every school (`shared`) is limited to
+      // platform administrators by the API; a school's own row overrides the baseline here.
     };
 
     try {

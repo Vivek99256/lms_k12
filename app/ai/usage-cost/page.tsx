@@ -23,7 +23,7 @@ import { AlertTriangle, Loader2, RefreshCw } from 'lucide-react';
 import { CapabilityShell } from '../_components/CapabilityShell';
 import { ModulePicker } from '../_components/ModulePicker';
 import { fetchTemplateOptions, type TemplateModule } from '@/lib/intelligence/ai-templates';
-import { fetchModuleUsage, type AiModuleUsage } from '@/lib/intelligence/ai-module';
+import { fetchModuleUsage, type AiModuleCalls, type AiModuleUsage } from '@/lib/intelligence/ai-module';
 
 export default function AiUsageCostPage() {
   return (
@@ -34,8 +34,12 @@ export default function AiUsageCostPage() {
 }
 
 function money(value: number | null): string {
-  if (value === null) return '—';
-  return `₹${value.toFixed(2)}`;
+  if (value === null) return 'Unavailable';
+  return `$${value.toFixed(4)}`;
+}
+
+function count(value: number | null | undefined): string {
+  return value === null || value === undefined ? 'Not reported' : value.toLocaleString();
 }
 
 function ModuleUsageCost() {
@@ -44,6 +48,8 @@ function ModuleUsageCost() {
   const [usage, setUsage] = useState<AiModuleUsage | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  // Bumped by "Try again": a plain re-read of the same module's usage. It changes nothing on the server.
+  const [reloadKey, setReloadKey] = useState(0);
 
   useEffect(() => {
     let cancelled = false;
@@ -87,7 +93,7 @@ function ModuleUsageCost() {
     return () => {
       cancelled = true;
     };
-  }, [moduleKey]);
+  }, [moduleKey, reloadKey]);
 
   const generation = usage?.generation;
   const conversations = usage?.conversations;
@@ -122,7 +128,7 @@ function ModuleUsageCost() {
           </p>
           <button
             type="button"
-            onClick={() => setModuleKey((key) => key)}
+            onClick={() => setReloadKey((n) => n + 1)}
             className="mt-3 inline-flex items-center gap-1.5 rounded-md border border-border bg-card px-3 py-1.5 text-xs font-medium text-foreground hover:bg-muted"
           >
             <RefreshCw className="size-3.5" />
@@ -152,6 +158,8 @@ function ModuleUsageCost() {
               hint={generation?.available ? (generation.tokens.cost_reason ?? undefined) : undefined}
             />
           </div>
+
+          {usage.calls ? <ModelCalls calls={usage.calls} /> : null}
 
           <div className="rounded-lg border border-border bg-card p-4">
             <h3 className="text-sm font-semibold text-foreground">Provider</h3>
@@ -209,6 +217,59 @@ function Metric({ label, value, hint }: { label: string; value: string; hint?: s
       <div className="text-[11px] uppercase tracking-widest text-muted-foreground">{label}</div>
       <div className="mt-1 text-lg font-semibold text-foreground">{value}</div>
       {hint && <div className="mt-1 text-xs text-muted-foreground">{hint}</div>}
+    </div>
+  );
+}
+
+
+/** Every model call recorded for the module (including failed attempts), read from the call log rather than from generation outputs. */
+function ModelCalls({ calls }: { calls: AiModuleCalls }) {
+  if (!calls.available) {
+    return (
+      <div className="rounded-lg border border-border bg-card p-4">
+        <h3 className="text-sm font-semibold text-foreground">Model calls</h3>
+        <p className="mt-1 text-sm text-muted-foreground">{calls.reason}</p>
+      </div>
+    );
+  }
+
+  return (
+    <div className="rounded-lg border border-border bg-card p-4">
+      <h3 className="text-sm font-semibold text-foreground">Model calls, last {calls.days} days</h3>
+      <div className="mt-3 grid grid-cols-2 gap-3 md:grid-cols-4">
+        <Metric label="Calls" value={calls.calls.toLocaleString()} hint={`${calls.ok.toLocaleString()} answered`} />
+        <Metric label="Failed attempts" value={calls.failed_attempts.toLocaleString()} hint="Counted, not billed as answers" />
+        <Metric
+          label="Tokens (in / out)"
+          value={calls.calls_with_tokens > 0 ? `${count(calls.input_tokens)} / ${count(calls.output_tokens)}` : 'Not reported'}
+          hint={calls.calls_with_tokens > 0 ? `From ${calls.calls_with_tokens.toLocaleString()} call(s) where the provider reported them` : 'The providers used reported no token counts'}
+        />
+        <Metric label="Cost (USD)" value={money(calls.cost_usd)} hint={calls.cost_note ?? undefined} />
+      </div>
+      {calls.by_model.length > 0 ? (
+        <div className="mt-3 overflow-x-auto">
+          <table className="w-full min-w-[32rem] border-collapse text-left text-sm">
+            <thead>
+              <tr>
+                {['Provider', 'Model', 'Calls', 'Failed', 'Cost'].map((h) => (
+                  <th key={h} className="border-b border-border px-3 py-2 text-[11px] uppercase tracking-widest text-muted-foreground">{h}</th>
+                ))}
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-border">
+              {calls.by_model.map((row) => (
+                <tr key={`${row.provider}/${row.model}`}>
+                  <td className="px-3 py-2 text-foreground">{row.provider ?? '—'}</td>
+                  <td className="px-3 py-2 text-muted-foreground">{row.model ?? '—'}</td>
+                  <td className="px-3 py-2 text-muted-foreground">{row.calls.toLocaleString()}</td>
+                  <td className="px-3 py-2 text-muted-foreground">{row.failed.toLocaleString()}</td>
+                  <td className="px-3 py-2 text-muted-foreground">{money(row.cost_usd)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      ) : null}
     </div>
   );
 }
