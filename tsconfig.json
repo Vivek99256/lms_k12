@@ -43,6 +43,7 @@
     "video-engine",
     "video-3d-poc",
     "voice-engine",
+    "pdf-engine"
     "edu-core"
   ]
 }

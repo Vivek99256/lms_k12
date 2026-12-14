@@ -1,12 +1,16 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  AlertTriangle,
+  Ban,
   ChevronDown,
   ChevronRight,
+  FileSearch,
   FileText,
   FolderTree,
   Loader2,
+  RotateCcw,
   Search,
   Sparkles,
   Tags,
@@ -17,12 +21,13 @@ import {
 
 import { PageFrame, PageHeader, InlineMessage } from '@/app/fees/_components/fees-shared';
 import { Button } from '@/components/ui/button';
-import { Toaster } from '@/components/result/toast';
+import { Toaster, toast } from '@/components/result/toast';
 import { sanitizeHtml } from '@/lib/security/sanitize-html';
 import { DocumentDetailPanel } from '@/app/documents/_components/document-detail-panel';
 import { UploadReviewModal } from '@/app/documents/_components/upload-review-modal';
 import { TrashDialog } from '@/app/documents/_components/trash-dialog';
 import { QuestionPapersPanel } from '@/app/documents/_components/question-papers-panel';
+import { CurriculumPanel } from '@/app/documents/_components/curriculum-panel';
 import { ImageLibraryPanel } from '@/app/documents/_components/image-library-panel';
 import {
   IdmsApi,
@@ -30,6 +35,13 @@ import {
   type DocumentItem,
   type TagCloudItem,
 } from '@/app/documents/_lib/idms-api';
+import {
+  EXTRACTION_STATUS_BADGE,
+  EXTRACTION_STATUS_LABEL,
+  extractionStageLabel,
+  formatShortDateTime,
+  isExtractionActive,
+} from '@/app/documents/_lib/extraction-helpers';
 
 /**
  * The IDMS Library — the module's landing screen.
@@ -50,7 +62,7 @@ import {
  * `images` is the Image Library: pictures for decks and videos. It sits on this screen as a tab but is a separate system
  * (own tables, API, search and storage); nothing below this file's `images` branch touches documents.
  */
-type LibraryTab = 'library' | 'images' | 'question-papers' | 'audit';
+type LibraryTab = 'library' | 'curriculum' | 'images' | 'question-papers' | 'audit';
 
 /** The structured filters a chip can carry. Keys are search-service params. */
 interface ActiveFilters {
@@ -204,7 +216,7 @@ export function IdmsLibrary() {
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     const requested = params.get('tab');
-    if (requested === 'images' || requested === 'question-papers') {
+    if (requested === 'images' || requested === 'question-papers' || requested === 'curriculum') {
       // eslint-disable-next-line react-hooks/set-state-in-effect -- the URL is only readable after hydration
       setTab(requested);
       const job = params.get('job');
@@ -234,7 +246,34 @@ export function IdmsLibrary() {
     const t = setTimeout(() => setUploadNotice(null), uploadNotice.type === 'success' ? 6000 : 12000);
     return () => clearTimeout(t);
   }, [uploadNotice]);
-  const [selected, setSelected] = useState<DocumentItem | null>(null);
+  const [selectedDoc, setSelectedDoc] = useState<DocumentItem | null>(null);
+  const [detailTab, setDetailTab] = useState<'details' | 'extraction'>('details');
+  const [detailKeyNonce, setDetailKeyNonce] = useState(0);
+  const [rowBusyId, setRowBusyId] = useState<number | null>(null);
+  const pollSeq = useRef(0);
+
+  const selected = useMemo(() => {
+    if (!selectedDoc) return null;
+    return docs.find((d) => d.id === selectedDoc.id) ?? selectedDoc;
+  }, [docs, selectedDoc]);
+
+  // The Curriculum tab lists documents the Library page may not have loaded, so fetch the one to open.
+  const [curriculumReload, setCurriculumReload] = useState(0);
+  const viewExtractionOf = useCallback(async (id: number) => {
+    try {
+      const res = await IdmsApi.getDocument(id);
+      setSelectedDoc(res.data);
+      setDetailTab('extraction');
+    } catch (e) {
+      toast.error('Could not open the document', e instanceof Error ? e.message : undefined);
+    }
+  }, []);
+
+  const openDetail = useCallback((doc: DocumentItem, tabName: 'details' | 'extraction' = 'details') => {
+    setSelectedDoc(doc);
+    setDetailTab(tabName);
+    setDetailKeyNonce((n) => n + 1);
+  }, []);
 
   const loadDocuments = useCallback(async () => {
     setLoading(true);
@@ -295,6 +334,93 @@ export function IdmsLibrary() {
       .then((result) => setAuditRows(result.data ?? []))
       .catch(() => setAuditRows([]));
   }, [tab]);
+
+  const activeExtractionIds = useMemo(
+    () =>
+      docs
+        .filter(
+          (doc) =>
+            isExtractionActive(doc.pdf_extraction) ||
+            (doc.declared_type === 'curriculum' &&
+              (doc.processing_status === 'pending' || doc.processing_status === 'processing')),
+        )
+        .map((doc) => doc.id),
+    [docs],
+  );
+
+  // Batch status polling for active curriculum PDF extractions; automatically stops once all reach a terminal state.
+  useEffect(() => {
+    if (activeExtractionIds.length === 0) return;
+    let active = true;
+    const poll = async () => {
+      const seq = ++pollSeq.current;
+      try {
+        const res = await IdmsApi.getExtractionStatusBatch(activeExtractionIds);
+        if (!active || seq !== pollSeq.current) return;
+        const map = res.data || {};
+        setDocs((prev) =>
+          prev.map((doc) => {
+            const update = map[String(doc.id)];
+            if (!update) return doc;
+            if (update.current_version < doc.current_version) return doc;
+            return {
+              ...doc,
+              current_version: update.current_version,
+              document_type: update.document_type ?? doc.document_type,
+              declared_type: update.declared_type ?? doc.declared_type,
+              processing_status: update.processing_status,
+              processing_error: update.processing_error,
+              warnings: update.warnings ?? doc.warnings,
+              pdf_extraction: update.pdf_extraction ?? doc.pdf_extraction,
+            };
+          }),
+        );
+      } catch {
+        // Silent retry on next interval; transient network errors should not interrupt active rows.
+      }
+    };
+    const timer = setInterval(() => {
+      void poll();
+    }, 2500);
+    return () => {
+      active = false;
+      clearInterval(timer);
+    };
+  }, [activeExtractionIds]);
+
+  const handleCancelExtraction = useCallback(async (docId: number) => {
+    setRowBusyId(docId);
+    try {
+      const res = await IdmsApi.cancelExtraction(docId);
+      setDocs((prev) =>
+        prev.map((doc) => (doc.id === docId && res.data ? { ...doc, pdf_extraction: res.data } : doc)),
+      );
+      toast.info('Cancellation requested', res.message);
+    } catch (err) {
+      toast.error('Cancel failed', err instanceof Error ? err.message : 'Could not cancel extraction.');
+    } finally {
+      setRowBusyId(null);
+    }
+  }, []);
+
+  const handleRetryExtraction = useCallback(async (docId: number) => {
+    setRowBusyId(docId);
+    try {
+      const res = await IdmsApi.retryExtraction(docId);
+      setDocs((prev) =>
+        prev.map((doc) =>
+          doc.id === docId
+            ? { ...doc, processing_status: 'pending', processing_error: null, pdf_extraction: res.data }
+            : doc,
+        ),
+      );
+      toast.success('Retry queued', 'PDF extraction has been queued again.');
+    } catch (err) {
+      toast.error('Retry failed', err instanceof Error ? err.message : 'Could not retry extraction.');
+    } finally {
+      setRowBusyId(null);
+    }
+  }, []);
 
   /**
    * Parse the sentence into filters, then run the search with them.
@@ -445,7 +571,7 @@ export function IdmsLibrary() {
       )}
 
       <div className="flex gap-1 border-b border-slate-200">
-        {(['library', 'images', 'question-papers', 'audit'] as LibraryTab[]).map((value) => (
+        {(['library', 'curriculum', 'images', 'question-papers', 'audit'] as LibraryTab[]).map((value) => (
           <button
             key={value}
             type="button"
@@ -457,7 +583,7 @@ export function IdmsLibrary() {
                 : 'border-transparent text-slate-500 hover:text-slate-800'
             }`}
           >
-            {value === 'library' ? 'Library' : value === 'images' ? 'Images' : value === 'question-papers' ? 'Question papers' : 'Activity'}
+            {value === 'library' ? 'Library' : value === 'curriculum' ? 'Curriculum' : value === 'images' ? 'Images' : value === 'question-papers' ? 'Question papers' : 'Activity'}
           </button>
         ))}
       </div>
@@ -539,83 +665,167 @@ export function IdmsLibrary() {
               </div>
             ) : (
               <ul className="divide-y divide-slate-100">
-                {docs.map((doc) => (
-                  <li key={doc.id}>
-                    <button
-                      type="button"
-                      onClick={() => setSelected(doc)}
-                      className="w-full px-4 py-3 text-left transition-colors hover:bg-slate-50"
-                    >
-                      <div className="flex items-start gap-3">
-                        <span className="mt-0.5 shrink-0 rounded bg-slate-100 px-2 py-1 text-[10px] font-bold text-slate-500">
-                          {fileKind(doc)}
-                        </span>
-                        <div className="min-w-0 flex-1">
-                          <p className="truncate text-sm font-semibold text-slate-900">{doc.title}</p>
-                          <p className="mt-0.5 truncate text-xs text-slate-500">{doc.original_file_name}</p>
+                {docs.map((doc) => {
+                  const ext = doc.pdf_extraction;
+                  const extActive = isExtractionActive(ext);
+                  return (
+                    <li key={doc.id} className="px-4 py-3 transition-colors hover:bg-slate-50">
+                      <button
+                        type="button"
+                        onClick={() => openDetail(doc, 'details')}
+                        className="w-full text-left"
+                      >
+                        <div className="flex items-start gap-3">
+                          <span className="mt-0.5 shrink-0 rounded bg-slate-100 px-2 py-1 text-[10px] font-bold text-slate-500">
+                            {fileKind(doc)}
+                          </span>
+                          <div className="min-w-0 flex-1">
+                            <p className="truncate text-sm font-semibold text-slate-900">{doc.title}</p>
+                            <p className="mt-0.5 truncate text-xs text-slate-500">{doc.original_file_name}</p>
 
-                          {/*
-                            The snippet arrives as HTML: the search service wraps the matched
-                            run in <mark> and has already htmlspecialchars()d everything around
-                            it. Rendered as a plain string the user would read the tags, so it
-                            goes through the app's sanitiser first — <mark> survives, anything
-                            else does not.
-                          */}
-                          {doc.snippet && (
-                            <p
-                              className="mt-1.5 line-clamp-2 text-xs leading-5 text-slate-600"
-                              dangerouslySetInnerHTML={{ __html: sanitizeHtml(doc.snippet) }}
-                            />
-                          )}
+                            {doc.snippet && (
+                              <p
+                                className="mt-1.5 line-clamp-2 text-xs leading-5 text-slate-600"
+                                dangerouslySetInnerHTML={{ __html: sanitizeHtml(doc.snippet) }}
+                              />
+                            )}
 
-                          <div className="mt-2 flex flex-wrap items-center gap-1.5">
-                            {doc.document_type && (
-                              <span className="rounded bg-slate-100 px-2 py-0.5 text-[11px] text-slate-600">
-                                {doc.document_type}
-                              </span>
+                            <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                              {doc.declared_type === 'curriculum' && (
+                                <span className="rounded bg-indigo-50 px-2 py-0.5 text-[11px] font-medium text-indigo-700">
+                                  Curriculum
+                                </span>
+                              )}
+                              {doc.document_type && (
+                                <span className="rounded bg-slate-100 px-2 py-0.5 text-[11px] text-slate-600">
+                                  {doc.document_type}
+                                </span>
+                              )}
+                              {doc.department_name && (
+                                <span className="rounded bg-slate-100 px-2 py-0.5 text-[11px] text-slate-600">
+                                  {doc.department_name}
+                                </span>
+                              )}
+                              {doc.academic_year && (
+                                <span className="rounded bg-slate-100 px-2 py-0.5 text-[11px] text-slate-600">
+                                  {doc.academic_year}
+                                </span>
+                              )}
+                              {doc.tag_names?.slice(0, 4).map((tag) => (
+                                <span key={tag} className="rounded bg-indigo-50 px-2 py-0.5 text-[11px] text-indigo-700">
+                                  {tag}
+                                </span>
+                              ))}
+                              {ext && (
+                                <span
+                                  className={`rounded px-2 py-0.5 text-[11px] font-medium ${
+                                    EXTRACTION_STATUS_BADGE[ext.status] ?? 'bg-slate-100 text-slate-700'
+                                  }`}
+                                >
+                                  {EXTRACTION_STATUS_LABEL[ext.status] ?? ext.status}
+                                </span>
+                              )}
+                              {doc.processing_status !== 'done' && (
+                                <span
+                                  className={`rounded px-2 py-0.5 text-[11px] font-medium ${
+                                    STATUS_STYLE[doc.processing_status ?? 'pending'] ?? STATUS_STYLE.pending
+                                  }`}
+                                >
+                                  {(doc.processing_status ?? 'pending').replace(/_/g, ' ')}
+                                </span>
+                              )}
+                            </div>
+
+                            {/* Real PDF engine progress & summary line */}
+                            {ext && (
+                              <div className="mt-2 space-y-1">
+                                <div className="flex flex-wrap items-center gap-2 text-[11px] text-slate-600">
+                                  {extActive && <Loader2 className="size-3 animate-spin text-indigo-600" />}
+                                  <span>{extractionStageLabel(ext.stage)}</span>
+                                  {ext.total_pages !== null ? (
+                                    <span className="tabular-nums text-slate-500">
+                                      · {ext.processed_pages}/{ext.total_pages} pages ({ext.progress_percent}%)
+                                    </span>
+                                  ) : extActive ? (
+                                    <span className="text-slate-400">· Counting pages…</span>
+                                  ) : null}
+                                  {ext.warning_count > 0 && (
+                                    <span className="inline-flex items-center gap-1 text-amber-700">
+                                      · <AlertTriangle className="size-3" /> {ext.warning_count} warnings
+                                    </span>
+                                  )}
+                                  {ext.finished_at && (
+                                    <span className="text-slate-400">· Finished {formatShortDateTime(ext.finished_at)}</span>
+                                  )}
+                                </div>
+                                {extActive && (
+                                  <div className="h-1.5 w-full max-w-md overflow-hidden rounded-full bg-slate-100">
+                                    {ext.total_pages !== null ? (
+                                      <div
+                                        className="h-full rounded-full bg-indigo-600 transition-all"
+                                        style={{ width: `${Math.min(100, Math.max(2, ext.progress_percent))}%` }}
+                                      />
+                                    ) : (
+                                      <div className="h-full w-1/3 animate-pulse rounded-full bg-indigo-500" />
+                                    )}
+                                  </div>
+                                )}
+                                {ext.failure_reason && (
+                                  <p className="text-[11px] text-red-700">{ext.failure_reason}</p>
+                                )}
+                              </div>
                             )}
-                            {doc.department_name && (
-                              <span className="rounded bg-slate-100 px-2 py-0.5 text-[11px] text-slate-600">
-                                {doc.department_name}
-                              </span>
-                            )}
-                            {doc.academic_year && (
-                              <span className="rounded bg-slate-100 px-2 py-0.5 text-[11px] text-slate-600">
-                                {doc.academic_year}
-                              </span>
-                            )}
-                            {doc.tag_names?.slice(0, 4).map((tag) => (
-                              <span key={tag} className="rounded bg-indigo-50 px-2 py-0.5 text-[11px] text-indigo-700">
-                                {tag}
-                              </span>
-                            ))}
-                            {/*
-                              Guarded rather than trusted: the column is NOT NULL in the
-                              database, but the search service selects an explicit column
-                              list, and a column missing from that list comes back as null
-                              rather than absent. That reached this render as a hard crash
-                              on the whole page, so a missing status degrades to a plain
-                              label instead of taking the library down with it.
-                            */}
-                            {doc.processing_status !== 'done' && (
-                              <span
-                                className={`rounded px-2 py-0.5 text-[11px] font-medium ${
-                                  STATUS_STYLE[doc.processing_status ?? 'pending'] ?? STATUS_STYLE.pending
-                                }`}
-                              >
-                                {(doc.processing_status ?? 'pending').replace(/_/g, ' ')}
-                              </span>
-                            )}
+
+                            <p className="mt-1.5 text-[11px] text-slate-400">
+                              {formatSize(doc.size)} · {formatDate(doc.created_at)} · v{doc.current_version}
+                            </p>
                           </div>
-
-                          <p className="mt-1.5 text-[11px] text-slate-400">
-                            {formatSize(doc.size)} · {formatDate(doc.created_at)} · v{doc.current_version}
-                          </p>
                         </div>
-                      </div>
-                    </button>
-                  </li>
-                ))}
+                      </button>
+
+                      {/* Row-level extraction actions (Cancel / Retry / View extracted content) */}
+                      {ext && (ext.has_raw_preview || ext.can_cancel || ext.can_retry) && (
+                        <div className="mt-2 flex flex-wrap items-center gap-2 pl-11">
+                          {ext.has_raw_preview && (
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              className="h-7 text-xs"
+                              onClick={() => openDetail(doc, 'extraction')}
+                            >
+                              <FileSearch className="mr-1.5 size-3.5" />
+                              View extracted content
+                            </Button>
+                          )}
+                          {ext.can_cancel && (
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              disabled={rowBusyId === doc.id}
+                              className="h-7 border-red-200 text-xs text-red-700 hover:bg-red-50"
+                              onClick={() => void handleCancelExtraction(doc.id)}
+                            >
+                              <Ban className="mr-1.5 size-3.5" />
+                              Cancel
+                            </Button>
+                          )}
+                          {ext.can_retry && (
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              disabled={rowBusyId === doc.id}
+                              className="h-7 text-xs"
+                              onClick={() => void handleRetryExtraction(doc.id)}
+                            >
+                              <RotateCcw className="mr-1.5 size-3.5" />
+                              Retry
+                            </Button>
+                          )}
+                        </div>
+                      )}
+                    </li>
+                  );
+                })}
               </ul>
             )}
 
@@ -636,6 +846,8 @@ export function IdmsLibrary() {
             )}
           </section>
         </div>
+      ) : tab === 'curriculum' ? (
+        <CurriculumPanel onViewExtraction={(id) => void viewExtractionOf(id)} reloadToken={curriculumReload} />
       ) : tab === 'images' ? (
         <ImageLibraryPanel />
       ) : tab === 'question-papers' ? (
@@ -679,6 +891,7 @@ export function IdmsLibrary() {
         onClose={() => setUploadOpen(false)}
         onOpenQuestionPapers={() => setTab('question-papers')}
         onFinished={({ published, failed }) => {
+          setCurriculumReload((n) => n + 1);
           void loadDocuments();
           loadNavigation();
           if (published > 0 && failed === 0) {
@@ -704,13 +917,15 @@ export function IdmsLibrary() {
         which is why it has no reset effect of its own.
       */}
       <DocumentDetailPanel
-        key={selected?.id ?? 'no-document'}
+        key={selected ? `${selected.id}-${detailKeyNonce}` : 'no-document'}
         document={selected}
-        onClose={() => setSelected(null)}
+        initialTab={detailTab}
+        onClose={() => setSelectedDoc(null)}
+        onCancelExtraction={handleCancelExtraction}
+        onRetryExtraction={handleRetryExtraction}
         onRefresh={() => {
           void loadDocuments();
           loadNavigation();
-          setSelected(null);
         }}
       />
     </PageFrame>
