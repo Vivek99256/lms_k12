@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
+import Link from 'next/link';
 import Script from 'next/script';
 import { useRouter } from 'next/navigation';
 import {
@@ -345,6 +346,13 @@ export default function LoginPage() {
               </button>
             </>
           )}
+
+          <p className="mt-8 text-center text-sm text-gray-600">
+            New to Teach Connect?{' '}
+            <Link href="/signup" className="rounded font-medium text-[#4169E1] transition-colors hover:text-[#3658c7] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#4169E1]">
+              Create an account
+            </Link>
+          </p>
         </div>
       </main>
 
