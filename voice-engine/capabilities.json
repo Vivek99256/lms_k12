@@ -37,5 +37,47 @@
     "note": "No word timing, so word-level emphasis is not applied; sentence-level delivery only.",
     "expressionIntensity": 0.5,
     "expressionIntensityWhy": "Measured: full-strength edits raised recogniser errors (2.4% -> 5.3%; dropped consonants), so deviations from neutral are halved for this voice."
+  },
+  "tiny-tts-hi-IN": {
+    "voices": [
+      "female",
+      "male"
+    ],
+    "rate": "native (global speed, and per-character duration scaling in my wrapper)",
+    "wordDuration": "native (same wrapper as English; not yet measured for Hindi)",
+    "wordTiming": "native (derived from the model's own predicted durations)",
+    "pauses": "insert silence",
+    "pitchLevel": "dsp",
+    "pitchRange": "dsp",
+    "pitchAccent": "dsp",
+    "questionRise": "dsp (not yet measured for Hindi)",
+    "gain": "dsp",
+    "style": false,
+    "temperature": "not used",
+    "voiceQuality": "not yet measured for Hindi",
+    "expressionIntensity": 0.5,
+    "expressionIntensityWhy": "Not yet measured for Hindi: deviations from neutral are halved (the Piper English voice needed the same) until a recogniser error-rate check on Hindi sentences supports full strength.",
+    "review": "needs-native-review"
+  },
+  "tiny-tts-gu-IN": {
+    "voices": [
+      "female",
+      "male"
+    ],
+    "rate": "native (global speed, and per-character duration scaling in my wrapper)",
+    "wordDuration": "native (same wrapper as English; not yet measured for Gujarati)",
+    "wordTiming": "native (derived from the model's own predicted durations)",
+    "pauses": "insert silence",
+    "pitchLevel": "dsp",
+    "pitchRange": "dsp",
+    "pitchAccent": "dsp",
+    "questionRise": "dsp (not yet measured for Gujarati)",
+    "gain": "dsp",
+    "style": false,
+    "temperature": "not used",
+    "voiceQuality": "not yet measured for Gujarati",
+    "expressionIntensity": 0.5,
+    "expressionIntensityWhy": "Not yet measured for Gujarati: deviations from neutral are halved (the Piper English voice needed the same) until a recogniser error-rate check on Gujarati sentences supports full strength.",
+    "review": "needs-native-review"
   }
 }

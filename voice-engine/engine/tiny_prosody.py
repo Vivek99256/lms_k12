@@ -5,7 +5,7 @@
 #   speed (global length scale), seed, temperature (variability), per-token duration scaling (done here, in my subclass).
 # What it does NOT support: pitch/energy/style controls (only the "read" style exists). Pitch, intonation shape and loudness are therefore
 # applied as small local edits (Praat PSOLA, gain envelope) and kept conservative to protect voice quality.
-import os, sys, math
+import os, sys, unicodedata
 from pathlib import Path
 import numpy as np
 
@@ -15,14 +15,22 @@ sys.path.insert(0, str(MODEL))
 from indic_tiny_tts.export.onnx_infer import TinyTTSOnnx, durations, length_regulate  # audited, local files only
 
 
+def is_word_char(ch):
+    """Letter, combining mark or number in any script. Replaces str.isalnum(), which is False for Devanagari/Gujarati vowel signs, virama and
+    nukta (category M), so those characters were treated as punctuation. For the English model's character set the two tests agree (tests/test_prosody_unicode.py)."""
+    return unicodedata.category(ch)[0] in "LMN" and not 0xFE00 <= ord(ch) <= 0xFE0F  # variation selectors (emoji) are not part of a word
+
+
 class ProsodyTiny(TinyTTSOnnx):
     """TinyTTSOnnx with per-character duration multipliers and word timing output. Same weights, same frontend."""
 
     def synth_sentence(self, text, voice="female", speed=1.0, temperature=None, seed=0,
-                       word_mult=None, punct_mult=1.0, final_mult=1.0):
+                       word_mult=None, punct_mult=1.0, final_mult=1.0, global_word_index=False):
         """Returns (wav float32, words) where words = [{word, start, end}] in seconds (normalised words, punctuation attached).
         word_mult: {word_index: duration multiplier}. punct_mult: multiplier for punctuation characters (pause length inside the sentence).
-        final_mult: multiplier for the last word (phrase-final lengthening)."""
+        final_mult: multiplier for the last word (phrase-final lengthening).
+        global_word_index: word_mult keys count words across all chunks of the sentence (new path). Off (default) keeps the legacy per-chunk numbering,
+        which differs only for a sentence the model splits into several chunks."""
         spk = self.voices[voice]
         length_scale = float(self.length_scale.get(spk, 1.0)) / float(speed)
         temp = self.temperature if temperature is None else float(temperature)
@@ -30,6 +38,7 @@ class ProsodyTiny(TinyTTSOnnx):
         norm = self.normalize(text)
         chunks = self._chunks(norm)
         pieces, words_out, offset = [], [], 0.0
+        word_base = 0
         for chunk in chunks:
             ids = self._ids(chunk)
             enc = self.encode(ids, spk)
@@ -47,11 +56,12 @@ class ProsodyTiny(TinyTTSOnnx):
                 for ci in range(a, b):
                     ch = chunk[ci]
                     m = 1.0
-                    if word_mult and wi in word_mult and ch.isalnum():
-                        m *= word_mult[wi]
-                    if not ch.isalnum() and ch not in " '":
+                    gi = word_base + wi if global_word_index else wi
+                    if word_mult and gi in word_mult and is_word_char(ch):
+                        m *= word_mult[gi]
+                    if not is_word_char(ch) and ch not in " '":
                         m *= punct_mult
-                    if wi == len(words) - 1 and final_mult != 1.0 and ch.isalnum():
+                    if wi == len(words) - 1 and final_mult != 1.0 and is_word_char(ch):
                         m *= final_mult
                     p = pos(ci)
                     mult[p] *= m
@@ -73,12 +83,11 @@ class ProsodyTiny(TinyTTSOnnx):
             loud = np.where(env > 0.04 * env.max())[0]
             t_on = float(loud[0] * win / self.sample_rate) if len(loud) else 0.0
             t_off = float((loud[-1] + 1) * win / self.sample_rate) if len(loud) else len(wav) / self.sample_rate
-            first = True
             chunk_words = []
             for wi, (w, a, b) in enumerate(words):
                 if not w:
                     continue
-                al = [ci for ci in range(a, b) if chunk[ci].isalnum()]
+                al = [ci for ci in range(a, b) if is_word_char(chunk[ci])]
                 lo, hi = (al[0], al[-1] + 1) if al else (a, b)  # span only the letters: punctuation tokens are silence, not speech
                 s_pos, e_pos = pos(lo), pos(hi - 1) + (1 if blank else 0)
                 s_fr = cum[s_pos - 1] if s_pos > 0 else 0.0
@@ -91,6 +100,7 @@ class ProsodyTiny(TinyTTSOnnx):
                     words_out.append({"word": cw["word"], "start": offset + cw["start"], "end": offset + cw["end"]})
             pieces.append(wav)
             offset += len(wav) / self.sample_rate
+            word_base += len([w for w in chunk.split(" ") if w])
         return (np.concatenate(pieces) if pieces else np.zeros(0, np.float32)), words_out
 
 

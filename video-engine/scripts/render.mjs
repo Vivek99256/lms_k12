@@ -21,6 +21,8 @@ import {bundle} from '@remotion/bundler';
 import {ensureBrowser, renderStill, selectComposition} from '@remotion/renderer';
 import {PermanentError, checkAssets, reservePort, sweepStaleTemp} from './render-guard.mjs';
 import {renderResumable} from './render-loop.mjs';
+import {hasV2Scenes, runPrepareHooks} from './v2-prepare.mjs';
+import {ensureV2Fonts, v2Problems} from './v2-gate.mjs';
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const args = process.argv.slice(2);
 const flag = (n, d) => { const i = args.indexOf(n); return i >= 0 ? args[i + 1] : d; };
@@ -32,9 +34,15 @@ let manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
 
 // ---- gate: template support ----------------------------------------------------------------------------------------------------------
 const registry = fs.readFileSync(path.join(root, 'src/templates/registry.ts'), 'utf8');
-const supported = new Set([...registry.matchAll(/^\s{2}([a-z_]+):\s/gm)].map((m) => m[1]));
+const supported = new Set([...registry.matchAll(/^\s{2}([a-z][a-z0-9_]*):\s/gm)].map((m) => m[1]));
 const unsupported = manifest.scenes.filter((s) => !supported.has(s.template));
 if (unsupported.length) fail(`UNSUPPORTED_VISUALS ${unsupported.map((s) => `${s.id}:${s.template}`).join(', ')}`, 3);
+// Universal visual engine (v2): only a manifest with a `scene_v2` scene reaches this; every other manifest renders exactly as before.
+const v2 = hasV2Scenes(manifest);
+if (v2) {
+  const problems = await v2Problems(manifest, root, (l) => console.log(l));
+  if (problems.length) fail(`UNSUPPORTED_VISUALS ${problems.join('; ')}`, 3);
+}
 
 const outPath = flag('--out');
 const stillsDir = flag('--stills');
@@ -80,6 +88,12 @@ try {
       manifest = res.manifest;
       if (res.rendered) framesFrom = 36;
     }
+  }
+  if (v2) {
+    // v2 only: the fonts must be in the bundle, then each prepare hook (scripts/v2-prepare/*.mjs) may add assets and extend the manifest
+    const missing = await ensureV2Fonts(root, publicDir, log);
+    if (missing.length) throw new PermanentError(`ASSETS_MISSING v2 fonts: ${missing.join(', ')}`, 4);
+    manifest = await runPrepareHooks(manifest, {root, publicDir, work, log, framesBase, stillsOnly: !!stillsDir});
   }
   const serveUrl = await bundle({entryPoint: path.join(root, 'src/index.ts'), publicDir, outDir: path.join(work, 'bundle')});
   log(`PROGRESS ${framesFrom}`);

@@ -1,0 +1,130 @@
+{
+  "id": "06-composite",
+  "title": "Combined whiteboard, 2D and 3D scene",
+  "scenes": [
+    {
+      "lang": "en-IN",
+      "voice": "female",
+      "narration": "{{cue:board}}A fraction names equal parts of a whole. {{cue:bar}}Here is a bar split into four equal parts, and three are shaded. {{cue:solid}}The same fraction on a solid shows the parts have real size. {{cue:look}}Three quarters is more than one half.",
+      "scene": {
+        "version": 2,
+        "layout": {
+          "regions": {
+            "left": {
+              "x": 0,
+              "y": 24,
+              "w": 31,
+              "h": 56
+            },
+            "center": {
+              "x": 31,
+              "y": 24,
+              "w": 34,
+              "h": 56
+            },
+            "right": {
+              "x": 65,
+              "y": 24,
+              "w": 35,
+              "h": 46
+            }
+          }
+        },
+        "background": "paper",
+        "captions": "word",
+        "lang": "en-IN",
+        "panels": [
+          {
+            "id": "board",
+            "component": "board.write",
+            "region": "left",
+            "params": {
+              "lines": [
+                {
+                  "text": "Fraction",
+                  "scale": 1.2,
+                  "color": "blue",
+                  "at": {
+                    "cue": "board"
+                  }
+                },
+                {
+                  "text": "equal parts",
+                  "at": {
+                    "cue": "board",
+                    "offsetMs": 1200
+                  }
+                },
+                {
+                  "text": "3/4",
+                  "scale": 1.4,
+                  "color": "red",
+                  "at": {
+                    "cue": "look"
+                  }
+                }
+              ],
+              "marks": [
+                {
+                  "kind": "underline",
+                  "line": 0,
+                  "at": {
+                    "cue": "board",
+                    "offsetMs": 900
+                  }
+                }
+              ],
+              "align": "start"
+            },
+            "enter": {
+              "cue": "board"
+            }
+          },
+          {
+            "id": "bar",
+            "component": "maths.fraction_model",
+            "region": "center",
+            "params": {
+              "fractions": [
+                "3/4"
+              ],
+              "kind": "bar"
+            },
+            "enter": {
+              "cue": "bar"
+            },
+            "transition": {
+              "type": "slide-up",
+              "ms": 600
+            }
+          },
+          {
+            "id": "solid",
+            "component": "three.fraction_solids",
+            "region": "right",
+            "params": {
+              "whole": "bar",
+              "parts": 4,
+              "shaded": 3,
+              "splitAt": {
+                "cue": "solid",
+                "offsetMs": 400
+              },
+              "shadeAt": {
+                "cue": "solid",
+                "offsetMs": 1600
+              }
+            },
+            "enter": {
+              "cue": "solid"
+            },
+            "transition": {
+              "type": "scale",
+              "ms": 600
+            }
+          }
+        ]
+      }
+    }
+  ]
+}

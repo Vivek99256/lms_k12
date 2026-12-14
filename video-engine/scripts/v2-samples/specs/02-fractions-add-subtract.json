@@ -1,0 +1,13 @@
+{
+  "id": "02-fractions-add-subtract", "title": "Fraction addition and subtraction",
+  "scenes": [
+    {"lang": "en-IN", "voice": "female",
+     "narration": "Let us add three fourths and two thirds. {{cue:a}}The denominators are different, so we need a common denominator. {{cue:b}}Twelve works for both. {{cue:c}}Now we can add the parts together. {{cue:d}}So 3/4 + 2/3 = 17/12, which is one and five twelfths.",
+     "scene": {"version": 2, "layout": {"preset": "full"}, "background": "paper", "captions": "word", "lang": "en-IN",
+       "panels": [{"id": "op", "component": "maths.fraction_operation", "params": {"a": "3/4", "b": "2/3", "op": "+", "result": "17/12", "mixedResult": true, "enter": {"cue": "a"}, "stageAt": {"common": {"cue": "b"}, "combine": {"cue": "c"}, "mixed": {"cue": "d"}}}}]}},
+    {"lang": "en-IN", "voice": "female",
+     "narration": "Now we subtract. {{cue:a}}Take one fourth away from five sixths. {{cue:b}}Again the denominators differ, so we use twelfths. {{cue:c}}Ten twelfths take away three twelfths leaves seven twelfths.",
+     "scene": {"version": 2, "layout": {"preset": "full"}, "background": "paper", "captions": "word", "lang": "en-IN",
+       "panels": [{"id": "op", "component": "maths.fraction_operation", "params": {"a": "5/6", "b": "1/4", "op": "-", "result": "7/12", "enter": {"cue": "a"}, "stageAt": {"common": {"cue": "b"}, "combine": {"cue": "c"}}}}]}}
+  ]
+}

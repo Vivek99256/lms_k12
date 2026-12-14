@@ -10,9 +10,11 @@ import {TEMPLATES} from './templates/registry';
 import {C, CAPTION_Y, FONT_SANS} from './lib/theme';
 import {prog} from './lib/anim';
 import {Scene3D} from './cinematic3d/Scene3D.tsx';
+import {V2ManifestProvider} from './v2/runtime/manifest-context.tsx';
 
-const Captions: React.FC<{cues: Manifest['cues']}> = ({cues}) => {
+const Captions: React.FC<{cues: Manifest['cues']; skip: [number, number][]}> = ({cues, skip}) => {
   const frame = useCurrentFrame();
+  if (skip.some(([a, b]) => frame >= a && frame < b)) return null; // scene_v2 scenes draw their own subtitles
   const cue = cues.find((c) => frame >= c.startFrame && frame < c.endFrame);
   if (!cue) return null;
   const a = Math.min(prog(frame, cue.startFrame, 4), 1 - prog(frame, cue.endFrame - 4, 4));
@@ -30,6 +32,11 @@ export const ChapterVideo: React.FC<{manifest: Manifest}> = ({manifest}) => {
   // Cinematic 3D scenes carry a compiled `scene3d` (scripts/render.mjs); a scene of that style without one falls back to the cinematic template look.
   const cinematic = manifest.visualStyle === 'cinematic_video_explanation' || manifest.visualStyle === 'cinematic_3d_experimental';
   let start = 0;
+  const v2Ranges: [number, number][] = [];
+  {
+    let at = 0;
+    for (const s of manifest.scenes) { if (s.template === 'scene_v2') v2Ranges.push([at, at + s.durationInFrames]); at += s.durationInFrames; }
+  }
   return (
     <AbsoluteFill style={{background: cinematic ? C.night : C.paper}}>
       {manifest.scenes.map((scene, i) => {
@@ -39,7 +46,14 @@ export const ChapterVideo: React.FC<{manifest: Manifest}> = ({manifest}) => {
         start += scene.durationInFrames;
         return (
           <Sequence key={scene.id} from={from} durationInFrames={scene.durationInFrames} name={`${scene.id} ${scene.template}`}>
-            {scene.scene3d ? <Scene3D data={scene.scene3d} durationInFrames={scene.durationInFrames} /> : (
+            {scene.template === 'scene_v2' ? (
+              // v2 owns the whole frame (no legacy header, ribbon or caption overlay)
+              <SceneProvider scene={scene} fps={manifest.fps} meta={manifest.meta}>
+                <V2ManifestProvider value={{visualSpeed: manifest.visualSpeed ?? 1, captionStyle: manifest.captionStyle, captions: manifest.captions}}>
+                  <Template />
+                </V2ManifestProvider>
+              </SceneProvider>
+            ) : scene.scene3d ? <Scene3D data={scene.scene3d} durationInFrames={scene.durationInFrames} /> : (
               <SceneProvider scene={scene} fps={manifest.fps} meta={manifest.meta}>
                 <Shell title={scene.title} chapter={manifest.meta.chapter} index={i + 1} total={manifest.scenes.length} durationInFrames={scene.durationInFrames} cinematic={cinematic}>
                   <Template />
@@ -50,7 +64,7 @@ export const ChapterVideo: React.FC<{manifest: Manifest}> = ({manifest}) => {
           </Sequence>
         );
       })}
-      {manifest.captions ? <Captions cues={manifest.cues} /> : null}
+      {manifest.captions ? <Captions cues={manifest.cues} skip={v2Ranges} /> : null}
     </AbsoluteFill>
   );
 };

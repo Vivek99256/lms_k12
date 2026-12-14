@@ -1,0 +1,85 @@
+{
+  "id": "01-number-line",
+  "title": "Animated number line",
+  "scenes": [
+    {
+      "lang": "en-IN",
+      "voice": "female",
+      "narration": "Let us place three quarters on the number line. {{cue:line}}The line from zero to two is cut into quarters. {{cue:j1}}We start at zero and jump three quarters. {{cue:j2}}Then we jump three quarters again. {{cue:end}}We land on three halves, because 3/4 + 3/4 = 3/2.",
+      "scene": {
+        "version": 2,
+        "layout": {
+          "preset": "full"
+        },
+        "background": "paper",
+        "captions": "word",
+        "lang": "en-IN",
+        "panels": [
+          {
+            "id": "nl",
+            "component": "maths.number_line",
+            "params": {
+              "min": "0",
+              "max": "2",
+              "step": "1/4",
+              "labels": "fraction",
+              "enter": {
+                "cue": "line"
+              },
+              "jumps": [
+                {
+                  "from": "0",
+                  "to": "3/4",
+                  "label": "+3/4",
+                  "at": {
+                    "cue": "j1"
+                  },
+                  "color": 0
+                },
+                {
+                  "from": "3/4",
+                  "to": "3/2",
+                  "label": "+3/4",
+                  "at": {
+                    "cue": "j2"
+                  },
+                  "color": 1
+                }
+              ],
+              "points": [
+                {
+                  "value": "3/2",
+                  "label": "3/2",
+                  "at": {
+                    "cue": "end"
+                  },
+                  "color": 2
+                }
+              ]
+            },
+            "transition": {
+              "type": "fade",
+              "ms": 500
+            }
+          }
+        ],
+        "camera": [
+          {
+            "at": {
+              "cue": "j1"
+            },
+            "focus": "nl",
+            "zoom": 1.12,
+            "ms": 1500
+          },
+          {
+            "at": {
+              "cue": "end"
+            },
+            "ms": 1200
+          }
+        ]
+      }
+    }
+  ]
+}

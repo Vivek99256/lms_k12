@@ -19,6 +19,7 @@ const eslintConfig = defineConfig([
     "video-engine/**",
     "voice-engine/**",
     "pdf-engine/**",
+    "edu-core/**",
   ]),
 ]);
 

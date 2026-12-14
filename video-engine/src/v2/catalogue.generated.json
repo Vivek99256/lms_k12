@@ -1,0 +1,7220 @@
+{
+ "version": 1,
+ "intents": [
+  "define",
+  "locate",
+  "compare",
+  "combine",
+  "partition",
+  "transform",
+  "derive",
+  "sequence",
+  "classify",
+  "measure",
+  "relate",
+  "construct",
+  "plot",
+  "represent",
+  "practice",
+  "emphasise"
+ ],
+ "packs": [
+  {
+   "id": "legacy",
+   "title": "Legacy templates",
+   "summary": "Wraps the existing catalogue templates so an older scene can sit inside a v2 scene unchanged.",
+   "guidance": "Use legacy.scene when an established catalogue visual (process flow, cycle, comparison, labelled diagram, graph trend, quiz, recap and the other catalogue templates) already says what the narration needs, especially next to a new component in a split or stack layout. Give it the same template id and parameters the plan would give that template. It sets Latin text only, so for Gujarati or Hindi use a v2 component that supports the script. Prefer a native v2 component when one fits the concept: the embedded template is scaled down to the panel and keeps its own look.",
+   "components": [
+    {
+     "id": "legacy.scene",
+     "pack": "legacy",
+     "version": 1,
+     "title": "Catalogue template",
+     "summary": "Embeds an existing catalogue template (flow, comparison, cycle, labelled diagram, graph, quiz and more) with its usual parameters, scaled into a panel so it can sit beside new components.",
+     "intents": [
+      "define",
+      "represent",
+      "sequence",
+      "compare",
+      "classify",
+      "relate",
+      "practice",
+      "transform"
+     ],
+     "modes": [
+      "2d"
+     ],
+     "scripts": [
+      "latin"
+     ],
+     "cost": 2,
+     "params": {
+      "type": "object",
+      "properties": {
+       "template": {
+        "type": "string",
+        "description": "Catalogue template id",
+        "enum": [
+         "concept_intro",
+         "process_flow",
+         "cycle",
+         "comparison",
+         "labeled_diagram",
+         "whiteboard_sort",
+         "model_simplification",
+         "cause_effect",
+         "experiment_demo",
+         "real_life_example",
+         "timeline",
+         "equation_walkthrough",
+         "graph_trend",
+         "misconception_fix",
+         "knowledge_check",
+         "recap",
+         "animated_illustration"
+        ]
+       },
+       "params": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": true,
+        "description": "The parameters that template takes in a plan"
+       },
+       "onScreenText": {
+        "type": "array",
+        "items": {
+         "type": "string"
+        }
+       },
+       "look": {
+        "type": "string",
+        "enum": [
+         "auto",
+         "light",
+         "dark"
+        ]
+       },
+       "crop": {
+        "type": "string",
+        "enum": [
+         "safe",
+         "full"
+        ]
+       }
+      },
+      "required": [
+       "template",
+       "params"
+      ],
+      "additionalProperties": false
+     },
+     "examples": [
+      {
+       "name": "sort",
+       "params": {
+        "template": "whiteboard_sort",
+        "params": {
+         "question": "Which details help us find the way?",
+         "keep": [
+          "Roads",
+          "Rivers",
+          "Landmarks"
+         ],
+         "ignore": [
+          "Colour of roofs",
+          "Number of windows"
+         ]
+        }
+       },
+       "ms": 9000
+      },
+      {
+       "name": "check",
+       "params": {
+        "template": "knowledge_check",
+        "params": {
+         "question": "Which source of energy do plants use to make food?",
+         "options": [
+          "Sunlight",
+          "Moonlight",
+          "Wind",
+          "Soil"
+         ],
+         "answer_index": 0
+        }
+       },
+       "ms": 9000
+      }
+     ],
+     "hasVerify": false,
+     "naturalMs": 6000
+    }
+   ]
+  },
+  {
+   "id": "maths",
+   "title": "Maths",
+   "summary": "Exact maths on screen: typeset expressions with stacked fractions, number lines, fraction models, worked steps. Uses the shared exact-arithmetic core, so a number on screen is a number that was computed.",
+   "guidance": "Use this pack whenever a number, fraction, equation or worked calculation must be shown correctly; every figure is computed or checked by exact arithmetic, so give real values, never rounded ones. maths.typeset: one expression or a few aligned lines (fractions, mixed numbers, powers, roots, brackets, rupee amounts, units in backticks); use it for any maths that is the subject of a beat, with colour and highlights on cue. Do not use it for sentences of ordinary words (use plain text) or for graphs. maths.number_line: where numbers sit, jumps for add/subtract, distances, intervals, and zooming between whole numbers to show fractions or decimals; a stated jump label must be the true difference. Not for graphing functions or for data axes (use the diagrams pack). maths.fraction_model: a fraction as a bar, circle or grid, or two fractions compared or shown equivalent; one concept per scene. Not for arithmetic (use fraction_operation). maths.fraction_operation: adding or subtracting two fractions or mixed numbers through the full method (common denominator, combine, simplify, mixed form), with bar models when the sum is small and positive. It does not multiply or divide fractions; show those with typeset rows or worked_steps. maths.equation_steps: solving a linear equation in one variable (brackets, fractions, variable on both sides) one operation at a time, with a check by substitution and an optional balance scale for small whole numbers; supply steps only when the teacher's own route differs, and they are checked for equivalence. Not for quadratics, systems or inequalities. maths.worked_steps: any other worked solution as lines revealed on cue (percentages, areas, word problems, chains of equal expressions starting a line with =), each with an optional because note; use it when the working is a short story rather than one equation. Labels follow the scene language (English, Hindi, Gujarati); override the wording through labels when the narration uses different words. Keep one idea per scene and let the narration drive timing through at references.",
+   "components": [
+    {
+     "id": "maths.typeset",
+     "pack": "maths",
+     "version": 1,
+     "title": "Typeset maths",
+     "summary": "Typesets an expression or equation properly: stacked fractions, mixed numbers, exponents, roots, brackets sized to content, real minus signs. Terms appear one by one with the narration, can be coloured by role (numerator, denominator, operator) and highlighted on cue; rows align on the equals sign. Typed or handwritten.",
+     "intents": [
+      "represent",
+      "define",
+      "emphasise",
+      "transform"
+     ],
+     "modes": [
+      "2d",
+      "whiteboard"
+     ],
+     "scripts": [
+      "any"
+     ],
+     "cost": 1,
+     "params": {
+      "type": "object",
+      "properties": {
+       "expr": {
+        "type": "string",
+        "description": "Expression or equation as text. Use ₹ for rupees, `unit` in backticks for units.",
+        "x-kind": "math"
+       },
+       "rows": {
+        "type": "array",
+        "items": {
+         "type": "string",
+         "x-kind": "math"
+        },
+        "description": "Several lines aligned on the first = sign.",
+        "minItems": 1,
+        "maxItems": 8
+       },
+       "style": {
+        "type": "string",
+        "enum": [
+         "type",
+         "hand"
+        ],
+        "default": "type"
+       },
+       "size": {
+        "type": "number",
+        "minimum": 24,
+        "maximum": 400
+       },
+       "align": {
+        "type": "string",
+        "enum": [
+         "center",
+         "left"
+        ],
+        "default": "center"
+       },
+       "colorBy": {
+        "type": "object",
+        "properties": {
+         "number": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4
+         },
+         "variable": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4
+         },
+         "operator": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4
+         },
+         "relation": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4
+         },
+         "numerator": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4
+         },
+         "denominator": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4
+         },
+         "whole": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4
+         },
+         "bracket": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4
+         },
+         "exponent": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4
+         },
+         "unit": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4
+         },
+         "rule": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4
+         },
+         "radical": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4
+         }
+        },
+        "additionalProperties": false,
+        "description": "Accent index (0-4) per role."
+       },
+       "highlight": {
+        "type": "array",
+        "items": {
+         "type": "object",
+         "properties": {
+          "tokens": {
+           "type": "array",
+           "items": {
+            "type": "integer",
+            "minimum": 0
+           },
+           "minItems": 1
+          },
+          "at": {
+           "type": "object",
+           "x-kind": "at"
+          },
+          "row": {
+           "type": "integer",
+           "minimum": 0
+          },
+          "color": {
+           "type": "integer",
+           "minimum": 0,
+           "maximum": 4
+          }
+         },
+         "required": [
+          "tokens",
+          "at"
+         ],
+         "additionalProperties": false
+        }
+       },
+       "enter": {
+        "type": "object",
+        "x-kind": "at"
+       },
+       "reveal": {
+        "type": "string",
+        "enum": [
+         "tokens",
+         "together",
+         "none"
+        ],
+        "default": "tokens"
+       },
+       "tokenGapMs": {
+        "type": "number",
+        "minimum": 0,
+        "maximum": 3000,
+        "default": 260
+       },
+       "tokenAt": {
+        "type": "array",
+        "items": {
+         "type": "object",
+         "x-kind": "at"
+        }
+       },
+       "rowGapMs": {
+        "type": "number",
+        "minimum": 0,
+        "maximum": 6000,
+        "default": 700
+       }
+      },
+      "additionalProperties": false
+     },
+     "examples": [
+      {
+       "name": "fraction_sum",
+       "params": {
+        "expr": "3/4 + 2/3 = 17/12",
+        "colorBy": {
+         "denominator": 1,
+         "numerator": 0
+        },
+        "highlight": [
+         {
+          "tokens": [
+           4
+          ],
+          "at": {
+           "ms": 3000
+          },
+          "color": 2
+         }
+        ]
+       },
+       "ms": 6000
+      },
+      {
+       "name": "aligned_rows",
+       "params": {
+        "rows": [
+         "2x + 3 = 11",
+         "2x = 11 - 3",
+         "2x = 8",
+         "x = 4"
+        ],
+        "colorBy": {
+         "variable": 0
+        }
+       },
+       "ms": 7000
+      },
+      {
+       "name": "many_forms",
+       "params": {
+        "rows": [
+         "2 1/3 - 1/2 = 11/6",
+         "√(x + 1)^2 = (x₁ - 3)/(2y)",
+         "₹42,500 + ₹1,500 = ₹44,000",
+         "(1/2 + 1/3)/(1 - 1/6) = 1"
+        ]
+       },
+       "ms": 8000
+      },
+      {
+       "name": "handwritten",
+       "params": {
+        "expr": "(3x - 1)/2 = 5",
+        "style": "hand"
+       },
+       "ms": 5000
+      }
+     ],
+     "hasVerify": true,
+     "naturalMs": 1900
+    },
+    {
+     "id": "maths.fraction_model",
+     "pack": "maths",
+     "version": 1,
+     "title": "Fraction model",
+     "summary": "Draws a fraction as a bar, a circle or a grid: the whole is cut into equal parts, then the parts are shaded one by one. Two or three models can be compared, and bars can carry a guide line so equivalent fractions line up. Improper fractions use several wholes.",
+     "intents": [
+      "represent",
+      "partition",
+      "compare",
+      "define"
+     ],
+     "modes": [
+      "2d"
+     ],
+     "scripts": [
+      "any"
+     ],
+     "cost": 1,
+     "params": {
+      "type": "object",
+      "properties": {
+       "fractions": {
+        "type": "array",
+        "items": {
+         "type": "string",
+         "x-kind": "math"
+        },
+        "minItems": 1,
+        "maxItems": 3
+       },
+       "kind": {
+        "type": "string",
+        "enum": [
+         "bar",
+         "circle",
+         "grid"
+        ],
+        "default": "bar"
+       },
+       "shade": {
+        "type": "boolean",
+        "default": true
+       },
+       "overlay": {
+        "type": "boolean",
+        "default": false
+       },
+       "relation": {
+        "type": "boolean",
+        "default": true
+       },
+       "showLabels": {
+        "type": "boolean",
+        "default": true
+       },
+       "enter": {
+        "type": "object",
+        "x-kind": "at"
+       },
+       "shadeAt": {
+        "type": "object",
+        "x-kind": "at"
+       },
+       "labelAt": {
+        "type": "object",
+        "x-kind": "at"
+       }
+      },
+      "required": [
+       "fractions"
+      ],
+      "additionalProperties": false
+     },
+     "examples": [
+      {
+       "name": "three_quarters",
+       "params": {
+        "fractions": [
+         "3/4"
+        ],
+        "kind": "bar"
+       },
+       "ms": 5000
+      },
+      {
+       "name": "equivalent_bars",
+       "params": {
+        "fractions": [
+         "1/2",
+         "2/4",
+         "4/8"
+        ],
+        "kind": "bar",
+        "overlay": true
+       },
+       "ms": 7000
+      },
+      {
+       "name": "compare_circles",
+       "params": {
+        "fractions": [
+         "3/4",
+         "2/3"
+        ],
+        "kind": "circle"
+       },
+       "ms": 6000
+      },
+      {
+       "name": "improper_grid",
+       "params": {
+        "fractions": [
+         "5/4"
+        ],
+        "kind": "grid"
+       },
+       "ms": 5000
+      }
+     ],
+     "hasVerify": true,
+     "naturalMs": 2000
+    },
+    {
+     "id": "maths.fraction_operation",
+     "pack": "maths",
+     "version": 1,
+     "title": "Fraction addition and subtraction",
+     "summary": "Adds or subtracts two fractions (like or unlike denominators, mixed numbers, negatives) step by step: bar models split into equal parts, the common denominator, combining the numerators, simplifying, and an optional mixed-number answer. Every number shown is computed exactly; a wrong stated answer is rejected.",
+     "intents": [
+      "combine",
+      "transform",
+      "derive",
+      "represent"
+     ],
+     "modes": [
+      "2d"
+     ],
+     "scripts": [
+      "latin",
+      "devanagari",
+      "gujarati"
+     ],
+     "cost": 2,
+     "params": {
+      "type": "object",
+      "properties": {
+       "a": {
+        "type": "string",
+        "x-kind": "math"
+       },
+       "b": {
+        "type": "string",
+        "x-kind": "math"
+       },
+       "op": {
+        "type": "string",
+        "enum": [
+         "+",
+         "-"
+        ]
+       },
+       "result": {
+        "type": "string",
+        "x-kind": "math"
+       },
+       "mixedResult": {
+        "type": "boolean",
+        "default": false
+       },
+       "showModel": {
+        "type": "boolean",
+        "default": true
+       },
+       "enter": {
+        "type": "object",
+        "x-kind": "at"
+       },
+       "stageAt": {
+        "type": "object",
+        "properties": {
+         "improper": {
+          "type": "object",
+          "x-kind": "at"
+         },
+         "common": {
+          "type": "object",
+          "x-kind": "at"
+         },
+         "combine": {
+          "type": "object",
+          "x-kind": "at"
+         },
+         "simplify": {
+          "type": "object",
+          "x-kind": "at"
+         },
+         "mixed": {
+          "type": "object",
+          "x-kind": "at"
+         }
+        },
+        "additionalProperties": false
+       },
+       "labels": {
+        "type": "object",
+        "properties": {
+         "addBoth": {
+          "type": "string"
+         },
+         "subtractBoth": {
+          "type": "string"
+         },
+         "multiplyBoth": {
+          "type": "string"
+         },
+         "divideBoth": {
+          "type": "string"
+         },
+         "expand": {
+          "type": "string"
+         },
+         "simplifyBoth": {
+          "type": "string"
+         },
+         "clearFractions": {
+          "type": "string"
+         },
+         "check": {
+          "type": "string"
+         },
+         "substitute": {
+          "type": "string"
+         },
+         "bothEqual": {
+          "type": "string"
+         },
+         "answer": {
+          "type": "string"
+         },
+         "noSolution": {
+          "type": "string"
+         },
+         "everyValue": {
+          "type": "string"
+         },
+         "leftSide": {
+          "type": "string"
+         },
+         "rightSide": {
+          "type": "string"
+         },
+         "because": {
+          "type": "string"
+         },
+         "step": {
+          "type": "string"
+         },
+         "improper": {
+          "type": "string"
+         },
+         "commonDenominator": {
+          "type": "string"
+         },
+         "addNumerators": {
+          "type": "string"
+         },
+         "subtractNumerators": {
+          "type": "string"
+         },
+         "simplify": {
+          "type": "string"
+         },
+         "asMixed": {
+          "type": "string"
+         },
+         "result": {
+          "type": "string"
+         },
+         "partsOf": {
+          "type": "string"
+         },
+         "whole": {
+          "type": "string"
+         },
+         "sameDenominator": {
+          "type": "string"
+         }
+        },
+        "additionalProperties": false,
+        "description": "Override any default wording (placeholders such as {x} are filled in). Defaults exist for English, Hindi and Gujarati."
+       }
+      },
+      "required": [
+       "a",
+       "b",
+       "op"
+      ],
+      "additionalProperties": false
+     },
+     "examples": [
+      {
+       "name": "unlike_add",
+       "params": {
+        "a": "3/4",
+        "b": "2/3",
+        "op": "+",
+        "result": "17/12",
+        "mixedResult": true
+       },
+       "ms": 15000
+      },
+      {
+       "name": "unlike_subtract",
+       "params": {
+        "a": "5/6",
+        "b": "1/4",
+        "op": "-",
+        "result": "7/12"
+       },
+       "ms": 11000
+      },
+      {
+       "name": "like_add_simplify",
+       "params": {
+        "a": "3/8",
+        "b": "1/8",
+        "op": "+",
+        "result": "1/2"
+       },
+       "ms": 9000
+      },
+      {
+       "name": "mixed_inputs",
+       "params": {
+        "a": "2 1/3",
+        "b": "1 1/2",
+        "op": "+",
+        "result": "3 5/6",
+        "mixedResult": true
+       },
+       "ms": 17000
+      },
+      {
+       "name": "negative_result",
+       "params": {
+        "a": "1/3",
+        "b": "1/2",
+        "op": "-",
+        "result": "-1/6"
+       },
+       "ms": 9000
+      }
+     ],
+     "hasVerify": true,
+     "naturalMs": 12000
+    },
+    {
+     "id": "maths.number_line",
+     "pack": "maths",
+     "version": 1,
+     "title": "Number line",
+     "summary": "A horizontal scale with exact ticks labelled as whole numbers, decimals or stacked fractions. Points, jump arrows with their signed amounts (+3/4), intervals and a distance bracket appear on the narration cues, and the scale can zoom in to subdivide a stretch (between 0 and 1 into quarters).",
+     "intents": [
+      "locate",
+      "compare",
+      "combine",
+      "measure",
+      "represent"
+     ],
+     "modes": [
+      "2d"
+     ],
+     "scripts": [
+      "any"
+     ],
+     "cost": 1,
+     "params": {
+      "type": "object",
+      "properties": {
+       "min": {
+        "type": "string",
+        "x-kind": "math"
+       },
+       "max": {
+        "type": "string",
+        "x-kind": "math"
+       },
+       "step": {
+        "type": "string",
+        "x-kind": "math"
+       },
+       "labels": {
+        "type": "string",
+        "enum": [
+         "auto",
+         "integer",
+         "decimal",
+         "fraction",
+         "mixed",
+         "none"
+        ],
+        "default": "auto"
+       },
+       "points": {
+        "type": "array",
+        "items": {
+         "type": "object",
+         "properties": {
+          "value": {
+           "type": "string",
+           "x-kind": "math"
+          },
+          "label": {
+           "type": "string"
+          },
+          "color": {
+           "type": "integer",
+           "minimum": 0,
+           "maximum": 4
+          },
+          "at": {
+           "type": "object",
+           "x-kind": "at"
+          }
+         },
+         "required": [
+          "value"
+         ],
+         "additionalProperties": false
+        },
+        "maxItems": 12
+       },
+       "jumps": {
+        "type": "array",
+        "items": {
+         "type": "object",
+         "properties": {
+          "from": {
+           "type": "string",
+           "x-kind": "math"
+          },
+          "to": {
+           "type": "string",
+           "x-kind": "math"
+          },
+          "label": {
+           "type": "string"
+          },
+          "color": {
+           "type": "integer",
+           "minimum": 0,
+           "maximum": 4
+          },
+          "at": {
+           "type": "object",
+           "x-kind": "at"
+          },
+          "side": {
+           "type": "string",
+           "enum": [
+            "above",
+            "below"
+           ]
+          }
+         },
+         "required": [
+          "from",
+          "to"
+         ],
+         "additionalProperties": false
+        },
+        "maxItems": 8
+       },
+       "intervals": {
+        "type": "array",
+        "items": {
+         "type": "object",
+         "properties": {
+          "from": {
+           "type": "string",
+           "x-kind": "math"
+          },
+          "to": {
+           "type": "string",
+           "x-kind": "math"
+          },
+          "fromOpen": {
+           "type": "boolean"
+          },
+          "toOpen": {
+           "type": "boolean"
+          },
+          "color": {
+           "type": "integer",
+           "minimum": 0,
+           "maximum": 4
+          },
+          "at": {
+           "type": "object",
+           "x-kind": "at"
+          }
+         },
+         "required": [
+          "from",
+          "to"
+         ],
+         "additionalProperties": false
+        },
+        "maxItems": 6
+       },
+       "distance": {
+        "type": "object",
+        "properties": {
+         "from": {
+          "type": "string",
+          "x-kind": "math"
+         },
+         "to": {
+          "type": "string",
+          "x-kind": "math"
+         },
+         "label": {
+          "type": "string"
+         },
+         "color": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4
+         },
+         "at": {
+          "type": "object",
+          "x-kind": "at"
+         }
+        },
+        "required": [
+         "from",
+         "to"
+        ],
+        "additionalProperties": false
+       },
+       "zoom": {
+        "type": "object",
+        "properties": {
+         "from": {
+          "type": "string",
+          "x-kind": "math"
+         },
+         "to": {
+          "type": "string",
+          "x-kind": "math"
+         },
+         "step": {
+          "type": "string",
+          "x-kind": "math"
+         },
+         "at": {
+          "type": "object",
+          "x-kind": "at"
+         },
+         "ms": {
+          "type": "number",
+          "minimum": 300,
+          "maximum": 6000
+         }
+        },
+        "required": [
+         "from",
+         "to",
+         "step"
+        ],
+        "additionalProperties": false
+       },
+       "enter": {
+        "type": "object",
+        "x-kind": "at"
+       }
+      },
+      "required": [
+       "min",
+       "max"
+      ],
+      "additionalProperties": false
+     },
+     "examples": [
+      {
+       "name": "integers_jumps",
+       "params": {
+        "min": "-5",
+        "max": "5",
+        "jumps": [
+         {
+          "from": "0",
+          "to": "3"
+         },
+         {
+          "from": "3",
+          "to": "-1"
+         }
+        ],
+        "points": [
+         {
+          "value": "-1",
+          "label": "x"
+         }
+        ]
+       },
+       "ms": 9000
+      },
+      {
+       "name": "fractions_addition",
+       "params": {
+        "min": "0",
+        "max": "2",
+        "step": "1/4",
+        "labels": "fraction",
+        "jumps": [
+         {
+          "from": "0",
+          "to": "3/4"
+         },
+         {
+          "from": "3/4",
+          "to": "3/2"
+         }
+        ],
+        "points": [
+         {
+          "value": "3/2"
+         }
+        ]
+       },
+       "ms": 10000
+      },
+      {
+       "name": "zoom_quarters",
+       "params": {
+        "min": "0",
+        "max": "3",
+        "step": "1",
+        "zoom": {
+         "from": "0",
+         "to": "1",
+         "step": "1/4"
+        },
+        "points": [
+         {
+          "value": "3/4",
+          "label": "3/4"
+         }
+        ]
+       },
+       "ms": 10000
+      },
+      {
+       "name": "interval_distance",
+       "params": {
+        "min": "-2",
+        "max": "8",
+        "intervals": [
+         {
+          "from": "1",
+          "to": "6",
+          "fromOpen": true
+         }
+        ],
+        "distance": {
+         "from": "1",
+         "to": "6"
+        }
+       },
+       "ms": 8000
+      }
+     ],
+     "hasVerify": true,
+     "naturalMs": 4100
+    },
+    {
+     "id": "maths.equation_steps",
+     "pack": "maths",
+     "version": 1,
+     "title": "Equation steps",
+     "summary": "Solves a linear equation one step at a time: each step is typeset, an operation badge says what was done to both sides, the changed terms are highlighted, then the answer is substituted back to check. Steps are generated exactly or supplied and verified for equivalence. Optional balance-scale picture.",
+     "intents": [
+      "transform",
+      "derive",
+      "practice",
+      "represent"
+     ],
+     "modes": [
+      "2d",
+      "whiteboard"
+     ],
+     "scripts": [
+      "latin",
+      "devanagari",
+      "gujarati"
+     ],
+     "cost": 1,
+     "params": {
+      "type": "object",
+      "properties": {
+       "equation": {
+        "type": "string",
+        "x-kind": "math"
+       },
+       "steps": {
+        "type": "array",
+        "items": {
+         "type": "object",
+         "properties": {
+          "eq": {
+           "type": "string",
+           "x-kind": "math"
+          },
+          "op": {
+           "type": "string"
+          }
+         },
+         "required": [
+          "eq"
+         ],
+         "additionalProperties": false
+        },
+        "minItems": 2,
+        "maxItems": 10
+       },
+       "variable": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 3
+       },
+       "showCheck": {
+        "type": "boolean",
+        "default": true
+       },
+       "balance": {
+        "type": "boolean",
+        "default": false
+       },
+       "style": {
+        "type": "string",
+        "enum": [
+         "type",
+         "hand"
+        ],
+        "default": "type"
+       },
+       "enter": {
+        "type": "object",
+        "x-kind": "at"
+       },
+       "stepAt": {
+        "type": "array",
+        "items": {
+         "type": "object",
+         "x-kind": "at"
+        }
+       },
+       "stepGapMs": {
+        "type": "number",
+        "minimum": 800,
+        "maximum": 8000,
+        "default": 2600
+       },
+       "labels": {
+        "type": "object",
+        "properties": {
+         "addBoth": {
+          "type": "string"
+         },
+         "subtractBoth": {
+          "type": "string"
+         },
+         "multiplyBoth": {
+          "type": "string"
+         },
+         "divideBoth": {
+          "type": "string"
+         },
+         "expand": {
+          "type": "string"
+         },
+         "simplifyBoth": {
+          "type": "string"
+         },
+         "clearFractions": {
+          "type": "string"
+         },
+         "check": {
+          "type": "string"
+         },
+         "substitute": {
+          "type": "string"
+         },
+         "bothEqual": {
+          "type": "string"
+         },
+         "answer": {
+          "type": "string"
+         },
+         "noSolution": {
+          "type": "string"
+         },
+         "everyValue": {
+          "type": "string"
+         },
+         "leftSide": {
+          "type": "string"
+         },
+         "rightSide": {
+          "type": "string"
+         },
+         "because": {
+          "type": "string"
+         },
+         "step": {
+          "type": "string"
+         },
+         "improper": {
+          "type": "string"
+         },
+         "commonDenominator": {
+          "type": "string"
+         },
+         "addNumerators": {
+          "type": "string"
+         },
+         "subtractNumerators": {
+          "type": "string"
+         },
+         "simplify": {
+          "type": "string"
+         },
+         "asMixed": {
+          "type": "string"
+         },
+         "result": {
+          "type": "string"
+         },
+         "partsOf": {
+          "type": "string"
+         },
+         "whole": {
+          "type": "string"
+         },
+         "sameDenominator": {
+          "type": "string"
+         }
+        },
+        "additionalProperties": false,
+        "description": "Override any default wording (placeholders such as {x} are filled in). Defaults exist for English, Hindi and Gujarati."
+       }
+      },
+      "additionalProperties": false
+     },
+     "examples": [
+      {
+       "name": "two_step",
+       "params": {
+        "equation": "2x + 3 = 11",
+        "balance": true
+       },
+       "ms": 14000
+      },
+      {
+       "name": "both_sides",
+       "params": {
+        "equation": "5x + 2 = 2x + 11"
+       },
+       "ms": 14000
+      },
+      {
+       "name": "with_fractions",
+       "params": {
+        "equation": "x/2 + 1/3 = 5"
+       },
+       "ms": 15000
+      },
+      {
+       "name": "explicit_steps",
+       "params": {
+        "steps": [
+         {
+          "eq": "3(x - 1) = 12"
+         },
+         {
+          "eq": "3x - 3 = 12",
+          "op": "Expand the bracket"
+         },
+         {
+          "eq": "3x = 15",
+          "op": "Add 3 to both sides"
+         },
+         {
+          "eq": "x = 5",
+          "op": "Divide both sides by 3"
+         }
+        ]
+       },
+       "ms": 11000
+      }
+     ],
+     "hasVerify": true,
+     "naturalMs": 13000
+    },
+    {
+     "id": "maths.worked_steps",
+     "pack": "maths",
+     "version": 1,
+     "title": "Worked steps",
+     "summary": "A worked solution as a column of lines that appear on cue: maths (typeset, chained on the equals sign) or plain sentences, each with an optional \"because\" note. The newest line is marked; earlier lines soften. Numeric claims and \"= ...\" continuations are checked exactly.",
+     "intents": [
+      "derive",
+      "transform",
+      "practice"
+     ],
+     "modes": [
+      "2d",
+      "whiteboard"
+     ],
+     "scripts": [
+      "latin",
+      "devanagari",
+      "gujarati"
+     ],
+     "cost": 1,
+     "params": {
+      "type": "object",
+      "properties": {
+       "title": {
+        "type": "string",
+        "maxLength": 160
+       },
+       "lines": {
+        "type": "array",
+        "items": {
+         "type": "object",
+         "properties": {
+          "math": {
+           "type": "string",
+           "x-kind": "math"
+          },
+          "text": {
+           "type": "string",
+           "maxLength": 200
+          },
+          "because": {
+           "type": "string",
+           "maxLength": 160
+          },
+          "at": {
+           "type": "object",
+           "x-kind": "at"
+          },
+          "result": {
+           "type": "boolean"
+          }
+         },
+         "additionalProperties": false
+        },
+        "minItems": 1,
+        "maxItems": 10
+       },
+       "style": {
+        "type": "string",
+        "enum": [
+         "type",
+         "hand"
+        ],
+        "default": "type"
+       },
+       "enter": {
+        "type": "object",
+        "x-kind": "at"
+       },
+       "lineGapMs": {
+        "type": "number",
+        "minimum": 800,
+        "maximum": 8000,
+        "default": 2400
+       },
+       "labels": {
+        "type": "object",
+        "properties": {
+         "addBoth": {
+          "type": "string"
+         },
+         "subtractBoth": {
+          "type": "string"
+         },
+         "multiplyBoth": {
+          "type": "string"
+         },
+         "divideBoth": {
+          "type": "string"
+         },
+         "expand": {
+          "type": "string"
+         },
+         "simplifyBoth": {
+          "type": "string"
+         },
+         "clearFractions": {
+          "type": "string"
+         },
+         "check": {
+          "type": "string"
+         },
+         "substitute": {
+          "type": "string"
+         },
+         "bothEqual": {
+          "type": "string"
+         },
+         "answer": {
+          "type": "string"
+         },
+         "noSolution": {
+          "type": "string"
+         },
+         "everyValue": {
+          "type": "string"
+         },
+         "leftSide": {
+          "type": "string"
+         },
+         "rightSide": {
+          "type": "string"
+         },
+         "because": {
+          "type": "string"
+         },
+         "step": {
+          "type": "string"
+         },
+         "improper": {
+          "type": "string"
+         },
+         "commonDenominator": {
+          "type": "string"
+         },
+         "addNumerators": {
+          "type": "string"
+         },
+         "subtractNumerators": {
+          "type": "string"
+         },
+         "simplify": {
+          "type": "string"
+         },
+         "asMixed": {
+          "type": "string"
+         },
+         "result": {
+          "type": "string"
+         },
+         "partsOf": {
+          "type": "string"
+         },
+         "whole": {
+          "type": "string"
+         },
+         "sameDenominator": {
+          "type": "string"
+         }
+        },
+        "additionalProperties": false,
+        "description": "Override any default wording (placeholders such as {x} are filled in). Defaults exist for English, Hindi and Gujarati."
+       }
+      },
+      "required": [
+       "lines"
+      ],
+      "additionalProperties": false
+     },
+     "examples": [
+      {
+       "name": "fraction_chain",
+       "params": {
+        "title": "Add 3/4 and 1/6",
+        "lines": [
+         {
+          "math": "3/4 + 1/6",
+          "because": "The denominators are different"
+         },
+         {
+          "math": "= 9/12 + 2/12",
+          "because": "Both become twelfths: 3/4 = 9/12 and 1/6 = 2/12"
+         },
+         {
+          "math": "= 11/12",
+          "because": "Add the numerators, keep the denominator",
+          "result": true
+         }
+        ]
+       },
+       "ms": 11000
+      },
+      {
+       "name": "percent_problem",
+       "params": {
+        "title": "A shirt costs ₹800. It is sold at 15% off.",
+        "lines": [
+         {
+          "text": "The discount is 15% of ₹800"
+         },
+         {
+          "math": "15/100 × 800 = 120",
+          "because": "A percentage is a fraction out of 100"
+         },
+         {
+          "math": "800 − 120 = 680",
+          "because": "Take the discount off the price"
+         },
+         {
+          "text": "The sale price is ₹680",
+          "result": true
+         }
+        ]
+       },
+       "ms": 13000
+      },
+      {
+       "name": "handwritten",
+       "params": {
+        "style": "hand",
+        "lines": [
+         {
+          "math": "2(3 + 4)"
+         },
+         {
+          "math": "= 2 × 7",
+          "because": "Brackets first"
+         },
+         {
+          "math": "= 14",
+          "result": true
+         }
+        ]
+       },
+       "ms": 9000
+      }
+     ],
+     "hasVerify": true,
+     "naturalMs": 9600
+    }
+   ]
+  },
+  {
+   "id": "board",
+   "title": "Whiteboard and text",
+   "summary": "Handwriting-style writing in Latin, Devanagari and Gujarati, hand-drawn marks, premium typeset text and progressive key-point lists.",
+   "guidance": "Use the board pack for anything a teacher would write or say on a board: definitions, rules, worked lines, labels, key points, emphasis. It works in every subject and in English, Hindi and Gujarati (mixed lines are fine); never position glyphs yourself, give the text as a string. board.write: handwriting, stroke by stroke with a marker tip, in teacher stroke order (Devanagari writes the letters first and the headline in one sweep at the end of each word). Give 1 to 12 short lines; lines wrap and shrink to fit the panel. Give a cue (at) on a line to start it when the narration reaches it. Add marks (underline, circle, box, tick...) by line and word index to emphasise words after they are written. board.mark: annotation strokes only (underline, double underline, circle, arrow, bracket, brace, tick, cross, box) drawn on cue over another panel. Give regions as fractions of this panel (units norm) or pixels. Use it to point at something another component already shows. board.text: clean typeset text, not handwriting: a heading with paragraphs, or a term with its meaning (definition style). Best for wording the learner must read exactly. Words appear in turn; highlight words on cues or follow the spoken word. board.keypoints: two to six points that build one after another, each introduced by a hand-drawn marker (dot, tick, arrow, number); earlier points dim. Use hand style for a classroom feel, type style for exact wording. Give each point a cue so it appears as it is spoken. Limits: keep text short (about 25 words per component, 12 per line at most); body text is never below 32 px at 1080p, so long text is split across scenes rather than shrunk. Handwriting reveals the real typeset glyphs, so it cannot draw pictures or arbitrary shapes (use the diagrams pack), and it does not typeset fractions or roots (use the maths pack). Hindi and Gujarati hand letters use Kalam and Mukta Vaani; the Gujarati is rounded print, not cursive.",
+   "components": [
+    {
+     "id": "board.write",
+     "pack": "board",
+     "version": 1,
+     "title": "Handwriting",
+     "summary": "Writes text on the board by hand, stroke by stroke in teacher order, with a marker tip following the writing. English, Hindi and Gujarati (and mixed lines) shape correctly; the finished text is exactly the typeset glyphs. Lines wrap to the panel, shrink to fit, and can be underlined, circled or boxed by word.",
+     "intents": [
+      "define",
+      "derive",
+      "sequence",
+      "emphasise",
+      "practice",
+      "transform"
+     ],
+     "modes": [
+      "whiteboard"
+     ],
+     "scripts": [
+      "latin",
+      "devanagari",
+      "gujarati"
+     ],
+     "cost": 1,
+     "params": {
+      "type": "object",
+      "properties": {
+       "lines": {
+        "type": "array",
+        "items": {
+         "type": "object",
+         "properties": {
+          "text": {
+           "type": "string",
+           "description": "What to write. May mix English, Hindi and Gujarati.",
+           "minLength": 1,
+           "maxLength": 400
+          },
+          "scale": {
+           "type": "number",
+           "description": "Size relative to the other lines (a heading is about 1.3).",
+           "minimum": 0.5,
+           "maximum": 2
+          },
+          "color": {
+           "type": "string",
+           "enum": [
+            "ink",
+            "blue",
+            "red",
+            "green",
+            "teal",
+            "amber"
+           ]
+          },
+          "at": {
+           "type": "object",
+           "x-kind": "at",
+           "description": "Start this line (and the lines after it) at this cue instead of straight after the previous line."
+          }
+         },
+         "required": [
+          "text"
+         ],
+         "additionalProperties": false
+        },
+        "minItems": 1,
+        "maxItems": 12
+       },
+       "align": {
+        "type": "string",
+        "enum": [
+         "start",
+         "center"
+        ],
+        "default": "start"
+       },
+       "valign": {
+        "type": "string",
+        "enum": [
+         "top",
+         "middle"
+        ],
+        "default": "middle"
+       },
+       "font": {
+        "type": "string",
+        "description": "Handwriting face or the clean interface face.",
+        "enum": [
+         "hand",
+         "ui"
+        ],
+        "default": "hand"
+       },
+       "maxSize": {
+        "type": "number",
+        "minimum": 24,
+        "maximum": 200,
+        "default": 96
+       },
+       "minSize": {
+        "type": "number",
+        "minimum": 12,
+        "maximum": 96,
+        "default": 32
+       },
+       "cps": {
+        "type": "number",
+        "description": "Characters per second at natural pace.",
+        "minimum": 1,
+        "maximum": 20,
+        "default": 7
+       },
+       "durationMs": {
+        "type": "number",
+        "description": "Total writing time; use it to finish with a narration cue.",
+        "minimum": 300,
+        "maximum": 60000
+       },
+       "start": {
+        "type": "object",
+        "x-kind": "at"
+       },
+       "pen": {
+        "type": "boolean",
+        "default": true
+       },
+       "marks": {
+        "type": "array",
+        "items": {
+         "type": "object",
+         "properties": {
+          "kind": {
+           "type": "string",
+           "enum": [
+            "underline",
+            "double_underline",
+            "circle",
+            "bracket",
+            "brace",
+            "tick",
+            "cross",
+            "box"
+           ]
+          },
+          "line": {
+           "type": "integer",
+           "description": "Index of the line in `lines`.",
+           "minimum": 0
+          },
+          "from": {
+           "type": "integer",
+           "description": "First word (0-based) of the line to mark. Default: the whole line.",
+           "minimum": 0
+          },
+          "to": {
+           "type": "integer",
+           "minimum": 0
+          },
+          "at": {
+           "type": "object",
+           "x-kind": "at"
+          },
+          "color": {
+           "type": "string",
+           "enum": [
+            "ink",
+            "blue",
+            "red",
+            "green",
+            "teal",
+            "amber"
+           ]
+          },
+          "width": {
+           "type": "number",
+           "minimum": 2,
+           "maximum": 20
+          }
+         },
+         "required": [
+          "kind",
+          "line"
+         ],
+         "additionalProperties": false
+        },
+        "maxItems": 12
+       },
+       "seed": {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 9999
+       }
+      },
+      "required": [
+       "lines"
+      ],
+      "additionalProperties": false
+     },
+     "examples": [
+      {
+       "name": "definition",
+       "params": {
+        "lines": [
+         {
+          "text": "Rational numbers",
+          "scale": 1.3,
+          "color": "blue"
+         },
+         {
+          "text": "A number that can be written as p/q"
+         },
+         {
+          "text": "where q is not zero."
+         }
+        ],
+        "marks": [
+         {
+          "kind": "underline",
+          "line": 0
+         },
+         {
+          "kind": "circle",
+          "line": 1,
+          "from": 7,
+          "to": 7,
+          "color": "red"
+         }
+        ]
+       },
+       "ms": 9000
+      },
+      {
+       "name": "hindi",
+       "params": {
+        "lines": [
+         {
+          "text": "परिमेय संख्याएँ",
+          "scale": 1.3,
+          "color": "blue"
+         },
+         {
+          "text": "क्षेत्रफल, ज्ञान, श्रम और त्रिभुज"
+         },
+         {
+          "text": "हर शून्य नहीं होना चाहिए।"
+         }
+        ],
+        "marks": [
+         {
+          "kind": "underline",
+          "line": 0
+         }
+        ]
+       },
+       "ms": 10000
+      },
+      {
+       "name": "gujarati",
+       "params": {
+        "lines": [
+         {
+          "text": "પરિમેય સંખ્યાઓ",
+          "scale": 1.3,
+          "color": "blue"
+         },
+         {
+          "text": "ક્ષેત્રફળ, જ્ઞાન, શ્રમ અને ત્રિકોણ"
+         },
+         {
+          "text": "છેદ શૂન્ય ન હોવો જોઈએ."
+         }
+        ],
+        "marks": [
+         {
+          "kind": "underline",
+          "line": 0
+         }
+        ]
+       },
+       "ms": 10000
+      },
+      {
+       "name": "mixed_maths",
+       "params": {
+        "lines": [
+         {
+          "text": "x + 5 = 12"
+         },
+         {
+          "text": "x = 12 − 5 = 7"
+         },
+         {
+          "text": "જવાબ: x = 7",
+          "color": "green"
+         }
+        ],
+        "align": "start"
+       },
+       "ms": 8000
+      }
+     ],
+     "hasVerify": true,
+     "naturalMs": 12279
+    },
+    {
+     "id": "board.mark",
+     "pack": "board",
+     "version": 1,
+     "title": "Hand-drawn marks",
+     "summary": "Annotation strokes drawn like a pen on cue over other content: underline, double underline, circle, arrow, bracket, brace, tick, cross and box. Give each a region in panel coordinates (or from/to for an arrow). Seeded wobble, pen pressure, a marker tip follows.",
+     "intents": [
+      "emphasise",
+      "relate",
+      "classify",
+      "compare"
+     ],
+     "modes": [
+      "whiteboard",
+      "2d"
+     ],
+     "scripts": [
+      "any"
+     ],
+     "cost": 1,
+     "params": {
+      "type": "object",
+      "properties": {
+       "marks": {
+        "type": "array",
+        "items": {
+         "type": "object",
+         "properties": {
+          "kind": {
+           "type": "string",
+           "enum": [
+            "underline",
+            "double_underline",
+            "circle",
+            "arrow",
+            "bracket",
+            "brace",
+            "tick",
+            "cross",
+            "box"
+           ]
+          },
+          "rect": {
+           "type": "object",
+           "properties": {
+            "x": {
+             "type": "number"
+            },
+            "y": {
+             "type": "number"
+            },
+            "w": {
+             "type": "number"
+            },
+            "h": {
+             "type": "number"
+            }
+           },
+           "required": [
+            "x",
+            "y",
+            "w",
+            "h"
+           ],
+           "additionalProperties": false
+          },
+          "from": {
+           "type": "object",
+           "properties": {
+            "x": {
+             "type": "number"
+            },
+            "y": {
+             "type": "number"
+            }
+           },
+           "required": [
+            "x",
+            "y"
+           ],
+           "additionalProperties": false
+          },
+          "to": {
+           "type": "object",
+           "properties": {
+            "x": {
+             "type": "number"
+            },
+            "y": {
+             "type": "number"
+            }
+           },
+           "required": [
+            "x",
+            "y"
+           ],
+           "additionalProperties": false
+          },
+          "side": {
+           "type": "string",
+           "enum": [
+            "left",
+            "right",
+            "top",
+            "bottom"
+           ]
+          },
+          "at": {
+           "type": "object",
+           "x-kind": "at"
+          },
+          "color": {
+           "type": "string",
+           "enum": [
+            "ink",
+            "blue",
+            "red",
+            "green",
+            "teal",
+            "amber"
+           ]
+          },
+          "width": {
+           "type": "number",
+           "minimum": 2,
+           "maximum": 20
+          },
+          "seed": {
+           "type": "integer",
+           "minimum": 0,
+           "maximum": 9999
+          },
+          "ms": {
+           "type": "number",
+           "minimum": 150,
+           "maximum": 6000
+          }
+         },
+         "required": [
+          "kind"
+         ],
+         "additionalProperties": false
+        },
+        "minItems": 1,
+        "maxItems": 16
+       },
+       "units": {
+        "type": "string",
+        "enum": [
+         "norm",
+         "px"
+        ],
+        "default": "norm"
+       },
+       "pen": {
+        "type": "boolean",
+        "default": true
+       },
+       "wobble": {
+        "type": "number",
+        "minimum": 0,
+        "maximum": 2,
+        "default": 1
+       }
+      },
+      "required": [
+       "marks"
+      ],
+      "additionalProperties": false
+     },
+     "examples": [
+      {
+       "name": "annotate",
+       "params": {
+        "marks": [
+         {
+          "kind": "underline",
+          "rect": {
+           "x": 0.1,
+           "y": 0.2,
+           "w": 0.45,
+           "h": 0.12
+          },
+          "color": "blue",
+          "at": {
+           "ms": 600
+          }
+         },
+         {
+          "kind": "circle",
+          "rect": {
+           "x": 0.62,
+           "y": 0.18,
+           "w": 0.2,
+           "h": 0.14
+          },
+          "color": "red",
+          "at": {
+           "ms": 1800
+          }
+         },
+         {
+          "kind": "arrow",
+          "from": {
+           "x": 0.3,
+           "y": 0.7
+          },
+          "to": {
+           "x": 0.62,
+           "y": 0.42
+          },
+          "color": "green",
+          "at": {
+           "ms": 3000
+          }
+         },
+         {
+          "kind": "box",
+          "rect": {
+           "x": 0.66,
+           "y": 0.55,
+           "w": 0.22,
+           "h": 0.16
+          },
+          "color": "teal",
+          "at": {
+           "ms": 4200
+          }
+         },
+         {
+          "kind": "tick",
+          "rect": {
+           "x": 0.08,
+           "y": 0.55,
+           "w": 0.1,
+           "h": 0.14
+          },
+          "color": "green",
+          "at": {
+           "ms": 5200
+          }
+         },
+         {
+          "kind": "brace",
+          "rect": {
+           "x": 0.2,
+           "y": 0.5,
+           "w": 0.04,
+           "h": 0.3
+          },
+          "side": "left",
+          "color": "ink",
+          "at": {
+           "ms": 6000
+          }
+         }
+        ]
+       },
+       "ms": 8000
+      }
+     ],
+     "hasVerify": true,
+     "naturalMs": 6000
+    },
+    {
+     "id": "board.text",
+     "pack": "board",
+     "version": 1,
+     "title": "Typeset text",
+     "summary": "A clean, large text block: heading plus paragraphs, or a term with its meaning. Correct Hindi and Gujarati shaping, line breaks that never split a letter cluster, auto-fit, words appear in turn, and word highlights follow the narration (the spoken word) or fire on cues.",
+     "intents": [
+      "define",
+      "emphasise",
+      "sequence",
+      "derive"
+     ],
+     "modes": [
+      "2d",
+      "whiteboard"
+     ],
+     "scripts": [
+      "latin",
+      "devanagari",
+      "gujarati"
+     ],
+     "cost": 1,
+     "params": {
+      "type": "object",
+      "properties": {
+       "heading": {
+        "type": "string",
+        "maxLength": 160
+       },
+       "body": {
+        "type": "array",
+        "items": {
+         "type": "string",
+         "minLength": 1,
+         "maxLength": 700
+        },
+        "maxItems": 6
+       },
+       "term": {
+        "type": "string",
+        "description": "Definition style: the word being defined.",
+        "maxLength": 120
+       },
+       "meaning": {
+        "type": "string",
+        "maxLength": 700
+       },
+       "align": {
+        "type": "string",
+        "enum": [
+         "start",
+         "center"
+        ],
+        "default": "start"
+       },
+       "valign": {
+        "type": "string",
+        "enum": [
+         "top",
+         "middle"
+        ],
+        "default": "middle"
+       },
+       "maxSize": {
+        "type": "number",
+        "minimum": 32,
+        "maximum": 120,
+        "default": 56
+       },
+       "color": {
+        "type": "string",
+        "enum": [
+         "ink",
+         "blue",
+         "red",
+         "green",
+         "teal",
+         "amber"
+        ]
+       },
+       "follow": {
+        "type": "object",
+        "properties": {
+         "sentence": {
+          "type": "integer",
+          "minimum": 0
+         },
+         "offset": {
+          "type": "integer",
+          "minimum": 0
+         },
+         "color": {
+          "type": "string",
+          "enum": [
+           "ink",
+           "blue",
+           "red",
+           "green",
+           "teal",
+           "amber"
+          ]
+         }
+        },
+        "additionalProperties": false
+       },
+       "highlights": {
+        "type": "array",
+        "items": {
+         "type": "object",
+         "properties": {
+          "at": {
+           "type": "object",
+           "x-kind": "at"
+          },
+          "from": {
+           "type": "integer",
+           "minimum": 0
+          },
+          "to": {
+           "type": "integer",
+           "minimum": 0
+          },
+          "paragraph": {
+           "type": "integer",
+           "minimum": 0
+          },
+          "color": {
+           "type": "string",
+           "enum": [
+            "ink",
+            "blue",
+            "red",
+            "green",
+            "teal",
+            "amber"
+           ]
+          },
+          "ms": {
+           "type": "number",
+           "minimum": 100,
+           "maximum": 4000
+          }
+         },
+         "required": [
+          "at",
+          "from"
+         ],
+         "additionalProperties": false
+        },
+        "maxItems": 16
+       },
+       "enter": {
+        "type": "object",
+        "x-kind": "at"
+       },
+       "reveal": {
+        "type": "string",
+        "enum": [
+         "words",
+         "none"
+        ],
+        "default": "words"
+       },
+       "revealMs": {
+        "type": "number",
+        "minimum": 200,
+        "maximum": 12000
+       }
+      },
+      "additionalProperties": false
+     },
+     "examples": [
+      {
+       "name": "definition",
+       "params": {
+        "term": "Rational number",
+        "meaning": "A number that can be written as p/q, where p and q are integers and q is not zero.",
+        "color": "blue",
+        "highlights": [
+         {
+          "at": {
+           "ms": 3200
+          },
+          "from": 5,
+          "to": 7,
+          "color": "amber"
+         },
+         {
+          "at": {
+           "ms": 4600
+          },
+          "from": 11,
+          "to": 14,
+          "color": "red"
+         }
+        ]
+       },
+       "ms": 8000
+      },
+      {
+       "name": "hindi",
+       "params": {
+        "heading": "परिमेय संख्या",
+        "body": [
+         "वह संख्या जिसे p/q के रूप में लिखा जा सकता है, जहाँ q शून्य नहीं है।",
+         "उदाहरण: क्षेत्रफल, ज्ञान और श्रम में संयुक्ताक्षर।"
+        ],
+        "color": "blue",
+        "highlights": [
+         {
+          "at": {
+           "ms": 2600
+          },
+          "from": 4,
+          "to": 6,
+          "color": "amber"
+         }
+        ]
+       },
+       "ms": 8000
+      },
+      {
+       "name": "gujarati",
+       "params": {
+        "heading": "પરિમેય સંખ્યા",
+        "body": [
+         "જે સંખ્યાને p/q સ્વરૂપે લખી શકાય, જ્યાં q શૂન્ય ન હોય.",
+         "ઉદાહરણ: ક્ષેત્રફળ, જ્ઞાન, શ્રમ અને ત્રિકોણ."
+        ],
+        "color": "teal",
+        "highlights": [
+         {
+          "at": {
+           "ms": 2600
+          },
+          "from": 4,
+          "to": 6,
+          "color": "amber"
+         }
+        ]
+       },
+       "ms": 8000
+      }
+     ],
+     "hasVerify": true,
+     "naturalMs": 3310
+    },
+    {
+     "id": "board.keypoints",
+     "pack": "board",
+     "version": 1,
+     "title": "Key points",
+     "summary": "A list of two to six points that build up with the narration: each is introduced by a hand-drawn marker (dot, tick, arrow or number) and then written by hand or typeset; points already shown dim slightly so attention stays on the newest. Not a static card.",
+     "intents": [
+      "sequence",
+      "classify",
+      "define",
+      "derive",
+      "emphasise"
+     ],
+     "modes": [
+      "whiteboard",
+      "2d"
+     ],
+     "scripts": [
+      "latin",
+      "devanagari",
+      "gujarati"
+     ],
+     "cost": 1,
+     "params": {
+      "type": "object",
+      "properties": {
+       "title": {
+        "type": "string",
+        "maxLength": 120
+       },
+       "points": {
+        "type": "array",
+        "items": {
+         "type": "object",
+         "properties": {
+          "text": {
+           "type": "string",
+           "minLength": 1,
+           "maxLength": 260
+          },
+          "at": {
+           "type": "object",
+           "x-kind": "at",
+           "description": "When this point starts, e.g. the cue where the narration reaches it."
+          },
+          "color": {
+           "type": "string",
+           "enum": [
+            "ink",
+            "blue",
+            "red",
+            "green",
+            "teal",
+            "amber"
+           ]
+          }
+         },
+         "required": [
+          "text"
+         ],
+         "additionalProperties": false
+        },
+        "minItems": 2,
+        "maxItems": 6
+       },
+       "style": {
+        "type": "string",
+        "enum": [
+         "hand",
+         "type"
+        ],
+        "default": "hand"
+       },
+       "marker": {
+        "type": "string",
+        "enum": [
+         "dot",
+         "tick",
+         "arrow",
+         "number"
+        ],
+        "default": "dot"
+       },
+       "dim": {
+        "type": "number",
+        "minimum": 0.2,
+        "maximum": 1,
+        "default": 0.55
+       },
+       "maxSize": {
+        "type": "number",
+        "minimum": 32,
+        "maximum": 120,
+        "default": 64
+       },
+       "gapMs": {
+        "type": "number",
+        "minimum": 0,
+        "maximum": 5000,
+        "default": 700
+       },
+       "start": {
+        "type": "object",
+        "x-kind": "at"
+       },
+       "cps": {
+        "type": "number",
+        "minimum": 1,
+        "maximum": 20,
+        "default": 7
+       }
+      },
+      "required": [
+       "points"
+      ],
+      "additionalProperties": false
+     },
+     "examples": [
+      {
+       "name": "english",
+       "params": {
+        "title": "Properties of rational numbers",
+        "points": [
+         {
+          "text": "Closure under addition and multiplication",
+          "at": {
+           "ms": 600
+          }
+         },
+         {
+          "text": "Addition is commutative and associative",
+          "at": {
+           "ms": 3200
+          }
+         },
+         {
+          "text": "Zero is the additive identity",
+          "at": {
+           "ms": 5600
+          }
+         },
+         {
+          "text": "Every rational has an additive inverse",
+          "at": {
+           "ms": 7800
+          }
+         }
+        ]
+       },
+       "ms": 11000
+      },
+      {
+       "name": "gujarati_type",
+       "params": {
+        "title": "મુખ્ય મુદ્દા",
+        "style": "type",
+        "marker": "tick",
+        "points": [
+         {
+          "text": "ક્ષેત્રફળ બે પરિમાણનું માપ છે",
+          "at": {
+           "ms": 600
+          }
+         },
+         {
+          "text": "જ્ઞાન અને શ્રમ બંને શબ્દોમાં સંયુક્તાક્ષર છે",
+          "at": {
+           "ms": 2600
+          }
+         },
+         {
+          "text": "ત્રિકોણના ત્રણ ખૂણા હોય છે",
+          "at": {
+           "ms": 4800
+          }
+         }
+        ]
+       },
+       "ms": 8000
+      },
+      {
+       "name": "hindi_numbered",
+       "params": {
+        "title": "मुख्य बिंदु",
+        "marker": "number",
+        "points": [
+         {
+          "text": "परिमेय संख्या p/q के रूप में लिखी जाती है"
+         },
+         {
+          "text": "हर कभी शून्य नहीं होता"
+         },
+         {
+          "text": "क्षेत्रफल, ज्ञान और श्रम में संयुक्ताक्षर"
+         }
+        ]
+       },
+       "ms": 12000
+      }
+     ],
+     "hasVerify": true,
+     "naturalMs": 24071
+    }
+   ]
+  },
+  {
+   "id": "diagrams",
+   "title": "Diagrams and data",
+   "summary": "Graphs, charts, geometry, arrays and blocks, timelines, labelled diagrams, process maps and 2D animation for any subject.",
+   "guidance": "Use this pack when the idea is best shown as a drawn figure built from the parameters you give; it works for any subject and never supplies content of its own. coordinate_plane: functions written as expressions in x (safe grammar: + - * / ^, parentheses, x, pi, e, sin, cos, tan, sqrt, abs, ln), plotted points, lines, shaded regions between curves and axes. Pick it to show how a relationship behaves or where things lie on axes; do not use it for category comparisons (use chart) or for shapes with no axes (use geometry). chart: bars, grouped bars, lines, pie, donut and histogram for data you supply (values, not formulas). Use it to compare amounts, show change across categories or time, or show parts of a whole; do not use it for a continuous function (use coordinate_plane) or for a handful of items better counted out (use array_blocks). geometry: points, segments, polygons, circles, angles, right-angle and equal-length marks, constructions, and reflect, rotate or translate animations, with measures labelled where you ask. Use it for any shape reasoning and for transformations; do not use it for maps or anatomy-style pictures (use labeled_diagram). array_blocks: counters in rows and columns, base-ten flats, rods and units with a regroup animation, tally marks and groups of counters that merge. Use it for small whole-number counting, place value and multiplication models; do not use it for big numbers (keep arrays under 400 cells, values under 1000) or for measured data (use chart). timeline: events in order or proportional to a number, with spans and a focus marker. Use it for sequence over time or any ordered scale; do not use it for branching or looping steps (use flow). flow: a process, chain, tree or cycle of boxes joined by arrows with optional edge labels and an active-node highlight. Use it for steps, decisions, hierarchies and repeating cycles; keep node labels short, about 8 nodes at most. labeled_diagram: your own drawing from simple shapes or SVG paths with callout labels or a numbered legend. Use it to name the parts of any object, specimen, apparatus or layout; supply every shape yourself, since nothing is drawn automatically. motion_stage: a small 2D stage on which shapes move by keyframes, along a line or an orbit, with optional trail. Use it for a short motion that must be seen to be understood, such as drop, route, orbit, grow or turn; do not use it where a still figure would do. General rules: put the words the learner should see in the parameters (labels, titles, units) in the lesson language; text is large by design, so give short labels. Tie reveals to cues with `at` so drawing follows narration. Run verify and fix errors before rendering; warnings on long labels mean the text will shrink.",
+   "components": [
+    {
+     "id": "diagrams.coordinate_plane",
+     "pack": "diagrams",
+     "version": 1,
+     "title": "Coordinate plane",
+     "summary": "Axes with nice ticks and a grid, plotted points with labels, segments and lines, function curves y = f(x) that draw on, a highlighted point or interval, and a shaded region. Curves come from a safe expression (x, pi, e, + - * / ^, sin cos tan sqrt abs ln) or from sample points.",
+     "intents": [
+      "plot",
+      "locate",
+      "compare",
+      "relate",
+      "represent",
+      "emphasise"
+     ],
+     "modes": [
+      "2d"
+     ],
+     "scripts": [
+      "any"
+     ],
+     "cost": 1,
+     "params": {
+      "type": "object",
+      "properties": {
+       "title": {
+        "type": "string",
+        "description": "Optional heading drawn above the diagram.",
+        "maxLength": 120
+       },
+       "x": {
+        "type": "object",
+        "properties": {
+         "min": {
+          "type": "number"
+         },
+         "max": {
+          "type": "number"
+         },
+         "step": {
+          "type": "number",
+          "minimum": 0
+         },
+         "label": {
+          "type": "string",
+          "maxLength": 24
+         }
+        },
+        "required": [
+         "min",
+         "max"
+        ],
+        "additionalProperties": false
+       },
+       "y": {
+        "type": "object",
+        "properties": {
+         "min": {
+          "type": "number"
+         },
+         "max": {
+          "type": "number"
+         },
+         "step": {
+          "type": "number",
+          "minimum": 0
+         },
+         "label": {
+          "type": "string",
+          "maxLength": 24
+         }
+        },
+        "required": [
+         "min",
+         "max"
+        ],
+        "additionalProperties": false
+       },
+       "grid": {
+        "type": "boolean",
+        "default": true
+       },
+       "equalAspect": {
+        "type": "boolean",
+        "description": "Make one unit the same length on both axes (for geometry on a plane)."
+       },
+       "points": {
+        "type": "array",
+        "items": {
+         "type": "object",
+         "properties": {
+          "x": {
+           "type": "number"
+          },
+          "y": {
+           "type": "number"
+          },
+          "label": {
+           "type": "string",
+           "description": "Text, or \"auto\" for the coordinates.",
+           "maxLength": 40
+          },
+          "at": {
+           "type": "object",
+           "x-kind": "at",
+           "description": "When this item appears, as a time reference such as {\"cue\":\"name\"} or {\"ms\":1500}. Without it items appear one after another."
+          },
+          "color": {
+           "type": "integer",
+           "description": "Accent colour index (0-4 are distinct; higher wraps).",
+           "minimum": 0,
+           "maximum": 9
+          },
+          "highlightAt": {
+           "type": "object",
+           "x-kind": "at"
+          },
+          "guides": {
+           "type": "boolean",
+           "description": "Dashed guides and values on the axes when highlighted."
+          }
+         },
+         "required": [
+          "x",
+          "y"
+         ],
+         "additionalProperties": false
+        },
+        "maxItems": 40
+       },
+       "lines": {
+        "type": "array",
+        "items": {
+         "type": "object",
+         "properties": {
+          "from": {
+           "type": "array",
+           "items": {
+            "type": "number"
+           },
+           "minItems": 2,
+           "maxItems": 2
+          },
+          "to": {
+           "type": "array",
+           "items": {
+            "type": "number"
+           },
+           "minItems": 2,
+           "maxItems": 2
+          },
+          "kind": {
+           "type": "string",
+           "enum": [
+            "segment",
+            "line",
+            "ray"
+           ]
+          },
+          "label": {
+           "type": "string",
+           "maxLength": 40
+          },
+          "at": {
+           "type": "object",
+           "x-kind": "at",
+           "description": "When this item appears, as a time reference such as {\"cue\":\"name\"} or {\"ms\":1500}. Without it items appear one after another."
+          },
+          "dashed": {
+           "type": "boolean"
+          },
+          "color": {
+           "type": "integer",
+           "description": "Accent colour index (0-4 are distinct; higher wraps).",
+           "minimum": 0,
+           "maximum": 9
+          },
+          "ms": {
+           "type": "number",
+           "minimum": 100,
+           "maximum": 8000
+          }
+         },
+         "required": [
+          "from",
+          "to"
+         ],
+         "additionalProperties": false
+        },
+        "maxItems": 20
+       },
+       "curves": {
+        "type": "array",
+        "items": {
+         "type": "object",
+         "properties": {
+          "expr": {
+           "type": "string",
+           "description": "y = f(x) as text, for example \"x^2 - 4\" or \"2sin(x)\".",
+           "maxLength": 200
+          },
+          "samples": {
+           "type": "array",
+           "items": {
+            "type": "array",
+            "items": {
+             "type": "number"
+            },
+            "minItems": 2,
+            "maxItems": 2
+           },
+           "minItems": 2,
+           "maxItems": 2000
+          },
+          "domain": {
+           "type": "array",
+           "items": {
+            "type": "number"
+           },
+           "minItems": 2,
+           "maxItems": 2
+          },
+          "label": {
+           "type": "string",
+           "maxLength": 40
+          },
+          "at": {
+           "type": "object",
+           "x-kind": "at",
+           "description": "When this item appears, as a time reference such as {\"cue\":\"name\"} or {\"ms\":1500}. Without it items appear one after another."
+          },
+          "ms": {
+           "type": "number",
+           "minimum": 200,
+           "maximum": 12000
+          },
+          "dashed": {
+           "type": "boolean"
+          },
+          "color": {
+           "type": "integer",
+           "description": "Accent colour index (0-4 are distinct; higher wraps).",
+           "minimum": 0,
+           "maximum": 9
+          }
+         },
+         "additionalProperties": false
+        },
+        "maxItems": 8
+       },
+       "regions": {
+        "type": "array",
+        "items": {
+         "type": "object",
+         "properties": {
+          "kind": {
+           "type": "string",
+           "enum": [
+            "under",
+            "polygon"
+           ]
+          },
+          "curve": {
+           "type": "integer",
+           "minimum": 0
+          },
+          "from": {
+           "type": "number"
+          },
+          "to": {
+           "type": "number"
+          },
+          "baseline": {
+           "type": "number"
+          },
+          "points": {
+           "type": "array",
+           "items": {
+            "type": "array",
+            "items": {
+             "type": "number"
+            },
+            "minItems": 2,
+            "maxItems": 2
+           },
+           "minItems": 3,
+           "maxItems": 200
+          },
+          "at": {
+           "type": "object",
+           "x-kind": "at",
+           "description": "When this item appears, as a time reference such as {\"cue\":\"name\"} or {\"ms\":1500}. Without it items appear one after another."
+          },
+          "color": {
+           "type": "integer",
+           "description": "Accent colour index (0-4 are distinct; higher wraps).",
+           "minimum": 0,
+           "maximum": 9
+          },
+          "label": {
+           "type": "string",
+           "maxLength": 40
+          }
+         },
+         "required": [
+          "kind"
+         ],
+         "additionalProperties": false
+        },
+        "maxItems": 6
+       },
+       "intervals": {
+        "type": "array",
+        "items": {
+         "type": "object",
+         "properties": {
+          "axis": {
+           "type": "string",
+           "enum": [
+            "x",
+            "y"
+           ]
+          },
+          "from": {
+           "type": "number"
+          },
+          "to": {
+           "type": "number"
+          },
+          "label": {
+           "type": "string",
+           "maxLength": 40
+          },
+          "at": {
+           "type": "object",
+           "x-kind": "at",
+           "description": "When this item appears, as a time reference such as {\"cue\":\"name\"} or {\"ms\":1500}. Without it items appear one after another."
+          },
+          "color": {
+           "type": "integer",
+           "description": "Accent colour index (0-4 are distinct; higher wraps).",
+           "minimum": 0,
+           "maximum": 9
+          }
+         },
+         "required": [
+          "axis",
+          "from",
+          "to"
+         ],
+         "additionalProperties": false
+        },
+        "maxItems": 6
+       }
+      },
+      "required": [
+       "x",
+       "y"
+      ],
+      "additionalProperties": false
+     },
+     "examples": [
+      {
+       "name": "parabola",
+       "params": {
+        "x": {
+         "min": -4,
+         "max": 4,
+         "label": "x"
+        },
+        "y": {
+         "min": -5,
+         "max": 10,
+         "label": "y"
+        },
+        "curves": [
+         {
+          "expr": "x^2 - 4",
+          "label": "y = x² − 4",
+          "ms": 1800
+         }
+        ],
+        "points": [
+         {
+          "x": -2,
+          "y": 0,
+          "label": "auto",
+          "at": {
+           "ms": 3200
+          }
+         },
+         {
+          "x": 2,
+          "y": 0,
+          "label": "auto",
+          "at": {
+           "ms": 3600
+          }
+         },
+         {
+          "x": 0,
+          "y": -4,
+          "label": "auto",
+          "at": {
+           "ms": 4000
+          },
+          "highlightAt": {
+           "ms": 5200
+          },
+          "guides": true
+         }
+        ],
+        "intervals": [
+         {
+          "axis": "x",
+          "from": -2,
+          "to": 2,
+          "at": {
+           "ms": 6200
+          }
+         }
+        ]
+       },
+       "ms": 9000
+      },
+      {
+       "name": "line_and_area",
+       "params": {
+        "x": {
+         "min": 0,
+         "max": 10,
+         "label": "x"
+        },
+        "y": {
+         "min": 0,
+         "max": 8,
+         "label": "y"
+        },
+        "curves": [
+         {
+          "expr": "0.5x + 1",
+          "ms": 1400
+         },
+         {
+          "expr": "3 + 2sin(x)",
+          "ms": 1800,
+          "color": 2
+         }
+        ],
+        "regions": [
+         {
+          "kind": "under",
+          "curve": 1,
+          "from": 2,
+          "to": 6,
+          "at": {
+           "ms": 4200
+          },
+          "label": "area"
+         }
+        ],
+        "lines": [
+         {
+          "from": [
+           2,
+           0
+          ],
+          "to": [
+           2,
+           4.82
+          ],
+          "dashed": true,
+          "at": {
+           "ms": 3800
+          }
+         },
+         {
+          "from": [
+           6,
+           0
+          ],
+          "to": [
+           6,
+           2.44
+          ],
+          "dashed": true,
+          "at": {
+           "ms": 4000
+          }
+         }
+        ]
+       },
+       "ms": 9000
+      },
+      {
+       "name": "points_equal_aspect",
+       "params": {
+        "x": {
+         "min": -5,
+         "max": 5
+        },
+        "y": {
+         "min": -4,
+         "max": 4
+        },
+        "equalAspect": true,
+        "points": [
+         {
+          "x": 1,
+          "y": 2,
+          "label": "A",
+          "at": {
+           "ms": 800
+          }
+         },
+         {
+          "x": 4,
+          "y": 2,
+          "label": "B",
+          "at": {
+           "ms": 1300
+          }
+         },
+         {
+          "x": 4,
+          "y": -2,
+          "label": "C",
+          "at": {
+           "ms": 1800
+          }
+         },
+         {
+          "x": -3,
+          "y": -1,
+          "label": "auto",
+          "at": {
+           "ms": 2300
+          }
+         }
+        ],
+        "lines": [
+         {
+          "from": [
+           1,
+           2
+          ],
+          "to": [
+           4,
+           2
+          ],
+          "at": {
+           "ms": 2800
+          }
+         },
+         {
+          "from": [
+           4,
+           2
+          ],
+          "to": [
+           4,
+           -2
+          ],
+          "at": {
+           "ms": 3300
+          }
+         },
+         {
+          "from": [
+           1,
+           2
+          ],
+          "to": [
+           4,
+           -2
+          ],
+          "kind": "line",
+          "dashed": true,
+          "at": {
+           "ms": 3800
+          }
+         }
+        ]
+       },
+       "ms": 7000
+      }
+     ],
+     "hasVerify": true,
+     "naturalMs": 4450
+    },
+    {
+     "id": "diagrams.chart",
+     "pack": "diagrams",
+     "version": 1,
+     "title": "Chart",
+     "summary": "Data as vertical or horizontal bars (grouped for several series), a line chart, a pie or donut, or a histogram of raw values. Bars grow with a stagger, value labels appear, the axis uses readable tick steps, and one datum can be highlighted on a cue while the rest dims.",
+     "intents": [
+      "compare",
+      "plot",
+      "measure",
+      "represent",
+      "classify",
+      "emphasise"
+     ],
+     "modes": [
+      "2d"
+     ],
+     "scripts": [
+      "any"
+     ],
+     "cost": 1,
+     "params": {
+      "type": "object",
+      "properties": {
+       "kind": {
+        "type": "string",
+        "enum": [
+         "bar",
+         "hbar",
+         "line",
+         "pie",
+         "donut",
+         "histogram"
+        ]
+       },
+       "title": {
+        "type": "string",
+        "description": "Optional heading drawn above the diagram.",
+        "maxLength": 120
+       },
+       "categories": {
+        "type": "array",
+        "items": {
+         "type": "string",
+         "maxLength": 60
+        },
+        "maxItems": 24
+       },
+       "series": {
+        "type": "array",
+        "items": {
+         "type": "object",
+         "properties": {
+          "name": {
+           "type": "string",
+           "maxLength": 40
+          },
+          "values": {
+           "type": "array",
+           "items": {
+            "type": "number"
+           },
+           "maxItems": 24
+          },
+          "color": {
+           "type": "integer",
+           "description": "Accent colour index (0-4 are distinct; higher wraps).",
+           "minimum": 0,
+           "maximum": 9
+          }
+         },
+         "required": [
+          "name",
+          "values"
+         ],
+         "additionalProperties": false
+        },
+        "minItems": 1,
+        "maxItems": 5
+       },
+       "data": {
+        "type": "array",
+        "items": {
+         "type": "number"
+        },
+        "minItems": 1,
+        "maxItems": 5000
+       },
+       "bins": {
+        "type": "array",
+        "items": {
+         "type": "object",
+         "properties": {
+          "from": {
+           "type": "number"
+          },
+          "to": {
+           "type": "number"
+          },
+          "count": {
+           "type": "number",
+           "minimum": 0
+          }
+         },
+         "required": [
+          "from",
+          "to",
+          "count"
+         ],
+         "additionalProperties": false
+        },
+        "maxItems": 60
+       },
+       "binWidth": {
+        "type": "number",
+        "minimum": 0
+       },
+       "binStart": {
+        "type": "number"
+       },
+       "axis": {
+        "type": "object",
+        "properties": {
+         "min": {
+          "type": "number"
+         },
+         "max": {
+          "type": "number"
+         },
+         "step": {
+          "type": "number",
+          "minimum": 0
+         },
+         "label": {
+          "type": "string",
+          "maxLength": 40
+         }
+        },
+        "additionalProperties": false
+       },
+       "categoryLabel": {
+        "type": "string",
+        "maxLength": 40
+       },
+       "valueLabels": {
+        "type": "boolean",
+        "default": true
+       },
+       "decimals": {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 4
+       },
+       "prefix": {
+        "type": "string",
+        "maxLength": 4
+       },
+       "suffix": {
+        "type": "string",
+        "maxLength": 6
+       },
+       "indian": {
+        "type": "boolean",
+        "description": "Indian digit grouping (12,34,567)."
+       },
+       "legend": {
+        "type": "boolean"
+       },
+       "highlight": {
+        "type": "object",
+        "properties": {
+         "category": {
+          "type": "integer",
+          "minimum": 0
+         },
+         "series": {
+          "type": "integer",
+          "minimum": 0
+         },
+         "at": {
+          "type": "object",
+          "x-kind": "at"
+         }
+        },
+        "required": [
+         "category"
+        ],
+        "additionalProperties": false
+       },
+       "showPercent": {
+        "type": "boolean",
+        "description": "Pie and donut: label slices with their percentage."
+       },
+       "centerLabel": {
+        "type": "string",
+        "maxLength": 30
+       },
+       "at": {
+        "type": "object",
+        "x-kind": "at",
+        "description": "When this item appears, as a time reference such as {\"cue\":\"name\"} or {\"ms\":1500}. Without it items appear one after another."
+       }
+      },
+      "required": [
+       "kind"
+      ],
+      "additionalProperties": false
+     },
+     "examples": [
+      {
+       "name": "grouped_bars",
+       "params": {
+        "kind": "bar",
+        "title": "Marks by term",
+        "categories": [
+         "Term 1",
+         "Term 2",
+         "Term 3"
+        ],
+        "series": [
+         {
+          "name": "Class A",
+          "values": [
+           62,
+           71,
+           80
+          ]
+         },
+         {
+          "name": "Class B",
+          "values": [
+           55,
+           68,
+           74
+          ]
+         }
+        ],
+        "axis": {
+         "label": "Marks"
+        },
+        "highlight": {
+         "category": 2,
+         "at": {
+          "ms": 5200
+         }
+        }
+       },
+       "ms": 8000
+      },
+      {
+       "name": "line",
+       "params": {
+        "kind": "line",
+        "categories": [
+         "2019",
+         "2020",
+         "2021",
+         "2022",
+         "2023"
+        ],
+        "series": [
+         {
+          "name": "North",
+          "values": [
+           12,
+           18,
+           15,
+           24,
+           30
+          ]
+         },
+         {
+          "name": "South",
+          "values": [
+           8,
+           10,
+           17,
+           19,
+           22
+          ]
+         }
+        ],
+        "axis": {
+         "min": 0
+        },
+        "highlight": {
+         "category": 3,
+         "series": 0,
+         "at": {
+          "ms": 5200
+         }
+        }
+       },
+       "ms": 8000
+      },
+      {
+       "name": "pie",
+       "params": {
+        "kind": "pie",
+        "categories": [
+         "Water",
+         "Fuel",
+         "Food",
+         "Other"
+        ],
+        "series": [
+         {
+          "name": "Share",
+          "values": [
+           30,
+           20,
+           35,
+           15
+          ]
+         }
+        ],
+        "showPercent": true,
+        "highlight": {
+         "category": 2,
+         "at": {
+          "ms": 5200
+         }
+        }
+       },
+       "ms": 8000
+      },
+      {
+       "name": "donut",
+       "params": {
+        "kind": "donut",
+        "categories": [
+         "Done",
+         "In progress",
+         "Not started"
+        ],
+        "series": [
+         {
+          "name": "Tasks",
+          "values": [
+           18,
+           7,
+           5
+          ]
+         }
+        ],
+        "centerLabel": "Tasks",
+        "showPercent": true
+       },
+       "ms": 8000
+      },
+      {
+       "name": "histogram",
+       "params": {
+        "kind": "histogram",
+        "data": [
+         41,
+         45,
+         47,
+         52,
+         53,
+         55,
+         58,
+         61,
+         62,
+         63,
+         64,
+         66,
+         67,
+         68,
+         71,
+         72,
+         74,
+         78,
+         81,
+         84,
+         88,
+         92
+        ],
+        "binWidth": 10,
+        "axis": {
+         "label": "Students"
+        },
+        "categoryLabel": "Score"
+       },
+       "ms": 8000
+      },
+      {
+       "name": "horizontal_bars",
+       "params": {
+        "kind": "hbar",
+        "categories": [
+         "Cricket",
+         "Football",
+         "Kabaddi",
+         "Badminton",
+         "Athletics"
+        ],
+        "series": [
+         {
+          "name": "Students",
+          "values": [
+           34,
+           28,
+           19,
+           15,
+           9
+          ]
+         }
+        ],
+        "highlight": {
+         "category": 0,
+         "at": {
+          "ms": 4200
+         }
+        }
+       },
+       "ms": 8000
+      }
+     ],
+     "hasVerify": true,
+     "naturalMs": 2250
+    },
+    {
+     "id": "diagrams.geometry",
+     "pack": "diagrams",
+     "version": 1,
+     "title": "Geometry figure",
+     "summary": "A figure built from named points in a unit space (auto-fitted): segments, polygons, circles, arcs, angles with arc marks and degree labels, equal-length and parallel marks, right-angle squares. Constructions draw step by step; a translation, reflection, rotation or scaling shows the original as a ghost, the image and the path of the points. verify catches impossible figures.",
+     "intents": [
+      "construct",
+      "represent",
+      "transform",
+      "derive",
+      "measure",
+      "define",
+      "relate"
+     ],
+     "modes": [
+      "2d"
+     ],
+     "scripts": [
+      "any"
+     ],
+     "cost": 1,
+     "params": {
+      "type": "object",
+      "properties": {
+       "title": {
+        "type": "string",
+        "description": "Optional heading drawn above the diagram.",
+        "maxLength": 120
+       },
+       "points": {
+        "type": "array",
+        "items": {
+         "type": "object",
+         "properties": {
+          "id": {
+           "type": "string",
+           "maxLength": 12
+          },
+          "x": {
+           "type": "number"
+          },
+          "y": {
+           "type": "number"
+          },
+          "label": {
+           "type": "string",
+           "maxLength": 20
+          },
+          "dot": {
+           "type": "boolean",
+           "default": true
+          }
+         },
+         "required": [
+          "id",
+          "x",
+          "y"
+         ],
+         "additionalProperties": false
+        },
+        "minItems": 1,
+        "maxItems": 40
+       },
+       "shapes": {
+        "type": "array",
+        "items": {
+         "type": "object",
+         "properties": {
+          "kind": {
+           "type": "string",
+           "enum": [
+            "segment",
+            "polygon",
+            "circle",
+            "arc",
+            "angle",
+            "line"
+           ]
+          },
+          "a": {
+           "type": "string",
+           "maxLength": 12
+          },
+          "b": {
+           "type": "string",
+           "maxLength": 12
+          },
+          "ids": {
+           "type": "array",
+           "items": {
+            "type": "string",
+            "maxLength": 12
+           },
+           "minItems": 2,
+           "maxItems": 24
+          },
+          "closed": {
+           "type": "boolean",
+           "default": true
+          },
+          "center": {
+           "type": "string",
+           "maxLength": 12
+          },
+          "r": {
+           "type": "number",
+           "minimum": 0
+          },
+          "through": {
+           "type": "string",
+           "maxLength": 12
+          },
+          "from": {
+           "type": "string",
+           "maxLength": 12
+          },
+          "to": {
+           "type": "string",
+           "maxLength": 12
+          },
+          "vertex": {
+           "type": "string",
+           "maxLength": 12
+          },
+          "right": {
+           "type": "boolean"
+          },
+          "label": {
+           "type": "string",
+           "description": "Text; for an angle \"auto\" shows the measured degrees.",
+           "maxLength": 30
+          },
+          "ticks": {
+           "type": "integer",
+           "minimum": 1,
+           "maximum": 4
+          },
+          "parallel": {
+           "type": "integer",
+           "minimum": 1,
+           "maximum": 3
+          },
+          "dashed": {
+           "type": "boolean"
+          },
+          "arrow": {
+           "type": "boolean"
+          },
+          "fill": {
+           "type": "integer",
+           "description": "Accent colour index (0-4 are distinct; higher wraps).",
+           "minimum": 0,
+           "maximum": 9
+          },
+          "color": {
+           "type": "integer",
+           "description": "Accent colour index (0-4 are distinct; higher wraps).",
+           "minimum": 0,
+           "maximum": 9
+          },
+          "at": {
+           "type": "object",
+           "x-kind": "at",
+           "description": "When this item appears, as a time reference such as {\"cue\":\"name\"} or {\"ms\":1500}. Without it items appear one after another."
+          },
+          "ms": {
+           "type": "number",
+           "minimum": 200,
+           "maximum": 8000
+          }
+         },
+         "required": [
+          "kind"
+         ],
+         "additionalProperties": false
+        },
+        "maxItems": 40
+       },
+       "transform": {
+        "type": "object",
+        "properties": {
+         "kind": {
+          "type": "string",
+          "enum": [
+           "translate",
+           "reflect",
+           "rotate",
+           "scale"
+          ]
+         },
+         "of": {
+          "type": "array",
+          "items": {
+           "type": "string",
+           "maxLength": 12
+          },
+          "minItems": 1,
+          "maxItems": 24
+         },
+         "dx": {
+          "type": "number"
+         },
+         "dy": {
+          "type": "number"
+         },
+         "axis": {
+          "type": "array",
+          "items": {
+           "type": "array",
+           "items": {
+            "type": "number"
+           },
+           "minItems": 2,
+           "maxItems": 2
+          },
+          "minItems": 2,
+          "maxItems": 2
+         },
+         "center": {
+          "type": "array",
+          "items": {
+           "type": "number"
+          },
+          "minItems": 2,
+          "maxItems": 2
+         },
+         "deg": {
+          "type": "number"
+         },
+         "k": {
+          "type": "number"
+         },
+         "showPath": {
+          "type": "boolean",
+          "default": true
+         },
+         "suffix": {
+          "type": "string",
+          "maxLength": 3
+         },
+         "at": {
+          "type": "object",
+          "x-kind": "at",
+          "description": "When this item appears, as a time reference such as {\"cue\":\"name\"} or {\"ms\":1500}. Without it items appear one after another."
+         },
+         "ms": {
+          "type": "number",
+          "minimum": 400,
+          "maximum": 10000
+         }
+        },
+        "required": [
+         "kind",
+         "of"
+        ],
+        "additionalProperties": false
+       }
+      },
+      "required": [
+       "points"
+      ],
+      "additionalProperties": false
+     },
+     "examples": [
+      {
+       "name": "triangle_angles",
+       "params": {
+        "points": [
+         {
+          "id": "A",
+          "x": 0,
+          "y": 0,
+          "label": "A"
+         },
+         {
+          "id": "B",
+          "x": 6,
+          "y": 0,
+          "label": "B"
+         },
+         {
+          "id": "C",
+          "x": 2,
+          "y": 4,
+          "label": "C"
+         }
+        ],
+        "shapes": [
+         {
+          "kind": "polygon",
+          "ids": [
+           "A",
+           "B",
+           "C"
+          ],
+          "fill": 0
+         },
+         {
+          "kind": "angle",
+          "vertex": "A",
+          "a": "B",
+          "b": "C",
+          "label": "auto"
+         },
+         {
+          "kind": "angle",
+          "vertex": "B",
+          "a": "C",
+          "b": "A",
+          "label": "auto"
+         },
+         {
+          "kind": "angle",
+          "vertex": "C",
+          "a": "A",
+          "b": "B",
+          "label": "auto"
+         }
+        ]
+       },
+       "ms": 9000
+      },
+      {
+       "name": "right_triangle_marks",
+       "params": {
+        "points": [
+         {
+          "id": "P",
+          "x": 0,
+          "y": 0,
+          "label": "P"
+         },
+         {
+          "id": "Q",
+          "x": 4,
+          "y": 0,
+          "label": "Q"
+         },
+         {
+          "id": "R",
+          "x": 4,
+          "y": 3,
+          "label": "R"
+         },
+         {
+          "id": "S",
+          "x": 0,
+          "y": 3,
+          "label": "S"
+         }
+        ],
+        "shapes": [
+         {
+          "kind": "polygon",
+          "ids": [
+           "P",
+           "Q",
+           "R",
+           "S"
+          ]
+         },
+         {
+          "kind": "segment",
+          "a": "P",
+          "b": "R",
+          "dashed": true,
+          "label": "d"
+         },
+         {
+          "kind": "angle",
+          "vertex": "Q",
+          "a": "R",
+          "b": "P",
+          "right": true
+         },
+         {
+          "kind": "segment",
+          "a": "P",
+          "b": "Q",
+          "parallel": 1,
+          "label": "b"
+         },
+         {
+          "kind": "segment",
+          "a": "S",
+          "b": "R",
+          "parallel": 1
+         }
+        ]
+       },
+       "ms": 9000
+      },
+      {
+       "name": "construction",
+       "params": {
+        "points": [
+         {
+          "id": "O",
+          "x": 0,
+          "y": 0,
+          "label": "O"
+         },
+         {
+          "id": "A",
+          "x": 3,
+          "y": 0,
+          "label": "A"
+         },
+         {
+          "id": "B",
+          "x": 0,
+          "y": 3,
+          "label": "B"
+         },
+         {
+          "id": "C",
+          "x": -2.1,
+          "y": 2.1,
+          "label": "C"
+         }
+        ],
+        "shapes": [
+         {
+          "kind": "circle",
+          "center": "O",
+          "through": "A",
+          "fill": 1
+         },
+         {
+          "kind": "segment",
+          "a": "O",
+          "b": "A",
+          "ticks": 1,
+          "label": "r"
+         },
+         {
+          "kind": "segment",
+          "a": "O",
+          "b": "B",
+          "ticks": 1
+         },
+         {
+          "kind": "segment",
+          "a": "O",
+          "b": "C",
+          "ticks": 1
+         },
+         {
+          "kind": "angle",
+          "vertex": "O",
+          "a": "A",
+          "b": "B",
+          "right": true
+         },
+         {
+          "kind": "angle",
+          "vertex": "O",
+          "a": "B",
+          "b": "C",
+          "label": "auto"
+         }
+        ]
+       },
+       "ms": 10000
+      },
+      {
+       "name": "reflection",
+       "params": {
+        "points": [
+         {
+          "id": "A",
+          "x": 1,
+          "y": 1,
+          "label": "A"
+         },
+         {
+          "id": "B",
+          "x": 4,
+          "y": 1,
+          "label": "B"
+         },
+         {
+          "id": "C",
+          "x": 2,
+          "y": 3.5,
+          "label": "C"
+         },
+         {
+          "id": "M",
+          "x": -1,
+          "y": -1,
+          "dot": false
+         },
+         {
+          "id": "N",
+          "x": -1,
+          "y": 5,
+          "dot": false
+         }
+        ],
+        "shapes": [
+         {
+          "kind": "polygon",
+          "ids": [
+           "A",
+           "B",
+           "C"
+          ]
+         },
+         {
+          "kind": "line",
+          "a": "M",
+          "b": "N",
+          "dashed": true,
+          "color": 3
+         }
+        ],
+        "transform": {
+         "kind": "reflect",
+         "of": [
+          "A",
+          "B",
+          "C"
+         ],
+         "axis": [
+          [
+           -1,
+           -1
+          ],
+          [
+           -1,
+           5
+          ]
+         ],
+         "suffix": "′",
+         "at": {
+          "ms": 3500
+         }
+        }
+       },
+       "ms": 9000
+      },
+      {
+       "name": "rotation",
+       "params": {
+        "points": [
+         {
+          "id": "A",
+          "x": 2,
+          "y": 0,
+          "label": "A"
+         },
+         {
+          "id": "B",
+          "x": 5,
+          "y": 0,
+          "label": "B"
+         },
+         {
+          "id": "C",
+          "x": 2,
+          "y": 2,
+          "label": "C"
+         },
+         {
+          "id": "O",
+          "x": 0,
+          "y": 0,
+          "label": "O"
+         }
+        ],
+        "shapes": [
+         {
+          "kind": "polygon",
+          "ids": [
+           "A",
+           "B",
+           "C"
+          ]
+         }
+        ],
+        "transform": {
+         "kind": "rotate",
+         "of": [
+          "A",
+          "B",
+          "C"
+         ],
+         "center": [
+          0,
+          0
+         ],
+         "deg": 90,
+         "suffix": "′",
+         "at": {
+          "ms": 3000
+         }
+        }
+       },
+       "ms": 9000
+      }
+     ],
+     "hasVerify": true,
+     "naturalMs": 4800
+    },
+    {
+     "id": "diagrams.array_blocks",
+     "pack": "diagrams",
+     "version": 1,
+     "title": "Arrays and blocks",
+     "summary": "Concrete counting models. An array of counters or squares (rows x columns, the multiplication or area model) that can be partitioned and highlighted in parts; base-ten flats, rods and units for a number, with a regroup animation (one ten becomes ten ones, or ten ones make a ten); tally marks in fives; groups of counters that merge into one total.",
+     "intents": [
+      "represent",
+      "combine",
+      "partition",
+      "compare",
+      "measure",
+      "define",
+      "transform"
+     ],
+     "modes": [
+      "2d"
+     ],
+     "scripts": [
+      "any"
+     ],
+     "cost": 1,
+     "params": {
+      "type": "object",
+      "properties": {
+       "mode": {
+        "type": "string",
+        "enum": [
+         "array",
+         "base_ten",
+         "tally",
+         "groups"
+        ]
+       },
+       "title": {
+        "type": "string",
+        "description": "Optional heading drawn above the diagram.",
+        "maxLength": 120
+       },
+       "rows": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 20
+       },
+       "cols": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 20
+       },
+       "shape": {
+        "type": "string",
+        "enum": [
+         "counter",
+         "square"
+        ]
+       },
+       "showCounts": {
+        "type": "boolean",
+        "description": "Show the number of rows and columns beside the array."
+       },
+       "showProduct": {
+        "type": "boolean",
+        "description": "Show \"rows x cols = total\" (computed)."
+       },
+       "partition": {
+        "type": "object",
+        "properties": {
+         "axis": {
+          "type": "string",
+          "enum": [
+           "cols",
+           "rows"
+          ]
+         },
+         "at": {
+          "type": "integer",
+          "minimum": 1
+         },
+         "split": {
+          "type": "object",
+          "x-kind": "at"
+         }
+        },
+        "required": [
+         "axis",
+         "at"
+        ],
+        "additionalProperties": false
+       },
+       "highlights": {
+        "type": "array",
+        "items": {
+         "type": "object",
+         "properties": {
+          "rows": {
+           "type": "array",
+           "items": {
+            "type": "number"
+           },
+           "minItems": 2,
+           "maxItems": 2
+          },
+          "cols": {
+           "type": "array",
+           "items": {
+            "type": "number"
+           },
+           "minItems": 2,
+           "maxItems": 2
+          },
+          "at": {
+           "type": "object",
+           "x-kind": "at",
+           "description": "When this item appears, as a time reference such as {\"cue\":\"name\"} or {\"ms\":1500}. Without it items appear one after another."
+          },
+          "color": {
+           "type": "integer",
+           "description": "Accent colour index (0-4 are distinct; higher wraps).",
+           "minimum": 0,
+           "maximum": 9
+          },
+          "label": {
+           "type": "string",
+           "maxLength": 30
+          }
+         },
+         "additionalProperties": false
+        },
+        "maxItems": 6
+       },
+       "value": {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 999
+       },
+       "regroup": {
+        "type": "object",
+        "properties": {
+         "from": {
+          "type": "string",
+          "enum": [
+           "hundreds",
+           "tens",
+           "ones"
+          ]
+         },
+         "mode": {
+          "type": "string",
+          "enum": [
+           "break",
+           "make"
+          ]
+         },
+         "at": {
+          "type": "object",
+          "x-kind": "at",
+          "description": "When this item appears, as a time reference such as {\"cue\":\"name\"} or {\"ms\":1500}. Without it items appear one after another."
+         }
+        },
+        "required": [
+         "from"
+        ],
+        "additionalProperties": false
+       },
+       "showValue": {
+        "type": "boolean",
+        "default": true
+       },
+       "count": {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 100
+       },
+       "groups": {
+        "type": "array",
+        "items": {
+         "type": "integer",
+         "minimum": 0,
+         "maximum": 30
+        },
+        "minItems": 1,
+        "maxItems": 6
+       },
+       "groupLabels": {
+        "type": "array",
+        "items": {
+         "type": "string",
+         "maxLength": 24
+        },
+        "maxItems": 6
+       },
+       "merge": {
+        "type": "object",
+        "x-kind": "at",
+        "description": "When this item appears, as a time reference such as {\"cue\":\"name\"} or {\"ms\":1500}. Without it items appear one after another."
+       },
+       "labels": {
+        "type": "object",
+        "properties": {
+         "hundreds": {
+          "type": "string",
+          "maxLength": 20
+         },
+         "tens": {
+          "type": "string",
+          "maxLength": 20
+         },
+         "ones": {
+          "type": "string",
+          "maxLength": 20
+         }
+        },
+        "additionalProperties": false
+       }
+      },
+      "required": [
+       "mode"
+      ],
+      "additionalProperties": false
+     },
+     "examples": [
+      {
+       "name": "array_product",
+       "params": {
+        "mode": "array",
+        "rows": 4,
+        "cols": 6,
+        "showCounts": true,
+        "showProduct": true,
+        "highlights": [
+         {
+          "rows": [
+           0,
+           1
+          ],
+          "cols": [
+           0,
+           5
+          ],
+          "at": {
+           "ms": 5000
+          },
+          "color": 1,
+          "label": "Top two rows"
+         }
+        ]
+       },
+       "ms": 9000
+      },
+      {
+       "name": "array_partition",
+       "params": {
+        "mode": "array",
+        "rows": 4,
+        "cols": 7,
+        "shape": "square",
+        "showCounts": true,
+        "showProduct": true,
+        "partition": {
+         "axis": "cols",
+         "at": 3,
+         "split": {
+          "ms": 4000
+         }
+        }
+       },
+       "ms": 9000
+      },
+      {
+       "name": "base_ten_regroup",
+       "params": {
+        "mode": "base_ten",
+        "value": 243,
+        "regroup": {
+         "from": "tens",
+         "mode": "break",
+         "at": {
+          "ms": 3500
+         }
+        }
+       },
+       "ms": 9000
+      },
+      {
+       "name": "base_ten_make",
+       "params": {
+        "mode": "base_ten",
+        "value": 138,
+        "regroup": {
+         "from": "ones",
+         "mode": "make",
+         "at": {
+          "ms": 3500
+         }
+        }
+       },
+       "ms": 9000
+      },
+      {
+       "name": "tally",
+       "params": {
+        "mode": "tally",
+        "count": 17
+       },
+       "ms": 7000
+      },
+      {
+       "name": "groups_merge",
+       "params": {
+        "mode": "groups",
+        "groups": [
+         5,
+         3,
+         4
+        ],
+        "merge": {
+         "ms": 4500
+        }
+       },
+       "ms": 9000
+      }
+     ],
+     "hasVerify": true,
+     "naturalMs": 2600
+    },
+    {
+     "id": "diagrams.timeline",
+     "pack": "diagrams",
+     "version": 1,
+     "title": "Timeline",
+     "summary": "Events or stages along a line, in order. Evenly spaced steps, or placed in proportion to a number (a year, a distance, a temperature) so gaps are honest; an event may cover a span; one event can be singled out. Horizontal on a wide panel, vertical on a narrow one.",
+     "intents": [
+      "sequence",
+      "locate",
+      "compare",
+      "measure",
+      "define"
+     ],
+     "modes": [
+      "2d"
+     ],
+     "scripts": [
+      "any"
+     ],
+     "cost": 1,
+     "params": {
+      "type": "object",
+      "properties": {
+       "title": {
+        "type": "string",
+        "description": "Optional heading drawn above the diagram.",
+        "maxLength": 120
+       },
+       "orientation": {
+        "type": "string",
+        "description": "auto picks by panel shape.",
+        "enum": [
+         "auto",
+         "horizontal",
+         "vertical"
+        ]
+       },
+       "events": {
+        "type": "array",
+        "items": {
+         "type": "object",
+         "properties": {
+          "label": {
+           "type": "string",
+           "maxLength": 60
+          },
+          "date": {
+           "type": "string",
+           "description": "Short date or value shown above the label.",
+           "maxLength": 24
+          },
+          "detail": {
+           "type": "string",
+           "description": "One short supporting line; dropped automatically when space is tight.",
+           "maxLength": 100
+          },
+          "pos": {
+           "type": "number",
+           "description": "Position on the scale. Give it for every event or for none."
+          },
+          "to": {
+           "type": "number",
+           "description": "End position: the event covers a span from pos to here."
+          },
+          "at": {
+           "type": "object",
+           "x-kind": "at",
+           "description": "When this item appears, as a time reference such as {\"cue\":\"name\"} or {\"ms\":1500}. Without it items appear one after another."
+          },
+          "color": {
+           "type": "integer",
+           "description": "Accent colour index (0-4 are distinct; higher wraps).",
+           "minimum": 0,
+           "maximum": 9
+          }
+         },
+         "required": [
+          "label"
+         ],
+         "additionalProperties": false
+        },
+        "minItems": 2,
+        "maxItems": 12
+       },
+       "scale": {
+        "type": "object",
+        "properties": {
+         "min": {
+          "type": "number"
+         },
+         "max": {
+          "type": "number"
+         },
+         "ticks": {
+          "type": "boolean",
+          "description": "Draw numeric tick labels along the axis (needs pos)."
+         }
+        },
+        "additionalProperties": false
+       },
+       "focus": {
+        "type": "object",
+        "properties": {
+         "index": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 11
+         },
+         "at": {
+          "type": "object",
+          "x-kind": "at",
+          "description": "When this item appears, as a time reference such as {\"cue\":\"name\"} or {\"ms\":1500}. Without it items appear one after another."
+         }
+        },
+        "required": [
+         "index"
+        ],
+        "additionalProperties": false
+       }
+      },
+      "required": [
+       "events"
+      ],
+      "additionalProperties": false
+     },
+     "examples": [
+      {
+       "name": "steps",
+       "params": {
+        "events": [
+         {
+          "label": "First step",
+          "date": "1",
+          "detail": "Short supporting line"
+         },
+         {
+          "label": "Second step",
+          "date": "2"
+         },
+         {
+          "label": "Third step",
+          "date": "3",
+          "detail": "Another supporting line"
+         },
+         {
+          "label": "Fourth step",
+          "date": "4"
+         },
+         {
+          "label": "Final step",
+          "date": "5"
+         }
+        ],
+        "focus": {
+         "index": 3,
+         "at": {
+          "ms": 6000
+         }
+        }
+       },
+       "ms": 9000
+      },
+      {
+       "name": "proportional",
+       "params": {
+        "title": "Spacing follows the numbers",
+        "events": [
+         {
+          "label": "Event A",
+          "date": "1750",
+          "pos": 1750
+         },
+         {
+          "label": "Event B",
+          "date": "1780",
+          "pos": 1780
+         },
+         {
+          "label": "Event C",
+          "date": "1850",
+          "pos": 1850
+         },
+         {
+          "label": "Event D",
+          "date": "1870",
+          "pos": 1870
+         },
+         {
+          "label": "Event E",
+          "date": "1950",
+          "pos": 1950
+         }
+        ],
+        "scale": {
+         "min": 1700,
+         "max": 2000,
+         "ticks": true
+        }
+       },
+       "ms": 9000
+      },
+      {
+       "name": "spans",
+       "params": {
+        "events": [
+         {
+          "label": "Phase one",
+          "date": "0 to 40",
+          "pos": 0,
+          "to": 40
+         },
+         {
+          "label": "Phase two",
+          "date": "40 to 55",
+          "pos": 40,
+          "to": 55,
+          "color": 1
+         },
+         {
+          "label": "Phase three",
+          "date": "55 to 100",
+          "pos": 55,
+          "to": 100,
+          "color": 2
+         }
+        ],
+        "scale": {
+         "min": 0,
+         "max": 100,
+         "ticks": true
+        }
+       },
+       "ms": 9000
+      }
+     ],
+     "hasVerify": true,
+     "naturalMs": 5050
+    },
+    {
+     "id": "diagrams.flow",
+     "pack": "diagrams",
+     "version": 1,
+     "title": "Process, tree and cycle diagrams",
+     "summary": "Boxes joined by arrows, laid out automatically so nothing overlaps: a process or chain of steps (with optional branches and a decision diamond), a tree or hierarchy, or a closed cycle. Steps and arrows appear one after another; a focus list highlights the active step in turn.",
+     "intents": [
+      "sequence",
+      "relate",
+      "classify",
+      "transform",
+      "partition",
+      "define"
+     ],
+     "modes": [
+      "2d"
+     ],
+     "scripts": [
+      "any"
+     ],
+     "cost": 1,
+     "params": {
+      "type": "object",
+      "properties": {
+       "title": {
+        "type": "string",
+        "description": "Optional heading drawn above the diagram.",
+        "maxLength": 120
+       },
+       "kind": {
+        "type": "string",
+        "enum": [
+         "process",
+         "chain",
+         "tree",
+         "cycle"
+        ]
+       },
+       "dir": {
+        "type": "string",
+        "description": "Reading direction for process, chain and tree; auto chooses by panel shape.",
+        "enum": [
+         "lr",
+         "tb",
+         "auto"
+        ]
+       },
+       "nodes": {
+        "type": "array",
+        "items": {
+         "type": "object",
+         "properties": {
+          "id": {
+           "type": "string",
+           "maxLength": 24
+          },
+          "label": {
+           "type": "string",
+           "maxLength": 60
+          },
+          "shape": {
+           "type": "string",
+           "enum": [
+            "rect",
+            "pill",
+            "circle",
+            "diamond"
+           ]
+          },
+          "color": {
+           "type": "integer",
+           "description": "Accent colour index (0-4 are distinct; higher wraps).",
+           "minimum": 0,
+           "maximum": 9
+          },
+          "at": {
+           "type": "object",
+           "x-kind": "at",
+           "description": "When this item appears, as a time reference such as {\"cue\":\"name\"} or {\"ms\":1500}. Without it items appear one after another."
+          }
+         },
+         "required": [
+          "id",
+          "label"
+         ],
+         "additionalProperties": false
+        },
+        "minItems": 2,
+        "maxItems": 14
+       },
+       "edges": {
+        "type": "array",
+        "items": {
+         "type": "object",
+         "properties": {
+          "from": {
+           "type": "string",
+           "maxLength": 24
+          },
+          "to": {
+           "type": "string",
+           "maxLength": 24
+          },
+          "label": {
+           "type": "string",
+           "maxLength": 24
+          },
+          "at": {
+           "type": "object",
+           "x-kind": "at",
+           "description": "When this item appears, as a time reference such as {\"cue\":\"name\"} or {\"ms\":1500}. Without it items appear one after another."
+          }
+         },
+         "required": [
+          "from",
+          "to"
+         ],
+         "additionalProperties": false
+        },
+        "maxItems": 30
+       },
+       "focus": {
+        "type": "array",
+        "items": {
+         "type": "object",
+         "properties": {
+          "node": {
+           "type": "string",
+           "maxLength": 24
+          },
+          "at": {
+           "type": "object",
+           "x-kind": "at",
+           "description": "When this item appears, as a time reference such as {\"cue\":\"name\"} or {\"ms\":1500}. Without it items appear one after another."
+          }
+         },
+         "required": [
+          "node"
+         ],
+         "additionalProperties": false
+        },
+        "maxItems": 14
+       }
+      },
+      "required": [
+       "kind",
+       "nodes"
+      ],
+      "additionalProperties": false
+     },
+     "examples": [
+      {
+       "name": "process",
+       "params": {
+        "kind": "process",
+        "nodes": [
+         {
+          "id": "a",
+          "label": "Collect"
+         },
+         {
+          "id": "b",
+          "label": "Sort"
+         },
+         {
+          "id": "c",
+          "label": "Count"
+         },
+         {
+          "id": "d",
+          "label": "Compare"
+         },
+         {
+          "id": "e",
+          "label": "Conclude"
+         }
+        ],
+        "focus": [
+         {
+          "node": "c",
+          "at": {
+           "ms": 5000
+          }
+         },
+         {
+          "node": "d",
+          "at": {
+           "ms": 7000
+          }
+         }
+        ]
+       },
+       "ms": 10000
+      },
+      {
+       "name": "decision",
+       "params": {
+        "kind": "process",
+        "dir": "lr",
+        "nodes": [
+         {
+          "id": "a",
+          "label": "Start",
+          "shape": "pill"
+         },
+         {
+          "id": "b",
+          "label": "Check the condition",
+          "shape": "diamond"
+         },
+         {
+          "id": "c",
+          "label": "Do the first task"
+         },
+         {
+          "id": "d",
+          "label": "Do the other task"
+         },
+         {
+          "id": "e",
+          "label": "Finish",
+          "shape": "pill"
+         }
+        ],
+        "edges": [
+         {
+          "from": "a",
+          "to": "b"
+         },
+         {
+          "from": "b",
+          "to": "c",
+          "label": "yes"
+         },
+         {
+          "from": "b",
+          "to": "d",
+          "label": "no"
+         },
+         {
+          "from": "c",
+          "to": "e"
+         },
+         {
+          "from": "d",
+          "to": "e"
+         }
+        ]
+       },
+       "ms": 10000
+      },
+      {
+       "name": "tree",
+       "params": {
+        "kind": "tree",
+        "nodes": [
+         {
+          "id": "r",
+          "label": "Whole"
+         },
+         {
+          "id": "a",
+          "label": "Part A"
+         },
+         {
+          "id": "b",
+          "label": "Part B"
+         },
+         {
+          "id": "c",
+          "label": "Part C"
+         },
+         {
+          "id": "a1",
+          "label": "Item 1"
+         },
+         {
+          "id": "a2",
+          "label": "Item 2"
+         },
+         {
+          "id": "b1",
+          "label": "Item 3"
+         }
+        ],
+        "edges": [
+         {
+          "from": "r",
+          "to": "a"
+         },
+         {
+          "from": "r",
+          "to": "b"
+         },
+         {
+          "from": "r",
+          "to": "c"
+         },
+         {
+          "from": "a",
+          "to": "a1"
+         },
+         {
+          "from": "a",
+          "to": "a2"
+         },
+         {
+          "from": "b",
+          "to": "b1"
+         }
+        ]
+       },
+       "ms": 10000
+      },
+      {
+       "name": "cycle",
+       "params": {
+        "kind": "cycle",
+        "nodes": [
+         {
+          "id": "a",
+          "label": "Stage one"
+         },
+         {
+          "id": "b",
+          "label": "Stage two"
+         },
+         {
+          "id": "c",
+          "label": "Stage three"
+         },
+         {
+          "id": "d",
+          "label": "Stage four"
+         }
+        ],
+        "focus": [
+         {
+          "node": "a",
+          "at": {
+           "ms": 5500
+          }
+         },
+         {
+          "node": "b",
+          "at": {
+           "ms": 6800
+          }
+         },
+         {
+          "node": "c",
+          "at": {
+           "ms": 8100
+          }
+         }
+        ]
+       },
+       "ms": 10000
+      }
+     ],
+     "hasVerify": true,
+     "naturalMs": 6550
+    },
+    {
+     "id": "diagrams.labeled_diagram",
+     "pack": "diagrams",
+     "version": 1,
+     "title": "Labelled diagram",
+     "summary": "A drawing made of simple shapes (rectangles, circles, ellipses, lines, polygons or a drawn path) whose parts are named. On a wide panel the names sit in two columns with leader lines; on a narrow panel the parts carry numbered badges and a legend lists them. Each name can appear on its own cue. The drawing comes entirely from parameters, in its own coordinate system.",
+     "intents": [
+      "define",
+      "represent",
+      "classify",
+      "locate",
+      "relate"
+     ],
+     "modes": [
+      "2d"
+     ],
+     "scripts": [
+      "any"
+     ],
+     "cost": 1,
+     "params": {
+      "type": "object",
+      "properties": {
+       "title": {
+        "type": "string",
+        "description": "Optional heading drawn above the diagram.",
+        "maxLength": 120
+       },
+       "viewBox": {
+        "type": "array",
+        "items": {
+         "type": "number",
+         "minimum": 10,
+         "maximum": 4000
+        },
+        "minItems": 2,
+        "maxItems": 2
+       },
+       "shapes": {
+        "type": "array",
+        "items": {
+         "type": "object",
+         "properties": {
+          "id": {
+           "type": "string",
+           "maxLength": 24
+          },
+          "kind": {
+           "type": "string",
+           "enum": [
+            "path",
+            "rect",
+            "circle",
+            "ellipse",
+            "line",
+            "polygon"
+           ]
+          },
+          "d": {
+           "type": "string",
+           "description": "SVG path data (commands M L H V C S Q T A Z and numbers only).",
+           "maxLength": 6000
+          },
+          "x": {
+           "type": "number"
+          },
+          "y": {
+           "type": "number"
+          },
+          "w": {
+           "type": "number",
+           "minimum": 0
+          },
+          "h": {
+           "type": "number",
+           "minimum": 0
+          },
+          "r": {
+           "type": "number",
+           "minimum": 0
+          },
+          "rx": {
+           "type": "number",
+           "minimum": 0
+          },
+          "ry": {
+           "type": "number",
+           "minimum": 0
+          },
+          "x1": {
+           "type": "number"
+          },
+          "y1": {
+           "type": "number"
+          },
+          "x2": {
+           "type": "number"
+          },
+          "y2": {
+           "type": "number"
+          },
+          "points": {
+           "type": "array",
+           "items": {
+            "type": "array",
+            "items": {
+             "type": "number"
+            },
+            "minItems": 2,
+            "maxItems": 2
+           },
+           "minItems": 3,
+           "maxItems": 60
+          },
+          "color": {
+           "type": "integer",
+           "description": "Accent colour index (0-4 are distinct; higher wraps).",
+           "minimum": 0,
+           "maximum": 9
+          },
+          "fill": {
+           "type": "string",
+           "enum": [
+            "soft",
+            "solid",
+            "none"
+           ]
+          },
+          "stroke": {
+           "type": "string",
+           "enum": [
+            "accent",
+            "ink",
+            "none"
+           ]
+          },
+          "width": {
+           "type": "number",
+           "minimum": 0,
+           "maximum": 40
+          },
+          "at": {
+           "type": "object",
+           "x-kind": "at",
+           "description": "When this item appears, as a time reference such as {\"cue\":\"name\"} or {\"ms\":1500}. Without it items appear one after another."
+          }
+         },
+         "required": [
+          "kind"
+         ],
+         "additionalProperties": false
+        },
+        "minItems": 1,
+        "maxItems": 40
+       },
+       "parts": {
+        "type": "array",
+        "items": {
+         "type": "object",
+         "properties": {
+          "label": {
+           "type": "string",
+           "maxLength": 40
+          },
+          "detail": {
+           "type": "string",
+           "description": "Shown under the label in callout layouts only.",
+           "maxLength": 90
+          },
+          "id": {
+           "type": "string",
+           "description": "Id of the shape this part points at (its centre).",
+           "maxLength": 24
+          },
+          "x": {
+           "type": "number"
+          },
+          "y": {
+           "type": "number"
+          },
+          "side": {
+           "type": "string",
+           "enum": [
+            "left",
+            "right"
+           ]
+          },
+          "color": {
+           "type": "integer",
+           "description": "Accent colour index (0-4 are distinct; higher wraps).",
+           "minimum": 0,
+           "maximum": 9
+          },
+          "at": {
+           "type": "object",
+           "x-kind": "at",
+           "description": "When this item appears, as a time reference such as {\"cue\":\"name\"} or {\"ms\":1500}. Without it items appear one after another."
+          }
+         },
+         "required": [
+          "label"
+         ],
+         "additionalProperties": false
+        },
+        "minItems": 1,
+        "maxItems": 10
+       },
+       "style": {
+        "type": "string",
+        "enum": [
+         "auto",
+         "callouts",
+         "legend"
+        ]
+       }
+      },
+      "required": [
+       "viewBox",
+       "shapes",
+       "parts"
+      ],
+      "additionalProperties": false
+     },
+     "examples": [
+      {
+       "name": "callouts",
+       "params": {
+        "viewBox": [
+         200,
+         140
+        ],
+        "shapes": [
+         {
+          "id": "body",
+          "kind": "rect",
+          "x": 40,
+          "y": 50,
+          "w": 120,
+          "h": 70,
+          "color": 0
+         },
+         {
+          "id": "top",
+          "kind": "circle",
+          "x": 100,
+          "y": 34,
+          "r": 20,
+          "color": 2
+         },
+         {
+          "id": "left",
+          "kind": "polygon",
+          "points": [
+           [
+            40,
+            60
+           ],
+           [
+            14,
+            85
+           ],
+           [
+            40,
+            110
+           ]
+          ],
+          "color": 1
+         },
+         {
+          "id": "right",
+          "kind": "polygon",
+          "points": [
+           [
+            160,
+            60
+           ],
+           [
+            186,
+            85
+           ],
+           [
+            160,
+            110
+           ]
+          ],
+          "color": 1
+         },
+         {
+          "id": "core",
+          "kind": "ellipse",
+          "x": 100,
+          "y": 85,
+          "rx": 26,
+          "ry": 18,
+          "color": 3
+         }
+        ],
+        "parts": [
+         {
+          "label": "Part A",
+          "detail": "First supporting line",
+          "id": "top"
+         },
+         {
+          "label": "Part B",
+          "id": "left"
+         },
+         {
+          "label": "Part C",
+          "detail": "Second supporting line",
+          "id": "right"
+         },
+         {
+          "label": "Part D",
+          "id": "core"
+         },
+         {
+          "label": "Part E",
+          "id": "body",
+          "x": 70,
+          "y": 112
+         }
+        ]
+       },
+       "ms": 9000
+      },
+      {
+       "name": "legend",
+       "params": {
+        "style": "legend",
+        "viewBox": [
+         200,
+         140
+        ],
+        "shapes": [
+         {
+          "id": "body",
+          "kind": "rect",
+          "x": 40,
+          "y": 50,
+          "w": 120,
+          "h": 70,
+          "color": 0
+         },
+         {
+          "id": "top",
+          "kind": "circle",
+          "x": 100,
+          "y": 34,
+          "r": 20,
+          "color": 2
+         },
+         {
+          "id": "left",
+          "kind": "polygon",
+          "points": [
+           [
+            40,
+            60
+           ],
+           [
+            14,
+            85
+           ],
+           [
+            40,
+            110
+           ]
+          ],
+          "color": 1
+         },
+         {
+          "id": "right",
+          "kind": "polygon",
+          "points": [
+           [
+            160,
+            60
+           ],
+           [
+            186,
+            85
+           ],
+           [
+            160,
+            110
+           ]
+          ],
+          "color": 1
+         }
+        ],
+        "parts": [
+         {
+          "label": "First part",
+          "id": "top"
+         },
+         {
+          "label": "Second part",
+          "id": "left"
+         },
+         {
+          "label": "Third part",
+          "id": "right"
+         },
+         {
+          "label": "Fourth part",
+          "id": "body"
+         }
+        ]
+       },
+       "ms": 9000
+      }
+     ],
+     "hasVerify": true,
+     "naturalMs": 5350
+    },
+    {
+     "id": "diagrams.motion_stage",
+     "pack": "diagrams",
+     "version": 1,
+     "title": "Motion stage",
+     "summary": "A small 2D stage on which simple shapes move: a ball dropping and bouncing, a marker travelling along a route, a body circling another, a shape growing, turning or fading. Each actor has keyframes (position, turn, size, opacity, progress along a path) tied to cues, with easing; optional trail, path outline and stretch with speed. Static scenery is drawn from the same simple shapes as the labelled diagram.",
+     "intents": [
+      "transform",
+      "sequence",
+      "represent",
+      "define",
+      "compare"
+     ],
+     "modes": [
+      "2d"
+     ],
+     "scripts": [
+      "any"
+     ],
+     "cost": 1,
+     "params": {
+      "type": "object",
+      "properties": {
+       "title": {
+        "type": "string",
+        "description": "Optional heading drawn above the diagram.",
+        "maxLength": 120
+       },
+       "viewBox": {
+        "type": "array",
+        "items": {
+         "type": "number",
+         "minimum": 10,
+         "maximum": 4000
+        },
+        "minItems": 2,
+        "maxItems": 2
+       },
+       "scenery": {
+        "type": "array",
+        "items": {
+         "type": "object",
+         "properties": {
+          "id": {
+           "type": "string",
+           "maxLength": 24
+          },
+          "kind": {
+           "type": "string",
+           "enum": [
+            "path",
+            "rect",
+            "circle",
+            "ellipse",
+            "line",
+            "polygon"
+           ]
+          },
+          "d": {
+           "type": "string",
+           "maxLength": 6000
+          },
+          "x": {
+           "type": "number"
+          },
+          "y": {
+           "type": "number"
+          },
+          "w": {
+           "type": "number",
+           "minimum": 0
+          },
+          "h": {
+           "type": "number",
+           "minimum": 0
+          },
+          "r": {
+           "type": "number",
+           "minimum": 0
+          },
+          "rx": {
+           "type": "number",
+           "minimum": 0
+          },
+          "ry": {
+           "type": "number",
+           "minimum": 0
+          },
+          "x1": {
+           "type": "number"
+          },
+          "y1": {
+           "type": "number"
+          },
+          "x2": {
+           "type": "number"
+          },
+          "y2": {
+           "type": "number"
+          },
+          "points": {
+           "type": "array",
+           "items": {
+            "type": "array",
+            "items": {
+             "type": "number"
+            },
+            "minItems": 2,
+            "maxItems": 2
+           },
+           "minItems": 3,
+           "maxItems": 60
+          },
+          "color": {
+           "type": "integer",
+           "description": "Accent colour index (0-4 are distinct; higher wraps).",
+           "minimum": 0,
+           "maximum": 9
+          },
+          "fill": {
+           "type": "string",
+           "enum": [
+            "soft",
+            "solid",
+            "none"
+           ]
+          },
+          "stroke": {
+           "type": "string",
+           "enum": [
+            "accent",
+            "ink",
+            "none"
+           ]
+          },
+          "width": {
+           "type": "number",
+           "minimum": 0,
+           "maximum": 40
+          },
+          "at": {
+           "type": "object",
+           "x-kind": "at",
+           "description": "When this item appears, as a time reference such as {\"cue\":\"name\"} or {\"ms\":1500}. Without it items appear one after another."
+          }
+         },
+         "required": [
+          "kind"
+         ],
+         "additionalProperties": false
+        },
+        "maxItems": 30
+       },
+       "actors": {
+        "type": "array",
+        "items": {
+         "type": "object",
+         "properties": {
+          "id": {
+           "type": "string",
+           "maxLength": 24
+          },
+          "sprite": {
+           "type": "string",
+           "enum": [
+            "circle",
+            "square",
+            "triangle",
+            "arrow",
+            "path"
+           ]
+          },
+          "d": {
+           "type": "string",
+           "description": "For sprite \"path\": path data drawn in a 100 by 100 box centred on the origin.",
+           "maxLength": 6000
+          },
+          "size": {
+           "type": "number",
+           "description": "Width in stage units.",
+           "minimum": 1,
+           "maximum": 2000
+          },
+          "color": {
+           "type": "integer",
+           "description": "Accent colour index (0-4 are distinct; higher wraps).",
+           "minimum": 0,
+           "maximum": 9
+          },
+          "label": {
+           "type": "string",
+           "maxLength": 24
+          },
+          "keys": {
+           "type": "array",
+           "items": {
+            "type": "object",
+            "properties": {
+             "at": {
+              "type": "object",
+              "x-kind": "at",
+              "description": "When this item appears, as a time reference such as {\"cue\":\"name\"} or {\"ms\":1500}. Without it items appear one after another."
+             },
+             "x": {
+              "type": "number"
+             },
+             "y": {
+              "type": "number"
+             },
+             "rotate": {
+              "type": "number",
+              "description": "Degrees, clockwise."
+             },
+             "scale": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 20
+             },
+             "opacity": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+             },
+             "p": {
+              "type": "number",
+              "description": "Progress along the actor path (needs path).",
+              "minimum": 0,
+              "maximum": 1
+             },
+             "easing": {
+              "type": "string",
+              "description": "Shapes the move that ARRIVES at this key.",
+              "enum": [
+               "linear",
+               "in",
+               "out",
+               "inOut",
+               "back",
+               "anticipate",
+               "spring",
+               "bounce",
+               "elastic"
+              ]
+             }
+            },
+            "additionalProperties": false
+           },
+           "minItems": 1,
+           "maxItems": 24
+          },
+          "path": {
+           "type": "object",
+           "properties": {
+            "kind": {
+             "type": "string",
+             "enum": [
+              "line",
+              "orbit"
+             ]
+            },
+            "points": {
+             "type": "array",
+             "items": {
+              "type": "array",
+              "items": {
+               "type": "number"
+              },
+              "minItems": 2,
+              "maxItems": 2
+             },
+             "minItems": 2,
+             "maxItems": 40
+            },
+            "cx": {
+             "type": "number"
+            },
+            "cy": {
+             "type": "number"
+            },
+            "rx": {
+             "type": "number",
+             "minimum": 0.1
+            },
+            "ry": {
+             "type": "number",
+             "minimum": 0.1
+            },
+            "startDeg": {
+             "type": "number"
+            },
+            "clockwise": {
+             "type": "boolean"
+            }
+           },
+           "required": [
+            "kind"
+           ],
+           "additionalProperties": false
+          },
+          "orient": {
+           "type": "boolean",
+           "description": "Turn the sprite to face along its path."
+          },
+          "squash": {
+           "type": "number",
+           "description": "Stretch with speed, 0 to 0.6.",
+           "minimum": 0,
+           "maximum": 0.6
+          },
+          "trail": {
+           "type": "boolean"
+          },
+          "showPath": {
+           "type": "boolean"
+          }
+         },
+         "required": [
+          "id",
+          "sprite",
+          "size",
+          "keys"
+         ],
+         "additionalProperties": false
+        },
+        "minItems": 1,
+        "maxItems": 8
+       }
+      },
+      "required": [
+       "viewBox",
+       "actors"
+      ],
+      "additionalProperties": false
+     },
+     "examples": [
+      {
+       "name": "drop_and_route",
+       "params": {
+        "viewBox": [
+         200,
+         110
+        ],
+        "scenery": [
+         {
+          "kind": "line",
+          "x1": 10,
+          "y1": 100,
+          "x2": 190,
+          "y2": 100,
+          "stroke": "ink"
+         }
+        ],
+        "actors": [
+         {
+          "id": "ball",
+          "sprite": "circle",
+          "size": 16,
+          "color": 1,
+          "squash": 0.35,
+          "keys": [
+           {
+            "at": {
+             "ms": 500
+            },
+            "x": 40,
+            "y": 20
+           },
+           {
+            "at": {
+             "ms": 1500
+            },
+            "x": 40,
+            "y": 92,
+            "easing": "in"
+           },
+           {
+            "at": {
+             "ms": 2100
+            },
+            "x": 40,
+            "y": 50,
+            "easing": "out"
+           },
+           {
+            "at": {
+             "ms": 2700
+            },
+            "x": 40,
+            "y": 92,
+            "easing": "in"
+           },
+           {
+            "at": {
+             "ms": 3100
+            },
+            "x": 40,
+            "y": 72,
+            "easing": "out"
+           },
+           {
+            "at": {
+             "ms": 3500
+            },
+            "x": 40,
+            "y": 92,
+            "easing": "in"
+           }
+          ]
+         },
+         {
+          "id": "marker",
+          "sprite": "triangle",
+          "size": 14,
+          "color": 0,
+          "orient": true,
+          "trail": true,
+          "showPath": true,
+          "path": {
+           "kind": "line",
+           "points": [
+            [
+             80,
+             80
+            ],
+            [
+             120,
+             30
+            ],
+            [
+             160,
+             70
+            ],
+            [
+             185,
+             40
+            ]
+           ]
+          },
+          "keys": [
+           {
+            "at": {
+             "ms": 3000
+            },
+            "p": 0
+           },
+           {
+            "at": {
+             "ms": 7000
+            },
+            "p": 1,
+            "easing": "inOut"
+           }
+          ]
+         }
+        ]
+       },
+       "ms": 9000
+      },
+      {
+       "name": "orbit",
+       "params": {
+        "viewBox": [
+         200,
+         110
+        ],
+        "scenery": [
+         {
+          "id": "centre",
+          "kind": "circle",
+          "x": 100,
+          "y": 55,
+          "r": 14,
+          "color": 2,
+          "fill": "solid"
+         }
+        ],
+        "actors": [
+         {
+          "id": "a",
+          "sprite": "circle",
+          "size": 10,
+          "color": 0,
+          "trail": true,
+          "showPath": true,
+          "path": {
+           "kind": "orbit",
+           "cx": 100,
+           "cy": 55,
+           "rx": 60,
+           "ry": 38
+          },
+          "keys": [
+           {
+            "at": {
+             "ms": 500
+            },
+            "p": 0
+           },
+           {
+            "at": {
+             "ms": 8500
+            },
+            "p": 1,
+            "easing": "linear"
+           }
+          ]
+         }
+        ]
+       },
+       "ms": 9000
+      },
+      {
+       "name": "grow_turn_fade",
+       "params": {
+        "viewBox": [
+         200,
+         110
+        ],
+        "actors": [
+         {
+          "id": "s",
+          "sprite": "square",
+          "size": 30,
+          "color": 3,
+          "keys": [
+           {
+            "at": {
+             "ms": 400
+            },
+            "x": 50,
+            "y": 55,
+            "scale": 0.4,
+            "opacity": 0,
+            "rotate": 0
+           },
+           {
+            "at": {
+             "ms": 1400
+            },
+            "scale": 1,
+            "opacity": 1,
+            "easing": "out"
+           },
+           {
+            "at": {
+             "ms": 3400
+            },
+            "x": 150,
+            "rotate": 180,
+            "easing": "inOut"
+           },
+           {
+            "at": {
+             "ms": 5400
+            },
+            "scale": 1.6,
+            "easing": "back"
+           },
+           {
+            "at": {
+             "ms": 7000
+            },
+            "opacity": 0.15,
+            "easing": "inOut"
+           }
+          ]
+         }
+        ]
+       },
+       "ms": 8000
+      }
+     ],
+     "hasVerify": true,
+     "naturalMs": 7800
+    }
+   ]
+  },
+  {
+   "id": "three",
+   "title": "3D objects",
+   "summary": "Embedded 3D educational objects in a sized region (fractions of a solid, geometric solids with nets and cross-sections, unit-cube volume, orbiting bodies), driven by the same cues as 2D.",
+   "guidance": "3D is for ideas whose meaning is depth, volume, or a shape that turns, unfolds, or is cut. It costs 3 on the slide budget, so use it for at most one panel per slide, and give it a large region (at least about half the slide). Use three.fraction_solids when a fraction should be seen as equal parts of a real solid (bar, cube, cylinder cake, sphere) and the operation changes the parts: equivalent fractions (re-slicing), add or subtract with unlike denominators, comparing two fractions. Use three.solid for faces, edges and vertices of a cube, cuboid, cylinder, cone, triangular prism, square pyramid or sphere; for a net that folds or unfolds (cube, cuboid, prism, pyramid, cylinder, cone); and for a cross-section sweep (horizontal or vertical plane). Use three.unit_cubes when volume is built from unit cubes layer by layer, or when a box is packed with a given number of cubes. Use three.orbit_system for bodies that move around a centre (planets and moons, electron shells, a wheel on an axle); name the bodies and highlight one at a time with cues. Do NOT use 3D when a flat picture says the same thing: a fraction of a circle or bar with no operation (use a 2D fraction or bar model), plane shapes, number lines, graphs, tables and charts (use the maths and diagrams packs), a labelled diagram of a structure (use diagrams), or anything that is mostly text. Also avoid 3D for more than about six items to count, for steps that need exact reading of small numbers, and when the slide already holds another 3D panel. Set the camera with the preset names front, iso, top or orbit; a cue can move it from one preset to another. Say what to look at in the narration, because the camera moves slowly.",
+   "components": [
+    {
+     "id": "three.fraction_solids",
+     "pack": "three",
+     "version": 1,
+     "title": "Fraction solids",
+     "summary": "A 3D solid (bar, cylinder cake, sphere or cube) cut into n exactly equal parts that separate, k of them coloured as the numerator; optionally a second solid to compare, add, subtract, or re-slice into a common number of parts or into equivalent parts. Phases follow narration cues.",
+     "intents": [
+      "partition",
+      "compare",
+      "combine",
+      "represent",
+      "transform"
+     ],
+     "modes": [
+      "3d"
+     ],
+     "scripts": [
+      "any"
+     ],
+     "cost": 3,
+     "params": {
+      "type": "object",
+      "properties": {
+       "whole": {
+        "type": "string",
+        "description": "The solid that is divided: bar (slab), cylinder (cake), sphere, cube. Default bar.",
+        "enum": [
+         "bar",
+         "cylinder",
+         "sphere",
+         "cube"
+        ]
+       },
+       "parts": {
+        "type": "integer",
+        "description": "Number of equal parts (the denominator).",
+        "minimum": 1,
+        "maximum": 24
+       },
+       "shaded": {
+        "type": "integer",
+        "description": "Parts coloured as the numerator (0 to parts).",
+        "minimum": 0,
+        "maximum": 24
+       },
+       "second": {
+        "type": "object",
+        "properties": {
+         "whole": {
+          "type": "string",
+          "description": "The solid that is divided: bar (slab), cylinder (cake), sphere, cube. Default bar.",
+          "enum": [
+           "bar",
+           "cylinder",
+           "sphere",
+           "cube"
+          ]
+         },
+         "parts": {
+          "type": "integer",
+          "description": "Second object: parts. For \"equivalent\" this is the target number of parts.",
+          "minimum": 1,
+          "maximum": 24
+         },
+         "shaded": {
+          "type": "integer",
+          "description": "Second object: shaded parts (derived for \"equivalent\").",
+          "minimum": 0,
+          "maximum": 24
+         }
+        },
+        "required": [
+         "parts"
+        ],
+        "additionalProperties": false
+       },
+       "operation": {
+        "type": "string",
+        "description": "show (default) | compare | add | subtract | equivalent. Everything shown is computed exactly from the integers.",
+        "enum": [
+         "show",
+         "compare",
+         "add",
+         "subtract",
+         "equivalent"
+        ]
+       },
+       "commonParts": {
+        "type": "boolean",
+        "description": "Re-slice unlike denominators into the common number of parts (default true)."
+       },
+       "join": {
+        "type": "boolean",
+        "description": "Put the parts back together at the end (default true)."
+       },
+       "splitAt": {
+        "type": "object",
+        "x-kind": "at",
+        "description": "When the parts separate."
+       },
+       "shadeAt": {
+        "type": "object",
+        "x-kind": "at",
+        "description": "When the numerator parts are coloured."
+       },
+       "resliceAt": {
+        "type": "object",
+        "x-kind": "at",
+        "description": "When each object is re-cut into the common (or equivalent) number of parts."
+       },
+       "moveAt": {
+        "type": "object",
+        "x-kind": "at",
+        "description": "When the parts move: lift to compare, slide in to add, lift away to subtract."
+       },
+       "joinAt": {
+        "type": "object",
+        "x-kind": "at",
+        "description": "When the parts come back together."
+       },
+       "equation": {
+        "type": "boolean",
+        "description": "Write the fractions under the solids (default true)."
+       },
+       "camera": {
+        "type": "object",
+        "properties": {
+         "preset": {
+          "type": "string",
+          "enum": [
+           "front",
+           "iso",
+           "top",
+           "orbit"
+          ]
+         },
+         "to": {
+          "type": "string",
+          "enum": [
+           "front",
+           "iso",
+           "top",
+           "orbit"
+          ]
+         },
+         "at": {
+          "type": "object",
+          "x-kind": "at"
+         },
+         "ms": {
+          "type": "number",
+          "minimum": 200,
+          "maximum": 8000
+         },
+         "sweepDeg": {
+          "type": "number",
+          "minimum": -180,
+          "maximum": 180
+         }
+        },
+        "additionalProperties": false
+       }
+      },
+      "required": [
+       "parts",
+       "shaded"
+      ],
+      "additionalProperties": false
+     },
+     "examples": [
+      {
+       "name": "cake_three_eighths",
+       "params": {
+        "whole": "cylinder",
+        "parts": 8,
+        "shaded": 3
+       },
+       "ms": 7000
+      },
+      {
+       "name": "compare_bars",
+       "params": {
+        "whole": "bar",
+        "parts": 3,
+        "shaded": 2,
+        "operation": "compare",
+        "second": {
+         "parts": 4,
+         "shaded": 3
+        }
+       },
+       "ms": 11000
+      },
+      {
+       "name": "add_unlike",
+       "params": {
+        "whole": "cylinder",
+        "parts": 4,
+        "shaded": 3,
+        "operation": "add",
+        "second": {
+         "parts": 6,
+         "shaded": 1
+        }
+       },
+       "ms": 12000
+      },
+      {
+       "name": "equivalent_sphere",
+       "params": {
+        "whole": "sphere",
+        "parts": 2,
+        "shaded": 1,
+        "operation": "equivalent",
+        "second": {
+         "parts": 8
+        }
+       },
+       "ms": 9000
+      },
+      {
+       "name": "subtract_cube",
+       "params": {
+        "whole": "cube",
+        "parts": 8,
+        "shaded": 5,
+        "operation": "subtract",
+        "second": {
+         "parts": 8,
+         "shaded": 2
+        }
+       },
+       "ms": 10000
+      }
+     ],
+     "hasVerify": true,
+     "naturalMs": 6700
+    },
+    {
+     "id": "three.solid",
+     "pack": "three",
+     "version": 1,
+     "title": "Geometric solid",
+     "summary": "A 3D geometric solid (cube, cuboid, cylinder, cone, sphere, triangular or square pyramid, triangular prism) that the camera orbits. On cues it counts and highlights faces, edges and vertices (counts computed from the solid), sweeps a cross-section plane through it, and unfolds into its net and folds back.",
+     "intents": [
+      "define",
+      "represent",
+      "classify",
+      "measure",
+      "transform",
+      "construct"
+     ],
+     "modes": [
+      "3d"
+     ],
+     "scripts": [
+      "any"
+     ],
+     "cost": 3,
+     "params": {
+      "type": "object",
+      "properties": {
+       "shape": {
+        "type": "string",
+        "description": "Which solid.",
+        "enum": [
+         "cube",
+         "cuboid",
+         "triangular_prism",
+         "square_pyramid",
+         "triangular_pyramid",
+         "cylinder",
+         "cone",
+         "sphere"
+        ]
+       },
+       "dims": {
+        "type": "object",
+        "properties": {
+         "a": {
+          "type": "number",
+          "minimum": 0.2,
+          "maximum": 6
+         },
+         "b": {
+          "type": "number",
+          "minimum": 0.2,
+          "maximum": 6
+         },
+         "c": {
+          "type": "number",
+          "minimum": 0.2,
+          "maximum": 6
+         }
+        },
+        "additionalProperties": false,
+        "description": "Sizes. cube: a = side. cuboid: a length, b height, c width. triangular_prism: a triangle base, b triangle height, c length. square_pyramid: a base side, b height. triangular_pyramid: a base side, b height. cylinder and cone: a radius, b height. sphere: a radius."
+       },
+       "counts": {
+        "type": "object",
+        "properties": {
+         "faces": {
+          "type": "object",
+          "x-kind": "at",
+          "description": "When faces are counted."
+         },
+         "edges": {
+          "type": "object",
+          "x-kind": "at",
+          "description": "When edges are counted."
+         },
+         "vertices": {
+          "type": "object",
+          "x-kind": "at",
+          "description": "When vertices are counted."
+         },
+         "ms": {
+          "type": "number",
+          "description": "Length of each count.",
+          "minimum": 300,
+          "maximum": 12000
+         }
+        },
+        "additionalProperties": false,
+        "description": "Count and highlight faces, edges and vertices one by one, with a running counter."
+       },
+       "section": {
+        "type": "object",
+        "properties": {
+         "plane": {
+          "type": "string",
+          "description": "horizontal (default), vertical, or oblique (polyhedra only). For cylinder, cone and sphere \"vertical\" is the cut through the axis.",
+          "enum": [
+           "horizontal",
+           "vertical",
+           "oblique"
+          ]
+         },
+         "at": {
+          "type": "object",
+          "x-kind": "at"
+         },
+         "ms": {
+          "type": "number",
+          "minimum": 500,
+          "maximum": 12000
+         },
+         "tiltDeg": {
+          "type": "number",
+          "minimum": 5,
+          "maximum": 80
+         },
+         "from": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+         },
+         "to": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+         },
+         "label": {
+          "type": "string",
+          "description": "Text shown while the cut is on screen (for example the name of the shape of the cut).",
+          "maxLength": 60
+         }
+        },
+        "additionalProperties": false,
+        "description": "A cross-section plane sweeps through the solid and the cut shape is shown."
+       },
+       "net": {
+        "type": "object",
+        "properties": {
+         "at": {
+          "type": "object",
+          "x-kind": "at",
+          "description": "When the faces start to unfold."
+         },
+         "ms": {
+          "type": "number",
+          "minimum": 500,
+          "maximum": 12000
+         },
+         "foldAt": {
+          "type": "object",
+          "x-kind": "at",
+          "description": "When the net folds back into the solid (omit to stay flat)."
+         }
+        },
+        "additionalProperties": false,
+        "description": "Unfold the solid into its net (not for the sphere)."
+       },
+       "camera": {
+        "type": "object",
+        "properties": {
+         "preset": {
+          "type": "string",
+          "enum": [
+           "front",
+           "iso",
+           "top",
+           "orbit"
+          ]
+         },
+         "to": {
+          "type": "string",
+          "enum": [
+           "front",
+           "iso",
+           "top",
+           "orbit"
+          ]
+         },
+         "at": {
+          "type": "object",
+          "x-kind": "at"
+         },
+         "ms": {
+          "type": "number",
+          "minimum": 200,
+          "maximum": 8000
+         },
+         "sweepDeg": {
+          "type": "number",
+          "minimum": -180,
+          "maximum": 180
+         }
+        },
+        "additionalProperties": false
+       },
+       "labels": {
+        "type": "object",
+        "properties": {
+         "faces": {
+          "type": "string",
+          "maxLength": 24
+         },
+         "edges": {
+          "type": "string",
+          "maxLength": 24
+         },
+         "vertices": {
+          "type": "string",
+          "maxLength": 24
+         }
+        },
+        "additionalProperties": false,
+        "description": "Counter words; defaults come from a small en/hi/gu table."
+       },
+       "faceColors": {
+        "type": "boolean",
+        "description": "Give every face its own colour from the start."
+       }
+      },
+      "required": [
+       "shape"
+      ],
+      "additionalProperties": false
+     },
+     "examples": [
+      {
+       "name": "cube_counts",
+       "params": {
+        "shape": "cube",
+        "counts": {},
+        "camera": {
+         "preset": "orbit"
+        }
+       },
+       "ms": 12000
+      },
+      {
+       "name": "cuboid_net",
+       "params": {
+        "shape": "cuboid",
+        "net": {
+         "ms": 2600
+        }
+       },
+       "ms": 9000
+      },
+      {
+       "name": "pyramid_section",
+       "params": {
+        "shape": "square_pyramid",
+        "section": {
+         "plane": "horizontal"
+        }
+       },
+       "ms": 9000
+      },
+      {
+       "name": "cylinder_net",
+       "params": {
+        "shape": "cylinder",
+        "net": {
+         "foldAt": {
+          "ms": 6500
+         }
+        }
+       },
+       "ms": 11000
+      },
+      {
+       "name": "cone_counts",
+       "params": {
+        "shape": "cone",
+        "counts": {},
+        "camera": {
+         "preset": "iso"
+        }
+       },
+       "ms": 8000
+      },
+      {
+       "name": "prism_net",
+       "params": {
+        "shape": "triangular_prism",
+        "net": {}
+       },
+       "ms": 8000
+      },
+      {
+       "name": "sphere_section",
+       "params": {
+        "shape": "sphere",
+        "section": {
+         "plane": "horizontal"
+        }
+       },
+       "ms": 8000
+      }
+     ],
+     "hasVerify": true,
+     "naturalMs": 14480
+    },
+    {
+     "id": "three.unit_cubes",
+     "pack": "three",
+     "version": 1,
+     "title": "Unit cubes",
+     "summary": "Unit cubes drop in and stack layer by layer to build a length by width by height block, with a layer counter, a running cube count and the volume written from the dimensions. With a smaller count it shows a partly filled box (packing, capacity, density).",
+     "intents": [
+      "measure",
+      "construct",
+      "represent",
+      "combine"
+     ],
+     "modes": [
+      "3d"
+     ],
+     "scripts": [
+      "any"
+     ],
+     "cost": 3,
+     "params": {
+      "type": "object",
+      "properties": {
+       "length": {
+        "type": "integer",
+        "description": "Cubes along the length.",
+        "minimum": 1,
+        "maximum": 12
+       },
+       "width": {
+        "type": "integer",
+        "description": "Cubes along the width.",
+        "minimum": 1,
+        "maximum": 12
+       },
+       "height": {
+        "type": "integer",
+        "description": "Layers. length x width x height must be at most 432.",
+        "minimum": 1,
+        "maximum": 12
+       },
+       "count": {
+        "type": "integer",
+        "description": "Cubes placed (default: all). Fewer shows a partly filled box.",
+        "minimum": 1,
+        "maximum": 432
+       },
+       "showContainer": {
+        "type": "boolean",
+        "description": "Draw the full box as an outline (default true when count is below the full block)."
+       },
+       "colorBy": {
+        "type": "string",
+        "description": "layer (default): each layer has its own colour.",
+        "enum": [
+         "layer",
+         "single"
+        ]
+       },
+       "buildAt": {
+        "type": "object",
+        "x-kind": "at",
+        "description": "When the first layer starts."
+       },
+       "layerAt": {
+        "type": "array",
+        "items": {
+         "type": "object",
+         "x-kind": "at"
+        },
+        "description": "One cue per layer.",
+        "maxItems": 12
+       },
+       "showFormula": {
+        "type": "boolean",
+        "description": "Write length x width x height = volume at the end (default true)."
+       },
+       "unit": {
+        "type": "string",
+        "description": "Unit written after the volume, for example cm³.",
+        "maxLength": 12
+       },
+       "labels": {
+        "type": "object",
+        "properties": {
+         "layer": {
+          "type": "string",
+          "maxLength": 20
+         },
+         "cubes": {
+          "type": "string",
+          "maxLength": 20
+         },
+         "volume": {
+          "type": "string",
+          "maxLength": 20
+         }
+        },
+        "additionalProperties": false
+       },
+       "camera": {
+        "type": "object",
+        "properties": {
+         "preset": {
+          "type": "string",
+          "enum": [
+           "front",
+           "iso",
+           "top",
+           "orbit"
+          ]
+         },
+         "to": {
+          "type": "string",
+          "enum": [
+           "front",
+           "iso",
+           "top",
+           "orbit"
+          ]
+         },
+         "at": {
+          "type": "object",
+          "x-kind": "at"
+         },
+         "ms": {
+          "type": "number",
+          "minimum": 200,
+          "maximum": 8000
+         },
+         "sweepDeg": {
+          "type": "number",
+          "minimum": -180,
+          "maximum": 180
+         }
+        },
+        "additionalProperties": false
+       }
+      },
+      "required": [
+       "length",
+       "width",
+       "height"
+      ],
+      "additionalProperties": false
+     },
+     "examples": [
+      {
+       "name": "block_4x3x2",
+       "params": {
+        "length": 4,
+        "width": 3,
+        "height": 2,
+        "unit": "cm³"
+       },
+       "ms": 9000
+      },
+      {
+       "name": "packing_box",
+       "params": {
+        "length": 4,
+        "width": 4,
+        "height": 3,
+        "count": 30,
+        "showContainer": true,
+        "colorBy": "single"
+       },
+       "ms": 10000
+      }
+     ],
+     "hasVerify": true,
+     "naturalMs": 6020
+    },
+    {
+     "id": "three.orbit_system",
+     "pack": "three",
+     "version": 1,
+     "title": "Orbiting bodies",
+     "summary": "Bodies that orbit and spin from a data list: spheres with axial tilt, rings, orbit lines and moons around a parent, with name labels and a cue-driven highlight of one body at a time. Subject-agnostic: planets, an atom with electron shells, a wheel on an axle, a clock.",
+     "intents": [
+      "represent",
+      "sequence",
+      "relate",
+      "define",
+      "compare"
+     ],
+     "modes": [
+      "3d"
+     ],
+     "scripts": [
+      "any"
+     ],
+     "cost": 3,
+     "params": {
+      "type": "object",
+      "properties": {
+       "bodies": {
+        "type": "array",
+        "items": {
+         "type": "object",
+         "properties": {
+          "id": {
+           "type": "string",
+           "description": "Id used by `parent` and `highlight` (default b0, b1, ...).",
+           "maxLength": 24
+          },
+          "name": {
+           "type": "string",
+           "description": "Label shown next to the body.",
+           "maxLength": 40
+          },
+          "radius": {
+           "type": "number",
+           "description": "Display radius.",
+           "minimum": 0.02,
+           "maximum": 6
+          },
+          "orbit": {
+           "type": "number",
+           "description": "Distance from its parent (or the centre). 0 = sits at the parent.",
+           "minimum": 0,
+           "maximum": 40
+          },
+          "period": {
+           "type": "number",
+           "description": "Relative time for one orbit (default 1). Negative = the other way.",
+           "minimum": -100,
+           "maximum": 100
+          },
+          "phase": {
+           "type": "number",
+           "description": "Starting angle in degrees.",
+           "minimum": -360,
+           "maximum": 360
+          },
+          "tilt": {
+           "type": "number",
+           "description": "Tilt of its own axis in degrees (shows an axis line).",
+           "minimum": -90,
+           "maximum": 90
+          },
+          "incline": {
+           "type": "number",
+           "description": "Tilt of its orbit plane in degrees.",
+           "minimum": -90,
+           "maximum": 90
+          },
+          "spin": {
+           "type": "number",
+           "description": "Rotations about its own axis per cycle.",
+           "minimum": -50,
+           "maximum": 50
+          },
+          "parent": {
+           "type": "string",
+           "description": "Id of the body it orbits (a moon orbits a planet).",
+           "maxLength": 24
+          },
+          "color": {
+           "type": "integer",
+           "description": "Accent colour index.",
+           "minimum": 0,
+           "maximum": 4
+          },
+          "ring": {
+           "type": "object",
+           "properties": {
+            "inner": {
+             "type": "number",
+             "minimum": 0.02,
+             "maximum": 12
+            },
+            "outer": {
+             "type": "number",
+             "minimum": 0.02,
+             "maximum": 12
+            }
+           },
+           "required": [
+            "inner",
+            "outer"
+           ],
+           "additionalProperties": false
+          },
+          "showOrbit": {
+           "type": "boolean"
+          },
+          "label": {
+           "type": "boolean",
+           "description": "Show the name label (default true when it has a name)."
+          }
+         },
+         "required": [
+          "radius"
+         ],
+         "additionalProperties": false
+        },
+        "description": "The first body without an orbit sits at the centre.",
+        "minItems": 1,
+        "maxItems": 16
+       },
+       "cycles": {
+        "type": "number",
+        "description": "Revolutions of a period-1 body over the run (default 2).",
+        "minimum": 0.1,
+        "maximum": 40
+       },
+       "runMs": {
+        "type": "number",
+        "description": "How long the motion lasts (default 12000).",
+        "minimum": 1000,
+        "maximum": 120000
+       },
+       "startAt": {
+        "type": "object",
+        "x-kind": "at",
+        "description": "When the motion starts."
+       },
+       "showOrbits": {
+        "type": "boolean",
+        "description": "Draw orbit lines (default true)."
+       },
+       "highlight": {
+        "type": "array",
+        "items": {
+         "type": "object",
+         "properties": {
+          "at": {
+           "type": "object",
+           "x-kind": "at"
+          },
+          "body": {
+           "type": "string",
+           "maxLength": 24
+          },
+          "ms": {
+           "type": "number",
+           "minimum": 200,
+           "maximum": 6000
+          }
+         },
+         "required": [
+          "at",
+          "body"
+         ],
+         "additionalProperties": false
+        },
+        "description": "In order: at each cue one body is emphasised and the others quieten.",
+        "maxItems": 16
+       },
+       "camera": {
+        "type": "object",
+        "properties": {
+         "preset": {
+          "type": "string",
+          "enum": [
+           "front",
+           "iso",
+           "top",
+           "orbit"
+          ]
+         },
+         "to": {
+          "type": "string",
+          "enum": [
+           "front",
+           "iso",
+           "top",
+           "orbit"
+          ]
+         },
+         "at": {
+          "type": "object",
+          "x-kind": "at"
+         },
+         "ms": {
+          "type": "number",
+          "minimum": 200,
+          "maximum": 8000
+         },
+         "sweepDeg": {
+          "type": "number",
+          "minimum": -180,
+          "maximum": 180
+         }
+        },
+        "additionalProperties": false
+       }
+      },
+      "required": [
+       "bodies"
+      ],
+      "additionalProperties": false
+     },
+     "examples": [
+      {
+       "name": "star_and_planets",
+       "params": {
+        "bodies": [
+         {
+          "id": "star",
+          "name": "Star",
+          "radius": 1.1,
+          "color": 2,
+          "spin": 0.5
+         },
+         {
+          "id": "a",
+          "name": "Planet A",
+          "radius": 0.3,
+          "orbit": 2.6,
+          "period": 1,
+          "phase": 20,
+          "tilt": 23,
+          "color": 1,
+          "spin": 6,
+          "incline": 4
+         },
+         {
+          "id": "b",
+          "name": "Planet B",
+          "radius": 0.42,
+          "orbit": 4,
+          "period": 2.2,
+          "phase": 140,
+          "color": 0,
+          "tilt": 12,
+          "spin": 3,
+          "incline": -3
+         },
+         {
+          "id": "moon",
+          "name": "Moon",
+          "radius": 0.12,
+          "orbit": 0.85,
+          "period": 0.25,
+          "parent": "b",
+          "color": 4
+         },
+         {
+          "id": "c",
+          "name": "Planet C",
+          "radius": 0.5,
+          "orbit": 5.8,
+          "period": 4.5,
+          "phase": 250,
+          "color": 3,
+          "tilt": 27,
+          "ring": {
+           "inner": 0.75,
+           "outer": 1.15
+          },
+          "spin": 2
+         }
+        ],
+        "cycles": 2,
+        "runMs": 12000,
+        "highlight": [
+         {
+          "at": {
+           "ms": 2500
+          },
+          "body": "a"
+         },
+         {
+          "at": {
+           "ms": 5000
+          },
+          "body": "moon"
+         },
+         {
+          "at": {
+           "ms": 8000
+          },
+          "body": "c"
+         }
+        ],
+        "camera": {
+         "preset": "iso",
+         "sweepDeg": 40
+        }
+       },
+       "ms": 14000
+      },
+      {
+       "name": "shells_around_a_nucleus",
+       "params": {
+        "bodies": [
+         {
+          "id": "n",
+          "name": "Nucleus",
+          "radius": 0.5,
+          "color": 4
+         },
+         {
+          "id": "e1",
+          "name": "Shell 1",
+          "radius": 0.14,
+          "orbit": 1.5,
+          "period": 1,
+          "color": 0
+         },
+         {
+          "id": "e2",
+          "radius": 0.14,
+          "orbit": 1.5,
+          "period": 1,
+          "phase": 180,
+          "color": 0
+         },
+         {
+          "id": "e3",
+          "name": "Shell 2",
+          "radius": 0.14,
+          "orbit": 2.6,
+          "period": 1.8,
+          "incline": 60,
+          "color": 1
+         },
+         {
+          "id": "e4",
+          "radius": 0.14,
+          "orbit": 2.6,
+          "period": 1.8,
+          "phase": 180,
+          "incline": 60,
+          "color": 1
+         }
+        ],
+        "cycles": 3,
+        "runMs": 10000,
+        "camera": {
+         "preset": "orbit"
+        }
+       },
+       "ms": 11000
+      }
+     ],
+     "hasVerify": true,
+     "naturalMs": 13500
+    }
+   ]
+  }
+ ]
+}

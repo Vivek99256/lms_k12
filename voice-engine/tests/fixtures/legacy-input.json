@@ -1,0 +1,5 @@
+{"scenes":[
+{"id":"s1","n":1,"title":"Adding rational numbers","template":"concept_intro","narration":"Welcome to this lesson on adding rational numbers. A rational number is a number that can be written as a fraction. Today we will add minus 3 by 4 and 2 by 3. Are you ready?","concepts":[1],"direction":{}},
+{"id":"s2","n":2,"title":"Worked example","template":"worked_example","narration":"Step one, find a common denominator. The lowest common multiple of 4 and 3 is 12. Step two, rewrite both fractions with denominator 12. Now we add the numerators, minus 9 plus 8, which gives minus 1. So the answer is minus 1 by 12.","concepts":[1],"direction":{}},
+{"id":"s3","n":3,"title":"Recap","template":"recap","narration":"Let us put it all together. To add fractions, make the denominators equal first. Then add the numerators and keep the denominator. Well done, keep exploring!","concepts":[1],"direction":{}}
+],"source":{"concepts":[{"id":1,"name":"Rational numbers"}],"concept_difficulty":[{"concept_id":1,"score":0.6}]}}

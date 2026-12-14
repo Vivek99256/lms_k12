@@ -9,7 +9,7 @@ import {
   isActiveVideoGeneration,
   statusLabelForVideoProject,
 } from './readiness';
-import { DEFAULT_VIDEO_CONFIG, VIDEO_CINEMATIC_3D_OPTION, VIDEO_VISUAL_STYLE_OPTIONS, VideoVisualStyleSchema } from './types';
+import { DEFAULT_VIDEO_CONFIG, VIDEO_CINEMATIC_3D_OPTION, VIDEO_VISUAL_STYLE_OPTIONS, VideoGenerationConfigSchema, VideoVisualStyleSchema } from './types';
 
 function makeChapter(overrides: Partial<Chapter> = {}): Chapter {
   return {
@@ -46,6 +46,15 @@ test('DEFAULT_VIDEO_CONFIG enforces required Phase 1 defaults', () => {
   assert.equal(DEFAULT_VIDEO_CONFIG.narrationTone, 'dynamic');
   assert.equal(DEFAULT_VIDEO_CONFIG.subtitlesEnabled, true);
   assert.equal(DEFAULT_VIDEO_CONFIG.realLifeExamplesEnabled, true);
+});
+
+test('solved examples and practice questions default on and stay optional for older saved configs', () => {
+  assert.equal(DEFAULT_VIDEO_CONFIG.solvedExamplesEnabled, true);
+  assert.equal(DEFAULT_VIDEO_CONFIG.practiceQuestionsEnabled, true);
+  const { solvedExamplesEnabled, practiceQuestionsEnabled, ...older } = DEFAULT_VIDEO_CONFIG;
+  void solvedExamplesEnabled;
+  void practiceQuestionsEnabled;
+  assert.equal(VideoGenerationConfigSchema.safeParse(older).success, true);
 });
 
 test('cinematic visual style is added without changing the existing choices or default', () => {

@@ -1,0 +1,25 @@
+{
+  "description": "analyseMath. Each expect key must match the report; nested objects are matched key by key.",
+  "vectors": [
+    { "id": "linear-equation", "expr": "x + 2 = 13", "expect": { "valid": true, "kind": "equation", "variables": ["x"], "evaluable": false, "relations": ["="], "equation": { "variable": "x", "degree": 1, "kind": "unique", "solutions": ["11"] } } },
+    { "id": "fraction-sum", "expr": "3/4 + 1/2", "expect": { "valid": true, "kind": "expression", "evaluable": true, "valueText": "5/4", "numbers": { "integers": 4, "decimals": 0, "fractions": 2, "negatives": 0, "percents": 0 }, "operators": ["add", "div"] } },
+    { "id": "negative-number", "expr": "-5", "expect": { "valid": true, "kind": "number", "evaluable": true, "valueText": "-5", "numbers": { "negatives": 1, "integers": 1 } } },
+    { "id": "decimals", "expr": "2.5 + 0.25", "expect": { "valid": true, "numbers": { "decimals": 2, "integers": 0 }, "valueText": "11/4" } },
+    { "id": "percent", "expr": "25%", "expect": { "valid": true, "kind": "number", "numbers": { "percents": 1 }, "valueText": "1/4" } },
+    { "id": "division-by-zero", "expr": "1/0", "expect": { "valid": true, "hasDivisionByZero": true, "evaluable": false } },
+    { "id": "computed-division-by-zero", "expr": "x/(2 − 2)", "expect": { "valid": true, "hasDivisionByZero": true, "variables": ["x"] } },
+    { "id": "zero-negative-power", "expr": "0^-2", "expect": { "valid": true, "hasDivisionByZero": true } },
+    { "id": "inequality", "expr": "x < 5", "expect": { "valid": true, "kind": "inequality", "relations": ["<"] } },
+    { "id": "true-claim", "expr": "3² + 4² = 5²", "expect": { "valid": true, "kind": "equation", "evaluable": true, "holds": true, "operators": ["add", "pow"] } },
+    { "id": "false-claim", "expr": "3 + 4 = 8", "expect": { "valid": true, "evaluable": true, "holds": false } },
+    { "id": "quadratic", "expr": "x² − 5x + 6 = 0", "expect": { "valid": true, "equation": { "degree": 2, "kind": "multiple", "solutions": ["2", "3"] } } },
+    { "id": "no-real-solution", "expr": "x² + 1 = 0", "expect": { "valid": true, "equation": { "kind": "none" } } },
+    { "id": "pi-reported", "expr": "2π", "expect": { "valid": true, "variables": ["π"], "evaluable": false } },
+    { "id": "mixed-number", "expr": "2 1/3", "expect": { "valid": true, "kind": "number", "valueText": "7/3", "numbers": { "fractions": 1 } } },
+    { "id": "operators-roots", "expr": "√16 + |−3|", "expect": { "valid": true, "operators": ["add", "sqrt", "abs", "neg"], "valueText": "7" } },
+    { "id": "invalid-trailing-operator", "expr": "2 +", "expect": { "valid": false, "kind": null } },
+    { "id": "invalid-prose", "expr": "two plus three", "expect": { "valid": false } },
+    { "id": "multiple-variables", "expr": "a(b + c) = ab + ac", "expect": { "valid": true, "variables": ["a", "b", "c"], "kind": "equation" } },
+    { "id": "ambiguous-warning", "expr": "6÷2(1+2)", "expect": { "valid": true, "warnings": [{ "code": "ambiguous_division_implicit" }] } }
+  ]
+}

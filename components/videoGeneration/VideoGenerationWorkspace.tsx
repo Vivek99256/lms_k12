@@ -252,6 +252,7 @@ export function VideoGenerationWorkspace({
           readiness={readiness}
           backendReady={history?.backendReady ?? false}
           cinematic3dEnabled={history?.cinematic3dEnabled ?? false}
+          visualEngineV2Styles={history?.visualEngineV2Styles ?? []}
           onChange={setConfig}
           onResetDefaults={() => setConfig({ ...DEFAULT_VIDEO_CONFIG })}
           onBackToOverview={() => setMode('overview')}

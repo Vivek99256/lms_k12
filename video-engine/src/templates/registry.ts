@@ -5,6 +5,7 @@ import {CauseEffect, Cycle, ProcessFlow, Timeline} from './flow';
 import {Comparison, MisconceptionFix, ModelSimplification, WhiteboardSort} from './compare';
 import {AnimatedIllustration, ConceptIntro, EquationWalkthrough, ExperimentDemo, LabeledDiagram, RealLifeExample} from './explain';
 import {GraphTrend, KnowledgeCheck, Recap} from './check';
+import {SceneV2Template} from '../v2/runtime/SceneV2.tsx';
 import {MathModel} from './math-model';
 
 export const TEMPLATES: Record<string, React.FC> = {
@@ -25,5 +26,7 @@ export const TEMPLATES: Record<string, React.FC> = {
   knowledge_check: KnowledgeCheck,
   recap: Recap,
   animated_illustration: AnimatedIllustration,
+  // Universal visual engine (v2): composed from registry components; scripts/render.mjs only accepts it when params.version === 2.
+  scene_v2: SceneV2Template,
   math_model: MathModel,
 };

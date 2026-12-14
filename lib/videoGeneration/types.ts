@@ -33,6 +33,9 @@ export const VideoGenerationConfigSchema = z.object({
   narrationTone: VideoNarrationToneSchema,
   subtitlesEnabled: z.boolean(),
   realLifeExamplesEnabled: z.boolean(),
+  /** Only the new visual engine reads these two; absent means on. */
+  solvedExamplesEnabled: z.boolean().optional(),
+  practiceQuestionsEnabled: z.boolean().optional(),
   teacherNotes: z.string().max(1000).optional(),
 });
 
@@ -47,6 +50,8 @@ export const DEFAULT_VIDEO_CONFIG: VideoGenerationConfig = {
   narrationTone: 'dynamic',
   subtitlesEnabled: true,
   realLifeExamplesEnabled: true,
+  solvedExamplesEnabled: true,
+  practiceQuestionsEnabled: true,
   teacherNotes: '',
 };
 
@@ -248,6 +253,8 @@ export interface VideoPlan {
 /** Signed, expiring paths (relative to the API origin) for playing a rendered video. */
 export interface VideoMediaLinks {
   video: string | null;
+  /** The same MP4 as an attachment (browser saves it instead of playing it). */
+  download?: string | null;
   subtitles: string | null;
   srt: string | null;
   poster: string | null;
@@ -264,6 +271,8 @@ export interface VideoHistoryResult {
   renderAvailable?: boolean;
   /** Whether the experimental Cinematic 3D style is enabled on the server. */
   cinematic3dEnabled?: boolean;
+  /** Visual styles the server renders with the new scene engine (empty while its flag is off). */
+  visualEngineV2Styles?: string[];
   notice: string | null;
   projects: VideoProjectSummary[];
 }
