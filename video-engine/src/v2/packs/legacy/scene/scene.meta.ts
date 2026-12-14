@@ -6,7 +6,7 @@ import {p} from '../../../params.ts';
 /** The catalogue templates a scene can embed. A test keeps this list equal to `src/templates/registry.ts` (minus `scene_v2`) and to the renderer's table. */
 export const LEGACY_TEMPLATE_IDS = [
   'concept_intro', 'process_flow', 'cycle', 'comparison', 'labeled_diagram', 'whiteboard_sort', 'model_simplification', 'cause_effect', 'experiment_demo',
-  'real_life_example', 'timeline', 'equation_walkthrough', 'graph_trend', 'misconception_fix', 'knowledge_check', 'recap', 'animated_illustration',
+  'real_life_example', 'timeline', 'equation_walkthrough', 'graph_trend', 'misconception_fix', 'knowledge_check', 'recap', 'animated_illustration', 'math_model',
 ] as const;
 
 export type LegacySceneParams = {

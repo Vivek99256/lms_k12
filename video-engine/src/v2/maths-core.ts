@@ -27,8 +27,65 @@ export type MathNode = Pos & (
 
 /** Letters reserved as stand-ins for text the parser does not know (currency sign, units, degree). A user variable must not use them. */
 const SLOTS = ['Ξ', 'Ψ', 'Φ', 'Σ', 'Γ', 'Λ'];
-export type Slot = {kind: 'currency' | 'unit'; text: string};
+export type Slot = {kind: 'currency' | 'unit' | 'tuple'; text: string};
 export type ParsedExpr = {ok: true; node: MathNode; source: string; slots: Record<string, Slot>} | {ok: false; message: string; source: string};
+
+/**
+ * Splits `text` at commas (and, with `semicolons`, semicolons) that are outside brackets. A comma inside a number (`1,00,000`, `42,500`) belongs to the number.
+ * One element when there is nothing to split.
+ */
+export function splitOutsideBrackets(text: string, semicolons = false): string[] {
+  const parts: string[] = [];
+  let depth = 0, cur = '';
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if ('([{'.includes(ch)) depth++;
+    else if (')]}'.includes(ch)) depth = Math.max(0, depth - 1);
+    const inNumber = ch === ',' && /\d/.test(text[i - 1] ?? '') && /^\d{2,3}(?!\d)/.test(text.slice(i + 1));
+    if (depth === 0 && ((semicolons && ch === ';') || (ch === ',' && !inNumber))) { parts.push(cur.trim()); cur = ''; } else cur += ch;
+  }
+  parts.push(cur.trim());
+  return parts.length > 1 ? parts : [text.trim()];
+}
+
+/** The elements of a text that is ONE bracketed group with commas inside, such as `(4, 3)`, `[2, 5)` or `{1, 2, 3}`; null for anything else. */
+export function tupleElements(text: string): string[] | null {
+  const t = text.trim();
+  if (t.length < 5 || !'([{'.includes(t[0]) || !')]}'.includes(t[t.length - 1])) return null;
+  let depth = 0;
+  for (let i = 0; i < t.length; i++) {
+    if ('([{'.includes(t[i])) depth++;
+    else if (')]}'.includes(t[i])) { depth--; if (depth === 0 && i < t.length - 1) return null; } // the first bracket closes before the end: not one group
+  }
+  const parts = splitOutsideBrackets(t.slice(1, -1));
+  return depth === 0 && parts.length > 1 && parts.every((x) => x !== '') ? parts : null;
+}
+
+/** Replaces every bracketed group that has commas inside by a slot letter; the elements are returned so each can be read as maths on its own. */
+function liftTuples(src: string, take: (s: Slot) => string | null): {text: string; elements: string[][]; overflow: boolean} | null {
+  const elements: string[][] = [];
+  let out = '', i = 0, overflow = false;
+  while (i < src.length) {
+    if ('([{'.includes(src[i])) {
+      let depth = 0, j = i;
+      for (; j < src.length; j++) {
+        if ('([{'.includes(src[j])) depth++;
+        else if (')]}'.includes(src[j]) && --depth === 0) break;
+      }
+      const group = j < src.length ? src.slice(i, j + 1) : '';
+      const parts = group ? tupleElements(group) : null;
+      if (parts) {
+        const k = take({kind: 'tuple', text: group.replace(/\s*,\s*/g, ', ').replace(/\s+/g, ' ')});
+        if (!k) overflow = true; else out += k;
+        elements.push(parts);
+        i = j + 1;
+        continue;
+      }
+    }
+    out += src[i++];
+  }
+  return elements.length ? {text: out, elements, overflow} : null;
+}
 
 /**
  * Parse a maths expression written as text. Beyond the core grammar this accepts `₹` before a number, a degree sign after one and `unit` written in
@@ -39,7 +96,18 @@ export function parseExpression(source: string): ParsedExpr {
   let next = 0;
   const take = (s: Slot): string | null => { if (next >= SLOTS.length) return null; const k = SLOTS[next++]; slots[k] = s; return k; };
   let overflow = false;
-  let src = source.replace(/`([^`]{1,12})`/g, (_m, u: string) => { const k = take({kind: 'unit', text: u}); if (!k) { overflow = true; return ''; } return k; });
+  let src = source;
+  // Ordered pairs, intervals, sets and calls such as `(4, 3)`, `[2, 5)`, `{1, 2}`, `f(x, y)` are kept whole as one upright item; every element must still read as maths.
+  const lifted = liftTuples(src, take);
+  if (lifted) {
+    if (lifted.overflow) return {ok: false, message: 'too many units, currency signs or number groups in one expression', source};
+    for (const group of lifted.elements) for (const el of group) {
+      const inner = parseExpression(el);
+      if (!inner.ok) return {ok: false, message: `in the group "${group.join(', ')}": ${inner.message}`, source};
+    }
+    src = lifted.text;
+  }
+  src = src.replace(/`([^`]{1,12})`/g, (_m, u: string) => { const k = take({kind: 'unit', text: u}); if (!k) { overflow = true; return ''; } return k; });
   // An amount such as ₹42,500 or ₹18.5 is kept whole as one atom (the parser has no currency and rejects a letter directly before digits).
   src = src.replace(/₹\s?(\d[\d,]*(?:\.\d+)?)?/g, (_m, amount: string | undefined) => { const k = take({kind: 'currency', text: '₹' + (amount ?? '')}); if (!k) { overflow = true; return ''; } return k; });
   src = src.replace(/°/g, () => { const k = take({kind: 'unit', text: '°'}); if (!k) { overflow = true; return ''; } return k; });
@@ -48,6 +116,24 @@ export function parseExpression(source: string): ParsedExpr {
   if (!r.ok) return {ok: false, message: r.errors[0]?.message ?? 'cannot read this expression', source};
   // The core guarantees this shape (edu-core/math/ast.mjs); the raw type is deliberately loose, hence the single cast.
   return {ok: true, node: r.node as unknown as MathNode, source, slots};
+}
+
+/**
+ * Two bracketed groups written equal ("M = ((1+4)/2, (2+6)/2) = (2.5, 4)") must agree element by element, exactly. Returns the first difference, or null when
+ * nothing is provably wrong (a group with variables or a different shape of text is never judged).
+ */
+export function checkTupleEquality(source: string): string | null {
+  const sides = source.split('=').map((x) => tupleElements(x));
+  for (let k = 0; k + 1 < sides.length; k++) {
+    const a = sides[k], b = sides[k + 1];
+    if (!a || !b) continue;
+    if (a.length !== b.length) return `the two sides have ${a.length} and ${b.length} values`;
+    for (let i = 0; i < a.length; i++) {
+      const x = evaluateExact(a[i]), y = evaluateExact(b[i]);
+      if (x && y && x.toString() !== y.toString()) return `value ${i + 1} is ${x.toString()} on one side and ${y.toString()} on the other`;
+    }
+  }
+  return null;
 }
 
 /** Exact value of an expression without variables, or null (variables, irrational, invalid, division by zero). */

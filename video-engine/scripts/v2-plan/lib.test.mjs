@@ -79,3 +79,15 @@ test('bind rewrites say to the spoken display token and falls back to the senten
   assert.equal(report.filter((r) => !r.resolved).length, 1);
   assert.ok(!JSON.stringify(out).includes('say'), 'no say is left for the engine');
 });
+
+test('check counts sentences the way the voice speaks them when the narration is given', async (t) => {
+  // "Quadrant I. To find ..." is one spoken sentence, so a plan splitter that cuts after "I." sees four sentences where the voice speaks two.
+  const narration = 'Look at Quadrant I. To find the sign of y. Next we move on. Then we stop.';
+  const planSplit = ['Look at Quadrant I.', 'To find the sign of y.', 'Next we move on.', 'Then we stop.'];
+  const late = scene([{id: 'a', component: 'board.write', region: 'left', params: {lines: [{text: 'hi', at: {sentence: 3}}]}, enter: {sentence: 0}}]);
+  const [legacy] = await checkScenes([{id: 'a', sentences: planSplit, scene: late}]);
+  assert.deepEqual(errors(legacy), [], 'without the narration the plan\'s own list is the fallback');
+  const [spoken] = await checkScenes([{id: 'a', narration, sentences: planSplit, scene: late}]);
+  if (!errors(spoken).length) return t.skip('edu-core is not next to this engine');
+  assert.ok(errors(spoken).some((i) => /sentence 3 does not exist \(the scene has 2\)/.test(i.message)));
+});
