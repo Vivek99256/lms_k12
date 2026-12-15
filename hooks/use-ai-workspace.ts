@@ -5,9 +5,11 @@ import { usePathname } from 'next/navigation';
 
 import {
   fetchFlowState,
+  fetchSharedContext,
   fetchWorkspaceContext,
   type Capability,
   type FlowState,
+  type SharedContextPayload,
   type WorkspacePayload,
   type WorkspaceSession,
 } from '@/lib/intelligence/workspace';
@@ -75,7 +77,22 @@ export function useAiWorkspace(options: UseAiWorkspaceOptions = {}) {
   // suggestion list does.
   const [flow, setFlow] = useState<FlowState | null>(null);
 
-  const session = useMemo(() => readSession(), []);
+  // Display-only Shared Context read (K-12 production-integration gate,
+  // Phase 4) -- a role/provenance badge, never a decision input. See
+  // fetchSharedContext()'s own trust-boundary docblock.
+  const [sharedContext, setSharedContext] = useState<SharedContextPayload | null>(null);
+
+  // Re-read on every pathname change -- one of this hook's own existing
+  // re-resolution triggers (see the class docblock), not a new one. This
+  // closes the common case of the known `readSession()` staleness gap (an
+  // empty dependency array previously meant a tenant/institute switch via
+  // AuthContext was never picked up while this component stayed mounted):
+  // switching tenant/institute in this app's own UI routes to a different
+  // page, so a fresh `pathname` now re-reads localStorage at the same time.
+  // It does NOT close the rarer case of a tenant switch with no navigation
+  // at all -- see use-ai-workspace.ts's own notes / the Phase 4 report for
+  // that residual, accepted limitation.
+  const session = useMemo(() => readSession(), [pathname]);
 
   // Guards against an out-of-order reply clobbering a newer one.
   const requestRef = useRef(0);
@@ -94,17 +111,26 @@ export function useAiWorkspace(options: UseAiWorkspaceOptions = {}) {
     setError(null);
 
     try {
-      const result = await fetchWorkspaceContext(session, {
-        route: pathname,
-        entity_type: entityType ?? null,
-        entity_id: entityId ?? null,
-        selected_records: selectedRecords,
-        page_data: pageData,
-      });
+      // fetchSharedContext() never throws (see its own docblock) -- it
+      // resolves to null on any failure/rejection, so running it alongside
+      // fetchWorkspaceContext here can never be the reason this try/catch's
+      // existing error state fires. Display-only; its result is never sent
+      // to any backend call, including the workspace fetch right next to it.
+      const [result, sharedContextResult] = await Promise.all([
+        fetchWorkspaceContext(session, {
+          route: pathname,
+          entity_type: entityType ?? null,
+          entity_id: entityId ?? null,
+          selected_records: selectedRecords,
+          page_data: pageData,
+        }),
+        fetchSharedContext(session, entityType ?? null, entityId ?? null),
+      ]);
 
       if (requestId === requestRef.current) {
         setPayload(result);
         setFlow(result.flow ?? null);
+        setSharedContext(sharedContextResult);
       }
     } catch (caught) {
       if (requestId === requestRef.current) {
@@ -113,6 +139,7 @@ export function useAiWorkspace(options: UseAiWorkspaceOptions = {}) {
         setError(caught instanceof Error ? caught.message : 'AI workspace context failed to load.');
         setPayload(null);
         setFlow(null);
+        setSharedContext(null);
       }
     } finally {
       if (requestId === requestRef.current) {
@@ -175,6 +202,9 @@ export function useAiWorkspace(options: UseAiWorkspaceOptions = {}) {
     payload,
     context,
     flow,
+    // Display-only (see fetchSharedContext()'s trust-boundary docblock) --
+    // never pass this to a backend call.
+    sharedContext,
     reloadFlow,
     suggestions: payload?.suggestions ?? {},
     channelSettings: payload?.channel_settings,
