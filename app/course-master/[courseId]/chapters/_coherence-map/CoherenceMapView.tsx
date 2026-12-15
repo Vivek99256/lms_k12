@@ -33,7 +33,6 @@ import {
   Loader2,
   Network,
   RotateCcw,
-  Sparkles,
   X,
 } from 'lucide-react';
 
@@ -52,15 +51,10 @@ import {
 
 import { ConceptDeck } from './ConceptDeck';
 import { nodeTypes, type ConceptCardData } from './ConceptCard';
-import { FocusBreadcrumb, crumbsFor } from './FocusBreadcrumb';
+import { ConceptInfoCard } from './FocusBreadcrumb';
 import { MapInteractionContext, edgeTypes, markerColour, type LaneEdgeData } from './LaneEdge';
 import { CurriculumExplorerSidebar } from './CurriculumExplorerSidebar';
-import {
-  isDependencyEdge,
-  layoutFocusMap,
-  type FocusFilters,
-  type FocusNode,
-} from './focusLayout';
+import { isDependencyEdge, layoutFocusMap, type FocusFilters, type FocusNode } from './focusLayout';
 
 const GRID_DOT = '#CBD5E1';
 const PANEL_FRAME =
@@ -100,6 +94,14 @@ function CoherenceMapCanvas({ subjectId, standardId, title, onClose, initialChap
   const [rootStack, setRootStack] = useState<{ id: string; walked: CoherenceMap | null }[]>([]);
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [hoveredId, setHoveredId] = useState<string | null>(null);
+  /**
+   * The prerequisite/dependent card last clicked on the canvas, shown in the top
+   * strip's right/left boxes respectively. Scoped to the current root - cleared
+   * whenever it changes, since "prerequisite of what?" stops meaning anything once
+   * the thing it was a prerequisite of is no longer centred.
+   */
+  const [prereqId, setPrereqId] = useState<string | null>(null);
+  const [postreqId, setPostreqId] = useState<string | null>(null);
   const [filters, setFilters] = useState<FocusFilters>({
     includeSuggested: true,
     includeRelated: true,
@@ -121,6 +123,8 @@ function CoherenceMapCanvas({ subjectId, standardId, title, onClose, initialChap
     setRootId(null);
     setRootStack([]);
     setExpandedId(null);
+    setPrereqId(null);
+    setPostreqId(null);
   }
 
   useEffect(() => {
@@ -267,7 +271,12 @@ function CoherenceMapCanvas({ subjectId, standardId, title, onClose, initialChap
           rootId && rootId !== id ? [...stack, { id: rootId, walked }] : stack
         );
         setRootId(id);
-        setExpandedId(id);
+        // Re-centre on an overview, not a blown-up card: the new root shows resting
+        // (small, green-ringed "Current Focus") alongside its neighbours, and the
+        // reader expands whichever card they actually want to inspect.
+        setExpandedId(null);
+        setPrereqId(null);
+        setPostreqId(null);
 
         return;
       }
@@ -279,7 +288,9 @@ function CoherenceMapCanvas({ subjectId, standardId, title, onClose, initialChap
         setRootStack((stack) => (rootId ? [...stack, { id: rootId, walked }] : stack));
         setWalked(next);
         setRootId(next.focus?.ref ?? id);
-        setExpandedId(next.focus?.ref ?? id);
+        setExpandedId(null);
+        setPrereqId(null);
+        setPostreqId(null);
       } catch (e) {
         setNotice({
           tone: 'error',
@@ -298,7 +309,9 @@ function CoherenceMapCanvas({ subjectId, standardId, title, onClose, initialChap
 
     setWalked(previous.walked);
     setRootId(previous.id);
-    setExpandedId(previous.id);
+    setExpandedId(null);
+    setPrereqId(null);
+    setPostreqId(null);
     setRootStack((stack) => stack.slice(0, -1));
   }, [rootStack]);
 
@@ -306,6 +319,8 @@ function CoherenceMapCanvas({ subjectId, standardId, title, onClose, initialChap
     setWalked(null);
     setRootId(null);
     setExpandedId(null);
+    setPrereqId(null);
+    setPostreqId(null);
     setRootStack([]);
   }, []);
 
@@ -313,6 +328,11 @@ function CoherenceMapCanvas({ subjectId, standardId, title, onClose, initialChap
     (id: string, node: FocusNode) => {
       savedViewport.current = getViewport();
       setExpandedId(id);
+
+      // Feed the clicked neighbour into the top strip's matching side box - which
+      // side is purely a question of which direction it sits from the root.
+      if (node.distance < 0) setPrereqId(id);
+      else if (node.distance > 0) setPostreqId(id);
 
       setCenter(node.x + node.width / 2, node.y + node.height / 2, {
         zoom: 1,
@@ -516,7 +536,8 @@ function CoherenceMapCanvas({ subjectId, standardId, title, onClose, initialChap
   }
 
   const rootNode = layout?.nodes.find((n) => n.isRoot) ?? null;
-  const crumbs = active ? crumbsFor(active, rootNode, backToDeck) : [];
+  const prereqNode = layout?.nodes.find((n) => n.id === prereqId) ?? null;
+  const postreqNode = layout?.nodes.find((n) => n.id === postreqId) ?? null;
 
   const notice_ = notice && (
     <div
@@ -551,7 +572,9 @@ function CoherenceMapCanvas({ subjectId, standardId, title, onClose, initialChap
               onPick={(id) => {
                 setWalked(null);
                 setRootId(id);
-                setExpandedId(id);
+                setExpandedId(null);
+                setPrereqId(null);
+                setPostreqId(null);
               }}
             />
           </div>
@@ -616,60 +639,56 @@ function CoherenceMapCanvas({ subjectId, standardId, title, onClose, initialChap
                   className="!border-slate-200/90 !bg-white/95 !shadow-[0_4px_20px_rgba(15,23,42,0.08)] !rounded-2xl overflow-hidden [&>button]:!border-slate-100 [&>button]:!bg-white [&>button]:!fill-slate-600 [&>button:hover]:!bg-slate-50"
                 />
 
-                {/* Top-Left: Header Pill + Return to Units */}
+                {/* Top-Left: Prerequisite -> Current Focus -> Postrequisite, & Alerts */}
                 <Panel position="top-left">
-                  <div className={`${FLOATING_CHROME} flex items-center gap-3 px-3.5 py-2`}>
-                    <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-[#7C3AED] to-[#2563EB] text-white shadow-sm">
-                      <Network size={16} strokeWidth={2.2} aria-hidden />
-                    </span>
-                    <div className="min-w-0">
-                      <h2 className="truncate text-[13px] font-bold leading-tight text-slate-900">
-                        Coherence Map
-                      </h2>
-                      <p className="truncate text-[11px] font-medium leading-tight text-slate-500">{title}</p>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={backToDeck}
-                      className="ml-2 inline-flex items-center gap-1 rounded-full border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] font-semibold text-slate-700 shadow-2xs transition-colors hover:bg-slate-100 hover:text-slate-900"
-                      title="Return to Curriculum Units & Explorer"
-                    >
-                      <Layers size={11} strokeWidth={2.2} />
-                      <span>All Units</span>
-                    </button>
-                  </div>
-                </Panel>
+                  <div className="flex flex-col items-start gap-2">
+                    {active && rootNode && (
+                      <div className={`${FLOATING_CHROME} flex items-center gap-2 px-2.5 py-2`}>
+                        {rootStack.length > 0 && (
+                          <button
+                            type="button"
+                            onClick={goBack}
+                            className="inline-flex shrink-0 items-center gap-0.5 self-center rounded-full border border-slate-200/90 bg-white px-1.5 py-1 text-[10px] font-semibold text-slate-600 shadow-2xs transition-all duration-150 hover:bg-slate-50 hover:text-slate-900 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#059669]"
+                            title="Back to the previous concept"
+                          >
+                            <span aria-hidden>←</span>
+                            <span>Back</span>
+                          </button>
+                        )}
 
-                {/* Top-Center: Breadcrumbs & Status Alerts */}
-                <Panel position="top-center">
-                  <div className="flex flex-col items-center gap-2">
-                    {crumbs.length > 0 && (
-                      <div className={`${FLOATING_CHROME} px-3 py-1.5`}>
-                        <FocusBreadcrumb
-                          crumbs={crumbs}
-                          onBack={goBack}
-                          canGoBack={rootStack.length > 0}
+                        <ConceptInfoCard
+                          kind="prerequisite"
+                          node={prereqNode}
+                          map={active}
+                          onClearToDeck={backToDeck}
+                          placeholder="Click a prerequisite card"
+                        />
+
+                        <span aria-hidden className="shrink-0 text-base font-bold text-slate-300">
+                          →
+                        </span>
+
+                        <ConceptInfoCard
+                          kind="focus"
+                          node={rootNode}
+                          map={active}
+                          onClearToDeck={backToDeck}
+                          placeholder=""
+                        />
+
+                        <span aria-hidden className="shrink-0 text-base font-bold text-slate-300">
+                          →
+                        </span>
+
+                        <ConceptInfoCard
+                          kind="postrequisite"
+                          node={postreqNode}
+                          map={active}
+                          onClearToDeck={backToDeck}
+                          placeholder="Click a card this concept unlocks"
                         />
                       </div>
                     )}
-
-                    {/* Flow Direction Indicator Banner */}
-                    <div className="hidden md:flex items-center gap-4 rounded-full border border-slate-200/80 bg-white/90 px-3.5 py-1 text-[11px] font-bold text-slate-500 shadow-2xs backdrop-blur-md">
-                      <span className="flex items-center gap-1 text-sky-700">
-                        <span>← Prerequisites</span>
-                        <span className="text-[9.5px] font-normal text-slate-400">(Must Learn First)</span>
-                      </span>
-                      <span className="h-3 w-px bg-slate-200" />
-                      <span className="flex items-center gap-1 text-emerald-800">
-                        <Sparkles size={11} className="text-emerald-600" />
-                        <span>Current Focus</span>
-                      </span>
-                      <span className="h-3 w-px bg-slate-200" />
-                      <span className="flex items-center gap-1 text-teal-700">
-                        <span>Unlocks Next →</span>
-                        <span className="text-[9.5px] font-normal text-slate-400">(Dependents)</span>
-                      </span>
-                    </div>
 
                     {notice_}
                   </div>

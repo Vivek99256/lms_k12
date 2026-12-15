@@ -37,8 +37,13 @@ import type {
 /** Resting card. The reference draws 640x440 at scale(0.3); this is that, rounded. */
 export const FOCUS_CARD = { width: 192, height: 132 } as const;
 
-/** The same card opened. Full size, because here it IS the detail panel. */
-export const FOCUS_EXPANDED = { width: 640, height: 440 } as const;
+/**
+ * The same card opened - the detail panel. Kept well short of the reference's
+ * 640x440 on purpose: at that size the panel dwarfed the rest of the canvas and
+ * pushed its own prerequisite/dependent lists below the fold. Compacted content
+ * (tighter padding, smaller type) made the shrink possible without losing anything.
+ */
+export const FOCUS_EXPANDED = { width: 540, height: 372 } as const;
 
 const PADDING_H = 100;
 const PADDING_V = 40;

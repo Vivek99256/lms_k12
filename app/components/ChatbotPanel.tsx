@@ -1190,6 +1190,23 @@ export default function ChatbotPanel({
                     ? `In ${workspace.context.module_label}`
                     : 'Suggested prompts'}
               </p>
+              {workspace.sharedContext ? (
+                // Display-only role/provenance note (Shared Context Graph,
+                // Phase 4). Never sent to any backend call -- see
+                // fetchSharedContext()'s own trust-boundary docblock.
+                <p className="mb-2 text-[11px] text-gray-400">
+                  {workspace.sharedContext.role_category ? (
+                    <span className="capitalize">{workspace.sharedContext.role_category}</span>
+                  ) : null}
+                  {workspace.sharedContext.knowledge_refs.length > 0 ? (
+                    <span>
+                      {workspace.sharedContext.role_category ? ' · ' : ''}
+                      {workspace.sharedContext.knowledge_refs.filter((ref) => ref.verified).length} of{' '}
+                      {workspace.sharedContext.knowledge_refs.length} knowledge references verified
+                    </span>
+                  ) : null}
+                </p>
+              ) : null}
               <div className="flex flex-col gap-1.5">
                 {/* Live Admin Help Quick Banner */}
                 <button

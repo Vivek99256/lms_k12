@@ -299,7 +299,8 @@ export function ConceptDeck({
                       ].join(' ')}
                     >
                       <BookOpen size={11} strokeWidth={2.2} />
-                      <span> {openUnitTree.node.label}</span>
+                      <span className="text-[9px] font-bold uppercase tracking-wide opacity-70">Unit</span>
+                      <span>{openUnitTree.node.label}</span>
                     </button>
                   </>
                 )}
@@ -321,7 +322,8 @@ export function ConceptDeck({
                       ].join(' ')}
                     >
                       <ListTree size={11} strokeWidth={2.2} />
-                      <span> {openChapterTree.node.label}</span>
+                      <span className="text-[9px] font-bold uppercase tracking-wide opacity-70">Chapter</span>
+                      <span>{openChapterTree.node.label}</span>
                     </button>
                   </>
                 )}
@@ -332,24 +334,12 @@ export function ConceptDeck({
                     <ChevronRight size={13} className="text-slate-400" />
                     <span className="inline-flex items-center gap-1 rounded-full bg-emerald-600 px-2.5 py-1 font-bold text-white shadow-xs text-[11.5px]">
                       <Lightbulb size={11} strokeWidth={2.2} />
-                      <span> {openTopicTree.node.label}</span>
+                      <span className="text-[9px] font-bold uppercase tracking-wide opacity-80">Topic</span>
+                      <span>{openTopicTree.node.label}</span>
                     </span>
                   </>
                 )}
               </nav>
-            </div>
-
-            {/* Step Guide Tag */}
-            <div className="hidden sm:flex items-center gap-2 text-[11px] text-slate-500 font-medium">
-              <span className="flex items-center gap-1 text-slate-400">
-                <span>Unit</span>
-                <ChevronRight size={10} />
-                <span>Chapter</span>
-                <ChevronRight size={10} />
-                <span>Topic</span>
-                <ChevronRight size={10} />
-                <span className="font-bold text-emerald-700">Concept</span>
-              </span>
             </div>
           </div>
 
@@ -446,13 +436,10 @@ export function ConceptDeck({
                           onClick={() => setOpenTopic(tree.node.id)}
                           className="group relative flex h-36 flex-col justify-between rounded-2xl border border-slate-200/90 bg-white p-4 text-left shadow-2xs transition-all duration-200 hover:-translate-y-1 hover:border-purple-300 hover:shadow-md"
                         >
-                          <div className="flex items-center justify-between gap-2">
+                          <div className="flex items-center gap-2">
                             <span className="inline-flex items-center gap-1 rounded-full bg-purple-50 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-purple-700 border border-purple-200/60">
                               <ListTree size={10} strokeWidth={2.2} />
                               <span>Topic</span>
-                            </span>
-                            <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10.5px] font-bold text-slate-600">
-                              {conCount} {conCount === 1 ? 'concept' : 'concepts'}
                             </span>
                           </div>
 
@@ -468,7 +455,9 @@ export function ConceptDeck({
                               style={{ backgroundColor: hex }}
                             />
                             <span className="inline-flex items-center gap-1 font-semibold text-purple-700">
-                              <span>View Concepts</span>
+                              <span>
+                                View {conCount} {conCount === 1 ? 'Concept' : 'Concepts'}
+                              </span>
                               <ArrowRight size={12} className="transition-transform group-hover:translate-x-0.5" />
                             </span>
                           </div>
@@ -542,13 +531,10 @@ export function ConceptDeck({
                         onClick={() => setOpenChapter(chTree.node.id)}
                         className="group relative flex h-36 flex-col justify-between rounded-2xl border border-slate-200/90 bg-white p-4 text-left shadow-2xs transition-all duration-200 hover:-translate-y-1 hover:border-sky-300 hover:shadow-md"
                       >
-                        <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-2">
                           <span className="inline-flex items-center gap-1 rounded-full bg-sky-50 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-sky-700 border border-sky-200/60">
                             <BookOpen size={10} strokeWidth={2.2} />
                             <span>Chapter</span>
-                          </span>
-                          <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10.5px] font-bold text-slate-600">
-                            {topicCount > 0 ? `${topicCount} topics` : `${conCount} concepts`}
                           </span>
                         </div>
 
@@ -564,7 +550,11 @@ export function ConceptDeck({
                             style={{ backgroundColor: hex }}
                           />
                           <span className="inline-flex items-center gap-1 font-semibold text-sky-700">
-                            <span>{topicCount > 0 ? 'View Topics' : 'View Concepts'}</span>
+                            <span>
+                              {topicCount > 0
+                                ? `View ${topicCount} ${topicCount === 1 ? 'Topic' : 'Topics'}`
+                                : `View ${conCount} ${conCount === 1 ? 'Concept' : 'Concepts'}`}
+                            </span>
                             <ArrowRight size={12} className="transition-transform group-hover:translate-x-0.5" />
                           </span>
                         </div>
@@ -613,13 +603,10 @@ export function ConceptDeck({
                         }}
                         className="group relative flex h-38 flex-col justify-between rounded-2xl border border-slate-200/90 bg-white p-4 text-left shadow-2xs transition-all duration-200 hover:-translate-y-1 hover:border-indigo-300 hover:shadow-md"
                       >
-                        <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-2">
                           <span className="inline-flex items-center gap-1 rounded-full bg-indigo-50 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-indigo-700 border border-indigo-200/60">
                             <Layers size={10} strokeWidth={2.2} />
                             <span>{isUnit ? 'Unit' : 'Chapter'}</span>
-                          </span>
-                          <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10.5px] font-bold text-slate-600">
-                            {isUnit ? `${chCount} Chapters` : `${conCount} Concepts`}
                           </span>
                         </div>
 
@@ -636,7 +623,9 @@ export function ConceptDeck({
                             style={{ backgroundColor: hex }}
                           />
                           <span className="inline-flex items-center gap-1 font-semibold text-indigo-600">
-                            <span>{isUnit ? 'Open Chapters' : 'Explore'}</span>
+                            <span>
+                              {isUnit ? `Open ${chCount} ${chCount === 1 ? 'Chapter' : 'Chapters'}` : 'Explore'}
+                            </span>
                             <ArrowRight size={12} className="transition-transform group-hover:translate-x-0.5" />
                           </span>
                         </div>
