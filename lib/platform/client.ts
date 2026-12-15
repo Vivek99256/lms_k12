@@ -586,6 +586,54 @@ export async function runScheduledTaskNow(taskKey: string): Promise<{ status: st
   return call<{ status: string; message: string }>('/scheduler/run-now', { method: 'POST', body: { task_key: taskKey } });
 }
 
+export interface WorkflowRunNowResult {
+  status: 'ok';
+  message: string;
+  pending: number;
+  test_run_id: number;
+}
+
+/**
+ * Runs ONE workflow chain of this school now: the scheduler tick's overdue
+ * pass for its requests, plus a test request through its steps.
+ *
+ * A refused, failed or partly failed run arrives as a non-2xx and throws
+ * through `call`. A 2xx whose body is not the shape this endpoint returns also
+ * throws — an unexpected answer is never shown as a success.
+ */
+export async function runWorkflowNow(workflowId: number): Promise<WorkflowRunNowResult> {
+  const result = await call<unknown>('/workflow/run-now', { method: 'POST', body: { workflow_id: workflowId } });
+  const row = (result && typeof result === 'object' ? result : {}) as Record<string, unknown>;
+
+  if (row.status !== 'ok' || typeof row.message !== 'string' || !row.message.trim() || typeof row.test_run_id !== 'number') {
+    throw new PlatformApiError('The server gave an unexpected answer, so it is not known whether the workflow ran. Refresh and check.', 0);
+  }
+
+  return {
+    status: 'ok',
+    message: row.message,
+    pending: typeof row.pending === 'number' ? row.pending : 0,
+    test_run_id: row.test_run_id,
+  };
+}
+
+export interface ActivateAllResult {
+  /** Points that had no chain and got one from their suggested steps. */
+  created: number;
+  activated: number;
+  already_active: number;
+  /** Existing chains left alone because they have no steps. */
+  skipped: string[];
+  /** Points still without a chain: their suggested steps are missing or invalid. */
+  not_created: string[];
+  message: string;
+}
+
+/** Makes every approval point of this school run: activates existing chains, creates the missing ones from suggested steps. */
+export async function activateAllWorkflows(): Promise<ActivateAllResult> {
+  return call<ActivateAllResult>('/workflow/activate-all', { method: 'POST', body: {} });
+}
+
 /** Render a template to PDF with the merge values already resolved, and download it. */
 export async function downloadTemplatePdf(id: number, values: Record<string, string>, fileName: string): Promise<void> {
   const session = buildSessionContext();

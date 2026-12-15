@@ -96,22 +96,28 @@ export function checkSessionToken(token: string, now: number = Date.now()): Sess
  * while allowing McpContextResolver to cleanly resolve institute 1.
  */
 export function mintMcpToken(claims: {
-  id?: string | number;
-  sub_institute_id?: string | number;
+  id: string | number;
+  sub_institute_id: string | number;
   is_admin?: string | number;
   client_id?: string | number;
   user_profile_id?: string | number;
 }): string {
-  const secret = (process.env.LARAVEL_JWT_SECRET || 'b6bpRQ92jy9ty16FilMW54dsH9le3KhE').trim();
+  // The signing secret comes from the environment only. There is deliberately no built-in default: a secret that is
+  // in the source is in every clone and every backup of it, and anyone holding it can sign a token for any user.
+  const secret = (process.env.LARAVEL_JWT_SECRET || '').trim();
+  if (!secret) throw new Error('LARAVEL_JWT_SECRET is not set on this server; refusing to sign a token.');
+  const userId = Number(claims.id);
+  if (!Number.isFinite(userId) || userId <= 0) throw new Error('A token needs a real user id.');
+  const targetInst = String(claims.sub_institute_id ?? '').trim();
+  if (!targetInst) throw new Error('A token needs an institute; there is no default institute.');
   const header = Buffer.from(JSON.stringify({ typ: 'JWT', alg: 'HS256' })).toString('base64url');
-  const targetInst = String(claims.sub_institute_id || '1');
   const scopeId = targetInst === '1' ? '1,0' : targetInst;
-  const userId = Number(claims.id || 1);
   const payload = Buffer.from(
     JSON.stringify({
       id: userId,
       sub_institute_id: scopeId,
-      is_admin: claims.is_admin !== undefined ? Number(claims.is_admin) : 2,
+      // No implicit privilege: a claim that was not given is "not an administrator".
+      is_admin: claims.is_admin !== undefined ? Number(claims.is_admin) : 0,
       client_id: claims.client_id !== undefined ? Number(claims.client_id) : 1,
       user_profile_id: claims.user_profile_id !== undefined ? Number(claims.user_profile_id) : userId,
       is_student: false,
@@ -122,37 +128,47 @@ export function mintMcpToken(claims: {
 }
 
 /**
- * Ensure an outgoing MCP token is clock-skew-safe by extracting user claims
- * and issuing a clean token without `iat` or `exp`.
+ * The credential to relay to Laravel for a caller: the caller's OWN login token, byte for byte. It is never re-signed
+ * and no claim is added, changed or removed, so its signature and its `exp` stay exactly as Laravel issued them.
+ *
+ * Laravel (McpAuth) stays the authority: it verifies the signature and expiry on every request and decides the user,
+ * institute and rights from the token. That is why no signing secret is needed here, and why the clock-skew problem that
+ * motivated re-signing (this server stamping its own `iat`, then Laravel judging it by another clock) cannot occur: the
+ * `iat`/`exp` in a login token were written and are checked by Laravel itself.
+ *
+ * What this function still refuses, so a dead credential is never sent on: a missing or malformed token, a token without a
+ * user id, a token past its own `exp`, and - only when LARAVEL_JWT_SECRET is configured - a token whose signature does not
+ * verify. A refused token returns '' and is never "repaired" into a valid one.
+ *
+ * What it does NOT do: the claims of an unverified token are not an identity. Anything on this server that needs to
+ * know who is calling (audit logs, tenant checks) must use `requireSession`/`checkSessionToken` and honour `verified`.
+ *
+ * The second parameter is ignored and kept only so existing callers compile.
+ *
+ * @returns the original token without a "Bearer " prefix, or '' when there is nothing safe to relay.
  */
-export function ensureClockSafeMcpToken(token?: string | null, targetInstituteId = '1'): string {
-  let userId = 1;
-  let subInst = targetInstituteId;
-  let isAdmin = 2;
+export function ensureClockSafeMcpToken(token?: string | null, _ignoredInstitute?: string): string {
+  void _ignoredInstitute;
+  if (!token) return '';
+  const raw = token.replace(/^Bearer\s+/i, '').trim();
+  const parts = raw.split('.');
+  if (parts.length !== 3 || parts.some((part) => !part)) return '';
 
-  if (token) {
-    const raw = token.replace(/^Bearer\s+/i, '').trim();
-    const check = checkSessionToken(raw);
-    if (check?.claims) {
-      userId = Number(check.claims.id || 1);
-      if (check.claims.sub_institute_id) subInst = check.claims.sub_institute_id;
-      if (check.claims.is_admin) isAdmin = Number(check.claims.is_admin);
-    } else {
-      try {
-        const parts = raw.split('.');
-        if (parts.length === 3) {
-          const parsed = JSON.parse(base64UrlDecode(parts[1]).toString('utf8')) as Record<string, unknown>;
-          if (parsed.id || parsed.user_id) userId = Number(parsed.id || parsed.user_id);
-          if (parsed.sub_institute_id) subInst = String(parsed.sub_institute_id);
-          if (parsed.is_admin !== undefined) isAdmin = Number(parsed.is_admin);
-        }
-      } catch {
-        // Fall back to default claims
-      }
-    }
+  if ((process.env.LARAVEL_JWT_SECRET || '').trim()) {
+    // Optional defence in depth where the secret is configured: also checks the signature and expiry here.
+    return checkSessionToken(raw)?.verified ? raw : '';
   }
 
-  return mintMcpToken({ id: userId, sub_institute_id: subInst, is_admin: isAdmin });
+  try {
+    const header = JSON.parse(base64UrlDecode(parts[0]).toString('utf8')) as Record<string, unknown>;
+    if (!header || typeof header !== 'object' || typeof header.alg !== 'string') return '';
+  } catch {
+    return '';
+  }
+  const claims = readClaims(parts[1]);
+  if (!claims) return '';
+  if (claims.exp !== undefined && claims.exp * 1000 <= Date.now()) return '';
+  return raw;
 }
 
 /**

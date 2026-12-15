@@ -60,16 +60,24 @@ import {
   type PipelineState,
   type PipelineStepResponse,
   type PipelineStepResult,
+  type PipelineRunDetail,
+  type PipelineRunStep,
+  getPipelineRun,
   type PipelineTable,
 } from '@/lib/ai-pipeline/module-agent-pipeline-client';
 import { readModuleWorkspaceSession } from '@/lib/module-ai/module-ai-stack';
 
-type Status = 'pending' | 'running' | 'completed' | 'failed' | 'skipped';
+export type Status = 'pending' | 'running' | 'completed' | 'failed' | 'skipped';
 
-interface StepState {
+export interface StepState {
   result: PipelineStepResult;
   gate: PipelineGate | null;
   failedReason?: string;
+  /** The tables the previous agent handed over — the actual data this agent received. */
+  receivedTables?: PipelineTable[];
+  /** When the agent began and ended (persisted runs carry both). */
+  startedAt?: string | null;
+  finishedAt?: string | null;
 }
 
 const STATUS_STYLE: Record<Status, { label: string; cls: string }> = {
@@ -94,7 +102,7 @@ const fmt = (v: string | number | null | undefined) => (v === null || v === unde
 const when = (v?: string | null) => (v ? new Date(v).toLocaleString() : '—');
 const human = (v?: string | null) => (v ? v.replace(/_/g, ' ').replace(/^./, (c) => c.toUpperCase()) : '—');
 
-function StatusPill({ status }: { status: Status }) {
+export function StatusPill({ status }: { status: Status }) {
   const s = STATUS_STYLE[status];
   return (
     <span className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold ${s.cls}`}>
@@ -147,7 +155,17 @@ function ActionRow({ a }: { a: PipelineAction }) {
   );
 }
 
-function DataTable({ table }: { table: PipelineTable }) {
+/** A result table: optional bars, a search box, every stored row (the table says how many exist in total). */
+export function DataTable({ table }: { table: PipelineTable }) {
+  const [q, setQ] = useState('');
+  const rows = useMemo(() => {
+    const s = q.trim().toLowerCase();
+    return s ? table.rows.filter((r) => table.columns.some((c) => String(r[c.key] ?? '').toLowerCase().includes(s))) : table.rows;
+  }, [q, table]);
+  const chart = table.chart;
+  const bars = chart ? table.rows.slice(0, 15).map((r) => ({ label: String(r[chart.label] ?? ''), value: Number(r[chart.value]) || 0 })) : [];
+  const max = Math.max(1, ...bars.map((b) => b.value));
+
   if (table.rows.length === 0) {
     return (
       <div>
@@ -158,18 +176,35 @@ function DataTable({ table }: { table: PipelineTable }) {
   }
   return (
     <div>
-      <p className="mb-1 text-xs font-semibold text-slate-700">
-        {table.title} <span className="font-normal text-slate-500">· showing {table.rows.length} of {table.total.toLocaleString()}</span>
-      </p>
-      <div className="max-h-72 overflow-auto rounded-lg border border-slate-200">
+      <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
+        <p className="text-xs font-semibold text-slate-700">
+          {table.title} <span className="font-normal text-slate-500">· {q ? `${rows.length} match(es) in ${table.rows.length} shown` : `showing ${table.rows.length} of ${table.total.toLocaleString()}`}</span>
+        </p>
+        {table.rows.length > 6 && (
+          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search this table…" className="w-48 rounded-lg border border-slate-200 px-2.5 py-1 text-xs text-slate-700 placeholder:text-slate-400" />
+        )}
+      </div>
+      {table.note && <p className="mb-1.5 text-[11px] leading-4 text-slate-500">{table.note}</p>}
+      {bars.length > 0 && (
+        <ul className="mb-2 space-y-1 rounded-lg border border-slate-100 bg-slate-50/60 px-3 py-2">
+          {bars.map((b, i) => (
+            <li key={i} className="flex items-center gap-2 text-[11px]">
+              <span className="w-44 shrink-0 truncate text-slate-600" title={b.label}>{b.label}</span>
+              <span className="h-2 flex-1 overflow-hidden rounded-full bg-slate-200"><span className="block h-full rounded-full bg-indigo-500" style={{ width: `${Math.max(2, (b.value / max) * 100)}%` }} /></span>
+              <span className="w-20 shrink-0 text-right tabular-nums text-slate-700">{b.value.toLocaleString()}{chart?.unit === '%' ? '%' : ''}{chart?.unit && chart.unit !== '%' ? ` ${chart.unit}` : ''}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+      <div className="max-h-96 overflow-auto rounded-lg border border-slate-200">
         <table className="min-w-full text-left text-xs">
           <thead className="sticky top-0 bg-slate-50 text-slate-600">
             <tr>{table.columns.map((c) => <th key={c.key} className="whitespace-nowrap px-3 py-2 font-semibold">{c.label}</th>)}</tr>
           </thead>
           <tbody className="divide-y divide-slate-100">
-            {table.rows.map((row, i) => (
+            {rows.map((row, i) => (
               <tr key={i} className="align-top">
-                {table.columns.map((c) => <td key={c.key} className="px-3 py-2 text-slate-700">{fmt(row[c.key])}</td>)}
+                {table.columns.map((c) => <td key={c.key} className="whitespace-pre-line px-3 py-2 text-slate-700">{fmt(row[c.key])}</td>)}
               </tr>
             ))}
           </tbody>
@@ -178,7 +213,6 @@ function DataTable({ table }: { table: PipelineTable }) {
     </div>
   );
 }
-
 function Checks({ checks }: { checks: Record<string, { status: string; message: string }> }) {
   return (
     <ul className="space-y-1.5">
@@ -192,7 +226,7 @@ function Checks({ checks }: { checks: Record<string, { status: string; message: 
   );
 }
 
-function AgentPanel({ spec, status, step, open, onToggle, prevName }: { spec: PipelineAgentSpec; status: Status; step: StepState | null; open: boolean; onToggle: () => void; prevName: string | null }) {
+export function AgentPanel({ spec, status, step, open, onToggle, prevName }: { spec: PipelineAgentSpec; status: Status; step: StepState | null; open: boolean; onToggle: () => void; prevName: string | null }) {
   const r = step?.result;
   return (
     <div className={`rounded-2xl border bg-white ${status === 'running' ? 'border-amber-300' : status === 'failed' ? 'border-red-200' : 'border-slate-200'}`}>
@@ -206,6 +240,7 @@ function AgentPanel({ spec, status, step, open, onToggle, prevName }: { spec: Pi
           <div className="hidden text-right text-xs tabular-nums text-slate-500 sm:block">
             <p>Fetched <b className="text-slate-800">{r.records.fetched.toLocaleString()}</b> · Processed <b className="text-slate-800">{r.records.processed.toLocaleString()}</b> · Produced <b className="text-slate-800">{r.records.produced.toLocaleString()}</b></p>
             <p className="mt-0.5 flex items-center justify-end gap-1"><Clock className="h-3 w-3" /> {r.duration_ms} ms · gate {r.gate_score}%</p>
+            {step?.startedAt && <p className="mt-0.5">{when(step.startedAt)} → {step.finishedAt ? new Date(step.finishedAt.replace(' ', 'T')).toLocaleTimeString() : '…'}</p>}
           </div>
         )}
         <StatusPill status={status} />
@@ -253,6 +288,17 @@ function AgentPanel({ spec, status, step, open, onToggle, prevName }: { spec: Pi
                 </Section>
               </div>
 
+              {(step?.receivedTables?.length ?? 0) > 0 && (
+                <Section title={`The data this agent received from Agent ${r.step - 1}`}>
+                  <div className="space-y-4">{step!.receivedTables!.map((t) => <DataTable key={t.key} table={t} />)}</div>
+                </Section>
+              )}
+              {r.tables.some((t) => t.handoff) && (
+                <Section title={`The data this agent passes to Agent ${r.step + 1}`}>
+                  <div className="space-y-4">{r.tables.filter((t) => t.handoff).map((t) => <DataTable key={t.key} table={t} />)}</div>
+                </Section>
+              )}
+
               <Section title="What it found">
                 <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
                   {r.metrics.map((m) => (
@@ -265,11 +311,12 @@ function AgentPanel({ spec, status, step, open, onToggle, prevName }: { spec: Pi
                 {r.findings.length > 0 && <div className="mt-3"><Bullets items={r.findings} /></div>}
               </Section>
 
-              <Section title={`What it actually ran (${r.actions.length} step${r.actions.length === 1 ? '' : 's'})`}>
-                <ul className="space-y-1.5">{r.actions.map((a, i) => <ActionRow key={i} a={a} />)}</ul>
-              </Section>
+              {r.tables.some((t) => !t.handoff) && <Section title="Records and results"><div className="space-y-4">{r.tables.filter((t) => !t.handoff).map((t) => <DataTable key={t.key} table={t} />)}</div></Section>}
 
-              {r.tables.length > 0 && <Section title="Output"><div className="space-y-4">{r.tables.map((t) => <DataTable key={t.key} table={t} />)}</div></Section>}
+              <details className="rounded-lg border border-slate-100 bg-slate-50/40 px-3 py-2">
+                <summary className="cursor-pointer text-[11px] font-bold uppercase tracking-wide text-slate-500">Technical trace — {r.actions.length} database / graph step{r.actions.length === 1 ? '' : 's'} this agent ran</summary>
+                <ul className="mt-2 space-y-1.5">{r.actions.map((a, i) => <ActionRow key={i} a={a} />)}</ul>
+              </details>
 
               {step?.gate && <Section title={`Validation — ${step.gate.name} (${step.gate.passed_checks}/${step.gate.total_checks} passed)`}><Checks checks={step.gate.checks} /></Section>}
               {step?.failedReason && <p className="rounded-lg bg-red-50 px-4 py-3 text-sm text-red-800">{step.failedReason}</p>}
@@ -281,13 +328,41 @@ function AgentPanel({ spec, status, step, open, onToggle, prevName }: { spec: Pi
   );
 }
 
-function Handoff({ handoff }: { handoff: PipelineHandoff | null | undefined }) {
+export function Handoff({ handoff }: { handoff: PipelineHandoff | null | undefined }) {
   return (
     <div className="flex items-center gap-3 px-4 py-1.5 text-xs text-slate-500">
       <ArrowDown className={`h-4 w-4 ${handoff?.valid ? 'text-emerald-600' : 'text-slate-300'}`} />
       {handoff ? <span><b className={handoff.valid ? 'text-emerald-700' : 'text-red-700'}>{handoff.valid ? 'Passed on' : 'Handoff rejected'}</b> — {handoff.message}</span> : <span>The next agent starts automatically when this one passes its gate.</span>}
     </div>
   );
+}
+
+/** A stored step, in the shape the agent panel renders. */
+export function toStepState(s: PipelineRunStep, next: PipelineRunStep | undefined, prev?: PipelineRunStep): StepState {
+  const toNext: PipelineHandoff | null = next?.received ? { from: s.step, to: s.step + 1, valid: true, message: next.received.message, checks: next.received.checks ?? {} } : null;
+  const result: PipelineStepResult = {
+    step: s.step,
+    agent_name: s.agent_name,
+    agent_id: s.agent_id,
+    tool: s.tool ?? '',
+    status: s.status === 'completed' ? 'success' : 'failed',
+    gate: s.gate?.name ?? '',
+    gate_score: s.gate?.score ?? 0,
+    duration_ms: s.duration_ms,
+    input: s.input ?? {},
+    output_summary: {},
+    records: s.records ?? { fetched: 0, processed: 0, produced: 0 },
+    metrics: s.metrics ?? [],
+    tables: s.tables ?? [],
+    findings: s.findings ?? [],
+    sources: s.sources ?? [],
+    actions: s.actions ?? [],
+    received: s.received,
+    passed_to_next: toNext,
+  };
+  const failed = s.gate && s.gate.status !== 'passed' ? Object.entries(s.gate.checks).find(([, c]) => c.status !== 'passed') : null;
+
+  return { result, gate: s.gate, receivedTables: (prev?.tables ?? []).filter((t) => t.handoff), startedAt: s.started_at, finishedAt: s.finished_at, failedReason: failed ? `Gate failed: ${failed[0].replace(/_/g, ' ')} — ${failed[1].message}` : undefined };
 }
 
 export function ModuleAgentPipelineCard({
@@ -324,6 +399,7 @@ export function ModuleAgentPipelineCard({
   const [threshold, setThreshold] = useState(75);
   const [interval, setIntervalSeconds] = useState(300);
   const [now, setNow] = useState(() => Date.now());
+  const [serverRun, setServerRun] = useState<PipelineRunDetail | null>(null);
   const [successNote, setSuccessNote] = useState<string | null>(null);
   const [liveSync, setLiveSync] = useState(true);
   // When each agent of the cycle on screen started and finished, so the strip can say when it completed.
@@ -451,6 +527,17 @@ export function ModuleAgentPipelineCard({
 
   const startCycleNow = () => void runCycle(true);
 
+  // A pipeline agent's Run button elsewhere on the page asks for the whole sequence (an agent cannot run without the previous one's output).
+  useEffect(() => {
+    const onSweep = (e: Event) => {
+      const detail = (e as CustomEvent<{ module?: string }>).detail;
+      if (detail?.module === module && !busy && running === null && !serverBusy && agents.length > 0) startCycleNow();
+    };
+    window.addEventListener('pipeline:run-sweep', onSweep);
+
+    return () => window.removeEventListener('pipeline:run-sweep', onSweep);
+  });
+
   // The driver: while active and a cycle is due (and nobody else holds it), run it.
   useEffect(() => {
     // Not gated on `eso`: the agent specification is for display; a failed spec call must never stop the automation.
@@ -497,13 +584,54 @@ export function ModuleAgentPipelineCard({
     }
   };
 
+  const cycleBusyElsewhere = running === null && !!auto?.cycle_running;
+  useEffect(() => {
+    let cancelled = false;
+    const load = async () => {
+      try {
+        const v = await getPipelineRun(module, context);
+        if (!cancelled) setServerRun(v.run);
+      } catch {
+        /* the live panels keep working without it */
+      }
+    };
+    void load();
+    if (!cycleBusyElsewhere) return () => { cancelled = true; };
+    const t = window.setInterval(() => void load(), 3000);
+
+    return () => {
+      cancelled = true;
+      window.clearInterval(t);
+    };
+  }, [module, context, cycleBusyElsewhere, auto?.last_cycle_at]);
+
   const agents = eso?.agents ?? [];
   const active = auto?.active ?? false;
   const nextIn = auto?.next_run_at ? Math.max(0, Math.round((new Date(auto.next_run_at).getTime() - (now + serverOffset)) / 1000)) : null;
   const completedMax = Math.max(0, ...Object.keys(steps).map(Number).filter((n) => steps[n].result.status === 'success'));
 
+  // A cycle running somewhere else (the background worker, another tab) is not in this browser's state. Its agents' real
+  // statuses come from the steps the backend has stored so far: finished ones, then the one it is on, then the rest.
+  const serverMode = running === null && !!auto?.cycle_running;
+  const serverRunMatches = !!serverRun && (!serverMode || serverRun.pipeline_run_id === auto?.running_run_id);
+  const shownServerRun = serverMode ? (serverRunMatches ? serverRun : null) : (Object.keys(steps).length === 0 ? serverRun : null);
+  const serverStepOf = (n: number): PipelineRunStep | undefined => shownServerRun?.steps.find((s) => s.step === n);
+  const serverDone = serverMode ? (serverRunMatches && serverRun ? serverRun.steps.length : 0) : 0;
+  const stepFor = (n: number): StepState | null => {
+    if (!serverMode && steps[n]) return { ...steps[n], receivedTables: (steps[n - 1]?.result.tables ?? []).filter((t) => t.handoff) };
+    const s = serverStepOf(n);
+    return s ? toStepState(s, shownServerRun?.steps.find((x) => x.step === n + 1), shownServerRun?.steps.find((x) => x.step === n - 1)) : null;
+  };
+
   const statusOf = (n: number): Status => {
     if (running === n) return 'running';
+    if (serverMode) {
+      const s = serverStepOf(n);
+      if (s) return s.status === 'completed' ? 'completed' : 'failed';
+      return n === serverDone + 1 ? 'running' : 'pending';
+    }
+    const srv = serverStepOf(n);
+    if (srv && !steps[n]) return srv.status === 'completed' ? 'completed' : 'failed';
     const st = steps[n];
     if (st) return st.result.status === 'success' ? 'completed' : 'failed';
     if (final && n > completedMax) return 'skipped';
@@ -649,6 +777,7 @@ export function ModuleAgentPipelineCard({
                   <p><b>Agent {working.order}: {working.name}</b> is working{startedAt[working.order] ? ` · ${Math.max(0, Math.round((now - startedAt[working.order]) / 1000))}s` : ''}</p>
                   <p className="mt-0.5 text-slate-600">Task: {working.tasks[0] ?? working.purpose}</p>
                   <p className="mt-0.5 text-slate-500">Reading: {working.tables.join(', ')}{working.graph.length ? ' and the Knowledge Graph' : ''}</p>
+                  {handoffs[working.order - 1]?.message && <p className="mt-0.5 text-slate-600">Input from Agent {working.order - 1}: {handoffs[working.order - 1]!.message}</p>}
                 </div>
               </div>
             ) : serverBusy ? (
@@ -701,8 +830,8 @@ export function ModuleAgentPipelineCard({
       <div>
         {agents.map((spec, i) => (
           <div key={spec.agent_id}>
-            <AgentPanel spec={spec} status={statusOf(spec.order)} step={steps[spec.order] ?? null} open={open[spec.order] ?? false} onToggle={() => setOpen((o) => ({ ...o, [spec.order]: !o[spec.order] }))} prevName={i > 0 ? agents[i - 1].name : null} />
-            {agents[i + 1] && <Handoff handoff={handoffs[spec.order]} />}
+            <AgentPanel spec={spec} status={statusOf(spec.order)} step={stepFor(spec.order)} open={open[spec.order] ?? false} onToggle={() => setOpen((o) => ({ ...o, [spec.order]: !o[spec.order] }))} prevName={i > 0 ? agents[i - 1].name : null} />
+            {agents[i + 1] && <Handoff handoff={handoffs[spec.order] ?? stepFor(spec.order)?.result.passed_to_next} />}
           </div>
         ))}
       </div>

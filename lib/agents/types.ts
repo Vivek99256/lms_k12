@@ -38,7 +38,8 @@ export interface Agent {
   updated_at: string;
 }
 
-export type AgentRunStatus = 'success' | 'failure' | 'denied';
+/** `running` is an agent a backend pipeline is executing at this moment; it is never stored, only reported while it runs. */
+export type AgentRunStatus = 'success' | 'failure' | 'denied' | 'running';
 
 export type AgentRunTrigger = 'manual' | 'scheduled' | 'api' | 'pipeline';
 

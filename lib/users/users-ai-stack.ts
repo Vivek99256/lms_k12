@@ -82,18 +82,11 @@ export const USERS_AI_STACK: AiStackModule = {
       'No accounts matched those filters, so no report was created. A profile nobody is assigned to returns nothing rather than the whole staff list.',
   },
 
-  presets: [
-    {
-      name: 'Account register reader',
-      description:
-        'Reads which accounts exist, their profiles and their status. Changes nothing.',
-      module: USERS_MODULE_KEY,
-      tools_allowed: ['user_accounts.directory'],
-      instructions:
-        'Report account fields only — you will not be given salary, bank, PAN or Aadhaar and must never ask for them. The last login is the only activity recorded: never say how much anybody uses the system and never rank colleagues. A null last login means no login was recorded.',
-      status: 'active',
-    },
-  ],
+  // No standalone tool agent: Users has exactly the four agents of its sequential pipeline (registered as agt_users_*).
+  presets: [],
+
+  /** Only the agents of the working sequential pipeline: the tool agents, dashboard, run log and analysis show exactly these. */
+  agentNames: ['Account Directory Reader', 'Role & Permission Mapper', 'Organisation & Teaching Validator', 'Access Review Drafter'],
 
   boundAgent: null,
   noAgentReason:

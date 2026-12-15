@@ -69,26 +69,59 @@ export const TIMETABLE_AI_STACK: AiStackModule = {
 
   presets: [
     {
-      name: 'Schedule reader',
+      name: 'Timetable Data Reader',
       description:
-        'Reads the published timetable for a class, teacher or weekday. Changes nothing.',
+        'Step 1 of the Time Table pipeline. Reads every timetable entry of the academic year with its periods, subjects, teachers, standards and divisions, and checks the register is complete. Changes nothing.',
       module: TIMETABLE_MODULE_KEY,
       tools_allowed: ['timetable.schedule'],
       instructions:
-        'Report the entries exactly as published, and always state the whole matching count beside the rows listed — one class week is forty-odd rows and the school is a hundred thousand. Drafts are excluded by the tool; do not describe a schedule as provisional. Never say a teacher is free at a time you have no row for.',
+        'Read only. Report exactly the entries the database holds and how many there are. Hand off: Agent 2 receives every entry and its class, subject and teacher ids.',
       status: 'active',
     },
     {
-      name: 'Clash finder',
+      name: 'Timetable Knowledge Graph Analyst',
       description:
-        'Finds teachers booked into two different classes in the same period on the same weekday. Changes nothing.',
+        'Step 2 of the Time Table pipeline. Checks each timetabled standard, subject, division and teacher against the Knowledge Graph and lists every relationship the graph does not have. Changes nothing.',
       module: TIMETABLE_MODULE_KEY,
-      tools_allowed: ['timetable.conflicts'],
+      tools_allowed: ['timetable.schedule'],
       instructions:
-        'Report only the clashes the tool returns. Two rows for the same class are a merged or split session and are not a clash. Do not propose a fix unless you were given every entry it would affect — moving a period moves a class.',
+        'Read only. A relationship that is not in the graph is reported missing, never assumed. Hand off: Agent 3 receives the entries and the graph agreement.',
+      status: 'active',
+    },
+    {
+      name: 'Timetable Validation Agent',
+      description:
+        'Step 3 of the Time Table pipeline. Finds teacher clashes, double-booked classes, overlapping periods, subjects not allocated to a standard and classes with no timetable, and re-checks the clashes against the database. Changes nothing.',
+      module: TIMETABLE_MODULE_KEY,
+      tools_allowed: ['timetable.schedule', 'timetable.conflicts'],
+      instructions:
+        'Read only. The table records no room: never report a room conflict. Two rows for the same class are a merged or split session, not a clash. Hand off: Agent 4 receives the issues.',
+      status: 'active',
+    },
+    {
+      name: 'Timetable Recommendation Agent',
+      description:
+        'Step 4 of the Time Table pipeline. Suggests corrections built only from who is actually free and which slots are actually empty, each re-checked in the database. Never changes the timetable.',
+      module: TIMETABLE_MODULE_KEY,
+      tools_allowed: ['timetable.schedule'],
+      instructions:
+        'Suggest a teacher or slot only when no entry books it. Every suggestion needs an authorised person. Hand off: Agent 5 receives the recommendations and the unresolved issues.',
+      status: 'active',
+    },
+    {
+      name: 'Timetable Summary Agent',
+      description:
+        'Step 5 of the Time Table pipeline. Writes the cycle report: coverage, conflicts, validation results, recommendations, unresolved issues and the graph queries used. Changes nothing.',
+      module: TIMETABLE_MODULE_KEY,
+      tools_allowed: ['timetable.schedule'],
+      instructions:
+        'Summarise only what the earlier agents returned. Do not estimate a count the run did not report.',
       status: 'active',
     },
   ],
+
+  /** Only the five agents of the working sequential pipeline: the tool agents, dashboard, run log and analysis show exactly these. */
+  agentNames: ['Timetable Data Reader', 'Timetable Knowledge Graph Analyst', 'Timetable Validation Agent', 'Timetable Recommendation Agent', 'Timetable Summary Agent'],
 
   boundAgent: null,
   noAgentReason:

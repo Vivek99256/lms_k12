@@ -514,6 +514,7 @@ export default function AiExamPaperPage() {
         set: activeSet,
         dokDistribution,
         bloomDistribution,
+        chapterIds,
       });
       setSaveResult(result);
     } catch (error) {

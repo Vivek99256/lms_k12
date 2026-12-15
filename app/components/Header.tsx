@@ -7,7 +7,7 @@ import {
   CirclePlus, ClipboardCheck, FileClock, FileText, GraduationCap, LayoutDashboard,
   LayoutTemplate, Lightbulb, LogOut, Map as MapIcon, Menu, MessageSquareText,
   MessagesSquare, Plug, Rocket, Server, Share2, Shield, ShieldCheck,
-  SlidersHorizontal, Smartphone, UserPlus, Waypoints, Workflow,
+  Network, Smartphone, Upload, UserPlus, Waypoints, Workflow,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
@@ -67,7 +67,17 @@ const platformServicesIcons: Record<string, LucideIcon> = {
  * Brain can import. Adding or renaming a capability is a registry edit; this file
  * does not change.
  */
-const aiIntelligenceItems = AI_CAPABILITIES.map((capability) => capability.name);
+/**
+ * The central AI Orchestration console. It is added here rather than to the shared capability registry
+ * (@shared/ai-intelligence-core), which G2G and Enterprise Brain also import: orchestration of the LMS K12 agents
+ * is an LMS K12 screen, and the registry must not advertise it to products that do not have it.
+ */
+const ORCHESTRATION_MENU_LABEL = 'AI Orchestration';
+const ORCHESTRATION_ROUTE = '/ai/orchestration';
+
+const DEV_PILOT_MENU_LABEL = 'Autonomous Development';
+const DEV_PILOT_ROUTE = '/ai/dev-pilot';
+const aiIntelligenceItems = [...AI_CAPABILITIES.map((capability) => capability.name), ORCHESTRATION_MENU_LABEL, DEV_PILOT_MENU_LABEL];
 
 /**
  * Keyed by slug, not by name: the slug is the registry's stable identifier — it
@@ -94,12 +104,16 @@ const aiCapabilityIcons: Record<string, LucideIcon> = {
   'audit': FileClock,
 };
 
-const aiIntelligenceIcons: Record<string, LucideIcon> = Object.fromEntries(
+const aiIntelligenceIcons: Record<string, LucideIcon> = {
+  ...Object.fromEntries(
   AI_CAPABILITIES.flatMap((capability) => {
     const icon = aiCapabilityIcons[capability.slug];
     return icon ? [[capability.name, icon] as const] : [];
   }),
-);
+  ),
+  [ORCHESTRATION_MENU_LABEL]: Network,
+  [DEV_PILOT_MENU_LABEL]: Workflow,
+};
 
 /** Display text for menu entries whose lookup key (route/icon maps) is a different string. */
 const menuDisplayLabels: Record<string, string> = {
@@ -114,7 +128,7 @@ const menuDisplayLabels: Record<string, string> = {
   'Event Bus': 'Activity feed',
   'Version Docs': 'Version docs',
   'Add Process': 'Add process',
-  'Fields Configuration': 'Field settings',
+  'Fields Configuration': 'Data ingestion',
   'Mobile App Rights': 'Mobile app rights',
   'Role Access': 'Roles & access',
   'Platform Administration': 'Platform administration',
@@ -177,7 +191,7 @@ const platformSetupIcons: Record<string, LucideIcon> = {
   'Implementation': Rocket,
   'Onboarding': UserPlus,
   'Add Process': CirclePlus,
-  'Fields Configuration': SlidersHorizontal,
+  'Fields Configuration': Upload,
   'Group-wise Rights': ShieldCheck,
   'Individual Rights': UserPlus,
   'Role Access': ShieldCheck,
@@ -255,7 +269,9 @@ export default function Header({
     'Implementation': '/general/implementation_management',
     'Onboarding': '/general/onboarding',
     'Add Process': '/general/add_process',
-    'Fields Configuration': '/general/fields_configuration',
+    // The menu entry is now "Data ingestion" (Import data). Fields Configuration is
+    // reached from the "Field settings" button on that page.
+    'Fields Configuration': '/import-data',
     'Group-wise Rights': '/general/groupwise_rights',
     'Individual Rights': '/general/individual_rights',
     'Role Access': '/general/role_access',
@@ -294,9 +310,13 @@ export default function Header({
   // the shared console at /ai/<slug>, which explains what the capability is and
   // which of the three products use it. The two live routes below are unchanged
   // — they come from the registry rows for Agent Management and Conversational AI.
-  const aiIntelligenceRoutes: Record<string, string> = Object.fromEntries(
-    AI_CAPABILITIES.map((capability) => [capability.name, capabilityHref(capability)]),
-  );
+  const aiIntelligenceRoutes: Record<string, string> = {
+    ...Object.fromEntries(
+      AI_CAPABILITIES.map((capability) => [capability.name, capabilityHref(capability)]),
+    ),
+    [ORCHESTRATION_MENU_LABEL]: ORCHESTRATION_ROUTE,
+    [DEV_PILOT_MENU_LABEL]: DEV_PILOT_ROUTE,
+  };
 
   /**
    * The profile dropdown's two sections, in display order.
@@ -750,6 +770,8 @@ const logoUrl = (() => {
                               if (subItem === 'Document' && !documentsVisible) return null;
                               // Hiding the door, not locking it: Laravel refuses everyone but an Admin.
                               if (subItem === 'Role Access' && !canManageRoleAccess()) return null;
+                              // Same rule for the orchestration console: administrators only (the backend refuses everyone else).
+                              if ((subItem === ORCHESTRATION_MENU_LABEL || subItem === DEV_PILOT_MENU_LABEL) && !canManageRoleAccess()) return null;
 
                               const ItemIcon = group.icons[subItem];
                               const route = group.routes[subItem] || '/';

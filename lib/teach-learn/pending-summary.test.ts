@@ -11,6 +11,22 @@ describe('pendingSummary', () => {
     );
   });
 
+  it('counts queued and actively generating separately', () => {
+    assert.equal(
+      pendingSummary(4, 1, 0, [], 2),
+      'Generated and stored 1 of 4 background resource(s) in Classroom Resource. 2 queued, waiting for a worker to start. 1 still generating; each is stored automatically once it passes validation.'
+    );
+    const allQueued = pendingSummary(3, 0, 0, [], 3);
+    assert.match(allQueued, /3 queued, waiting for a worker to start\./);
+    assert.doesNotMatch(allQueued, /still generating/);
+  });
+
+  it('never reports more queued than unfinished', () => {
+    const text = pendingSummary(2, 1, 0, [], 5);
+    assert.match(text, /1 queued/);
+    assert.doesNotMatch(text, /still generating/);
+  });
+
   it('gives the final result with the failure reasons', () => {
     const text = pendingSummary(4, 3, 1, [{ label: 'Classroom Activity', reason: 'Activity "A": Write exactly 3 teacher steps.' }]);
     assert.match(text, /^Generated and stored 3 of 4/);

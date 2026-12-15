@@ -1,0 +1,8 @@
+{
+  "scenes": [
+    {"id": "s16", "sentences": [1, 2, 3]},
+    {"id": "s17", "sentences": [6]}
+  ],
+  "sceneGapMs": 500,
+  "sentenceGapMs": 350
+}

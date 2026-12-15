@@ -31,7 +31,7 @@ export const FEES_AI_STACK: AiStackModule = {
     reportCanPrint: 'the amounts come from the fee ledger itself rather than from a model.',
     groundedOn: 'the fee ledger and receipts above, which are the stronger ground of the two.',
     capabilityAgent:
-      'The Fees agents read the ledger, receipts and reminder history, and draft reminders. They cannot collect, cancel or send anything themselves.',
+      'The Fees agents read the ledger, receipts and reminder history, and draft reminders. They cannot collect or cancel anything. Only the Reminder Delivery Agent sends, and only a batch an administrator has approved.',
     capabilityWorkflow: 'A drafted reminder batch must be approved by a person before anything is sent.',
   },
 
@@ -45,9 +45,10 @@ export const FEES_AI_STACK: AiStackModule = {
     emptyNote: 'No fee records matched those filters, so no report was created.',
   },
 
-  // The three agents the Fees pipeline actually runs, in execution order. Names match the agents
+  // The five agents the Fees pipeline actually runs, in execution order. Names match the agents
   // registered for module "fees" (agt_fees_position_reader, agt_fees_evidence_analyst,
-  // agt_fees_reminder_drafter); `agentNames` hides every other agent in that module.
+  // agt_fees_reminder_drafter, agt_fees_reminder_delivery, agt_fees_summary_master); `agentNames`
+  // hides every other agent in that module (e.g. the legacy "Fees Master Autonomous Agent").
   presets: [
     {
       name: 'Fee position & arrears reader',
@@ -73,13 +74,35 @@ export const FEES_AI_STACK: AiStackModule = {
       instructions: 'Draft factual, courteous reminders from recorded balances only. Preview only; never send.',
       status: 'active',
     },
+    {
+      name: 'Reminder Delivery Agent',
+      description: 'Step 4 of the Fees pipeline. Sends the reminders an administrator approved, on the enabled channels only, retries what a provider could not reach, and records what the provider accepted. Sends nothing without that approval.',
+      module: FEES_MODULE,
+      tools_allowed: ['fees.send_reminders'],
+      instructions: 'Send only the exact batch an administrator approved. Report what the provider accepted, failed and skipped. Accepted is not delivered: call a message delivered only when the provider confirms it.',
+      status: 'active',
+    },
+    {
+      name: 'Automation Summary Agent',
+      description: 'Step 5 of the Fees pipeline. Closes each cycle with one summary: students analysed, eligible, excluded, reminders drafted, accepted by providers, confirmed delivered, failed, pending retries and whether approval is awaited. Changes nothing.',
+      module: FEES_MODULE,
+      tools_allowed: ['fees.reminder_history'],
+      instructions: 'Summarise only what the earlier agents returned. Do not turn accepted into delivered and do not estimate a count the run did not report.',
+      status: 'active',
+    },
   ],
 
-  agentNames: ['Fee position & arrears reader', 'Collection evidence & reminder history analyst', 'Fee reminder drafter (pipeline)'],
+  agentNames: [
+    'Fee position & arrears reader',
+    'Collection evidence & reminder history analyst',
+    'Fee reminder drafter (pipeline)',
+    'Reminder Delivery Agent',
+    'Automation Summary Agent',
+  ],
 
   boundAgent: null,
   noAgentReason:
-    'Fees runs its own sequential three-agent pipeline (arrears reader, evidence analyst, reminder drafter), shown above.',
+    'Fees runs its own sequential five-agent pipeline (arrears reader, evidence analyst, reminder drafter, reminder delivery, cycle summary), shown above.',
 
   operations: FEES_OPERATIONS,
 };

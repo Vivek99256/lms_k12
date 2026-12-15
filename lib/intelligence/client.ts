@@ -233,6 +233,15 @@ export function ask(
  * tell a user "this module answers from real data but opens no cases" rather than
  * silently rendering a shorter ladder.
  */
+/** Active Autonomous Development projects of the caller's institute (the backend scopes and authorises the request). */
+export function listAutonomousProjects(context: IntelligenceContext) {
+  return get<{ items: Array<{ id: number; project_key: string; name: string; default_repository_id: number | null }> }>(
+    context,
+    "/autonomous-dev/projects",
+    { status: "active", per_page: 100 }
+  );
+}
+
 export function listLifecycleModules(context: IntelligenceContext) {
   return get<{
     pipeline: string;
@@ -806,3 +815,577 @@ export function listAuditLogs(
     limit: options.limit,
   });
 }
+
+// ---- Orchestration (central AI orchestrator) --------------------------------
+
+export type FleetHealth =
+  | "running"
+  | "active"
+  | "idle"
+  | "stopped"
+  | "failing"
+  | "stalled"
+  | "unavailable";
+
+export type FleetAgent = {
+  agent_key: string;
+  name: string;
+  module: string;
+  product: string;
+  source: string;
+  depends_on: string[];
+  health: FleetHealth;
+  detail?: string | null;
+  automation?: Record<string, unknown>;
+  last_run?: Record<string, unknown> | null;
+  /** 'observe' = the orchestrator reports this agent's state but never runs it. */
+  run_mode?: 'observe' | string;
+  stack?: string;
+  outputs?: Record<string, unknown>;
+  purpose?: string;
+  /** How the agent is driven: its own module automation, the governed runner, read-only analytics, or the orchestrator. */
+  control?: 'module_automation' | 'governed_agent' | 'analytics' | 'orchestrator' | string;
+  /** The automation's own report of its current cycle. Absent/null = this automation does not report its stages. */
+  execution?: AgentExecution | null;
+  /** What recovery means for this agent now, from its own report, the worker and the supervisor's audit history. Null = nothing to recover. */
+  recovery?: AgentRecovery | null;
+};
+
+export type AgentRecovery = {
+  status: 'none' | 'required' | 'eligible' | 'verifying' | 'in_progress' | 'succeeded' | 'failed' | 'awaiting_admin';
+  /** The stage the automation stopped at or is stalled before. */
+  failed_stage?: string | null;
+  last_progress_at?: string | null;
+  /** The single action the backend considers valid and safe now, with what it will do. */
+  proposed?: { kind: 'resume' | 'start_worker' | 'clear_lease' | 'provide_input'; label: string; impact: string; environment: { os: string; where: string } | null } | null;
+  /** What the Orchestrator is currently checking or waiting for. */
+  checking?: string | null;
+  verification?: { state: 'verifying' | 'verified' | 'failed'; reason: string; checks: Array<{ name: string; ok: boolean | null }> } | null;
+  in_progress: boolean;
+  cause: string | null;
+  cause_label: string | null;
+  reason: string | null;
+  safe: boolean;
+  last_completed_stage: string | null;
+  action: string | null;
+  history: Array<{ at: string | null; by?: string; action: string | null; status: string | null; from_stage: number | null; stages_run: number[]; finished?: boolean; error: string | null }>;
+};
+
+export type AgentExecution = {
+  reported: boolean;
+  active_cycle: boolean;
+  running: boolean;
+  run_id: string | null;
+  stages: Array<{ step: number; name: string; status: 'completed' | 'running' | 'waiting' | 'failed' | 'interrupted'; duration_ms: number | null; finished_at: string | null; started_at?: string | null }>;
+  /** True only while a lease is fresh and no stage has been recorded yet. */
+  starting?: boolean;
+  /** A lease is held but no stage has been recorded for too long: not "running". */
+  stale_lease?: boolean;
+  /** The automation itself confirms a resume is executing right now. */
+  recovery_in_progress?: boolean;
+  /** Single-call sweeps: which standard/pass the agents are on. */
+  pass?: number | null;
+  total: number;
+  completed: number;
+  current_stage: number | null;
+  next_agent: string | null;
+  interrupted: boolean;
+  idle_seconds: number | null;
+  last_stage_at: string | null;
+  can_resume: boolean;
+  /** Set by single-call automations: they report only a whole-cycle result, never per-stage progress. */
+  opaque?: boolean;
+  stage_reporting?: boolean;
+  resume_note?: string;
+  started_at?: string | null;
+  /** A required answer the automation is waiting for from an Admin (e.g. the academic year). */
+  pending_input?: { field: string; question: string; why: string } | null;
+  /** A human approval this automation is held at (e.g. Fees delivery). Approving happens on the module's own screen. */
+  pending_approval?: { stage: number; agent: string; [k: string]: unknown } | null;
+  last_outcome?: {
+    status: string | null;
+    at: string | null;
+    error: string | null;
+    diagnosis: { cause: string; label: string; reason: string; auto: boolean; action: string; recoverable: boolean } | null;
+  } | null;
+  /** Opaque automations: the result of the last whole cycle, with the stages it returned. */
+  last_cycle?: {
+    status: string;
+    finished_at: string | null;
+    stages: Array<{ name: string; status: string }>;
+    completed: number;
+    total: number;
+    error: string | null;
+  } | null;
+};
+
+export type OrchestrationQueueItem = {
+  ticket: string;
+  request: string;
+  status: "queued" | "running" | "completed" | "failed" | "cancelled";
+  attempts: number;
+  run_reference: string | null;
+  error: string | null;
+  submitted_at: string;
+  started_at: string | null;
+  finished_at: string | null;
+};
+
+export type OrchestrationRequest = {
+  request?: string;
+  tasks?: Array<Record<string, unknown>>;
+  input?: Record<string, unknown>;
+  max_agents?: number;
+};
+
+/** Live state of every existing agent, read from the stores each one already writes to. */
+export function getAgentFleet(context: IntelligenceContext) {
+  return get<{
+    fleet: {
+      generated_at: string;
+      worker: { alive: boolean; pid: number | null; automations_active: number };
+      counts: Record<string, number>;
+      agents: FleetAgent[];
+    };
+    queue: Record<string, number>;
+  }>(context, "/orchestration/fleet");
+}
+
+/** Queue a request; the autonomous supervisor runs it. Returns at once with a ticket. */
+export function submitOrchestration(context: IntelligenceContext, body: OrchestrationRequest) {
+  return post<{ queued: OrchestrationQueueItem }>(context, "/orchestration/submit", body);
+}
+
+export function listOrchestrationQueue(context: IntelligenceContext, limit = 30) {
+  return get<{ counts: Record<string, number>; items: OrchestrationQueueItem[] }>(
+    context,
+    "/orchestration/queue",
+    { limit }
+  );
+}
+
+export function cancelOrchestration(context: IntelligenceContext, ticket: string) {
+  return post<{ queued: OrchestrationQueueItem }>(
+    context,
+    `/orchestration/queue/${encodeURIComponent(ticket)}/cancel`
+  );
+}
+
+/** Administrators only: start the supervisor tick now (in the background) instead of waiting for the scheduler. */
+export function runOrchestrationQueue(context: IntelligenceContext) {
+  return post<{ started: boolean }>(context, "/orchestration/queue/run");
+}
+
+export function listOrchestrationRuns(context: IntelligenceContext, limit = 30) {
+  return get<{ runs: Array<Record<string, unknown>> }>(context, "/orchestration/runs", { limit });
+}
+
+/** The persisted state of one orchestration run, with its token usage (what the chat's live view settles to). */
+export function getOrchestrationRun(context: IntelligenceContext, runReference: string) {
+  return get<{ run: Record<string, unknown>; usage?: Record<string, unknown> | null; neo4j_graph?: { knowledge_graph_used: boolean; nodes: Array<Record<string, unknown>>; edges: Array<Record<string, unknown>> } | null }>(
+    context,
+    `/orchestration/runs/${encodeURIComponent(runReference)}`
+  );
+}
+
+export type AutonomousAction = {
+  agent_key: string;
+  name: string;
+  health: string;
+  action: string;
+  run_reference?: string | null;
+  status?: string;
+  error?: string | null;
+};
+
+export type AutonomousEscalation = { agent_key: string; name: string; health: string; reason: string };
+
+export type AutonomousCycle = {
+  at: string;
+  observed: Record<string, number>;
+  actions: AutonomousAction[];
+  escalations: AutonomousEscalation[];
+};
+
+export type AutonomousState = {
+  active: boolean;
+  interval_seconds: number;
+  started_at: string | null;
+  started_by: unknown;
+  stopped_at: string | null;
+  next_run_at: string | null;
+  last_cycle_at: string | null;
+  cycles: number;
+  history: AutonomousCycle[];
+};
+
+export type AutonomousPreview = {
+  generated_at: string;
+  worker: { alive: boolean; pid: number | null; automations_active: number };
+  counts: { ok: number; would_run: number; would_repair: number; wait: number; escalate: number };
+  watching: Array<{
+    agent_key: string;
+    name: string;
+    module: string;
+    source: string;
+    health: FleetHealth;
+    plan: 'ok' | 'would_run' | 'would_repair' | 'wait' | 'escalate';
+    note: string | null;
+    last_cycle_at: string | null;
+    next_run_at: string | null;
+  }>;
+};
+
+/** Autonomous mode: whether the supervisor is watching and recovering agents on its own. `preview` is what the next cycle would do now. */
+export function getAutonomousMode(context: IntelligenceContext) {
+  return get<{ autonomous: AutonomousState; preview: AutonomousPreview | null; scheduler_enabled: boolean }>(context, "/orchestration/autonomous");
+}
+
+/** Admin only. */
+export function startAutonomousMode(context: IntelligenceContext, intervalSeconds?: number) {
+  return post<{ autonomous: AutonomousState; scheduler_enabled?: boolean }>(
+    context,
+    "/orchestration/autonomous/start",
+    intervalSeconds ? { interval_seconds: intervalSeconds } : {}
+  );
+}
+
+/** Admin only. */
+export function stopAutonomousMode(context: IntelligenceContext) {
+  return post<{ autonomous: AutonomousState; scheduler_enabled?: boolean }>(context, "/orchestration/autonomous/stop");
+}
+
+export type AgentRef = string | { agent_key: string; name?: string };
+
+export type AgentDetail = {
+  agent: FleetAgent;
+  capabilities: string[];
+  produces: string[];
+  tools: string[];
+  runs_agents: AgentRef[];
+  run_by_stacks: AgentRef[];
+  upstream: Array<{ agent_key: string; name: string }>;
+  downstream: Array<{ agent_key: string; name: string }>;
+  own_runs: Array<{
+    reference: string;
+    status: string;
+    label?: string | null;
+    started_at?: string | null;
+    duration_ms?: number | null;
+    error?: string | null;
+  }>;
+  orchestration_tasks: Array<{
+    run_reference: string;
+    task_id: string;
+    status: string;
+    summary?: string | null;
+    error?: string | null;
+    attempts?: number;
+    depends_on?: string[];
+    started_at?: string | null;
+    duration_ms?: number | null;
+  }>;
+  recovery: Array<{
+    at: string;
+    kind: 'recovery_run' | 'escalated' | 'health_change' | string;
+    status?: string | null;
+    run_reference?: string | null;
+    note?: string | null;
+  }>;
+};
+
+/** Everything the orchestrator knows about one agent. 404 when it is not in your scope. */
+export function getAgentDetail(context: IntelligenceContext, agentKey: string) {
+  return get<{ detail: AgentDetail }>(context, `/orchestration/agent-detail/${encodeURIComponent(agentKey)}`);
+}
+
+export type WorkflowRef = { agent_key: string; name: string; module?: string | null };
+
+export type WorkflowInternalAgent = {
+  order: number | null;
+  name: string;
+  agent_id: string | null;
+  purpose: string | null;
+  tasks: string[];
+  receives: string | null;
+  produces: string | null;
+  stored: string | null;
+  passes_to: string | null;
+  tables: string[];
+  validation: string[];
+  safeguards: string[];
+};
+
+export type WorkflowEntry = {
+  agent_key: string;
+  name: string;
+  source: string;
+  control: 'module_automation' | 'governed_agent' | 'analytics' | 'orchestrator' | string;
+  health: FleetHealth;
+  detail: string | null;
+  available: boolean;
+  automation: Record<string, unknown> | null;
+  outputs: Record<string, unknown> | null;
+  last_run: Record<string, unknown> | null;
+  responsibility: string;
+  capabilities: string[];
+  why_here: string;
+  receives: string;
+  on_completion: string;
+  stores: Array<{ what: string; where: string }>;
+  orchestrator_role: string;
+  depends_on: WorkflowRef[];
+  feeds: WorkflowRef[];
+  runs_agents: WorkflowRef[];
+  run_by_stacks: WorkflowRef[];
+  internal_agents: WorkflowInternalAgent[];
+  activity: Array<{
+    agent_key: string;
+    runs: number;
+    cases_opened: number;
+    recommendations_drafted: number;
+    last_run_at: string | null;
+    by_trigger: Record<string, number>;
+  }>;
+};
+
+export type ModuleWorkflow = {
+  module: string;
+  product: string;
+  counts: Record<string, number>;
+  governed: WorkflowEntry[];
+  automations: WorkflowEntry[];
+  flow: Array<{ from: string; from_name: string; to: string; to_name: string; kind: 'dependency' | 'runs' | 'step' | string; external: boolean; pipeline?: string }>;
+  related: Array<{ direction: 'upstream' | 'downstream'; agent_key: string; name: string; module: string; with: string }>;
+};
+
+/** One module's complete agent workflow: who is assigned, why, how each is driven, dependencies and outputs. */
+export function getModuleWorkflow(context: IntelligenceContext, module: string, product = 'k12') {
+  return get<{ workflow: ModuleWorkflow }>(context, `/orchestration/module-workflow/${encodeURIComponent(module)}`, { product });
+}
+
+/**
+ * Resume a run that stopped (partial, failed, or waiting on a person). The backend runs only the tasks that did
+ * not finish; it refuses a run outside the caller's institute, and one the caller neither started nor administers.
+ */
+export function resumeOrchestrationRun(context: IntelligenceContext, runReference: string) {
+  return post<{ run: Record<string, unknown> }>(
+    context,
+    `/orchestration/runs/${encodeURIComponent(runReference)}/resume`,
+    {}
+  );
+}
+
+/**
+ * Answer the question a paused task asked (administrators only). The server stores the answer against that run and
+ * task, then resumes the run from its checkpoint: finished stages are kept and the waiting agent continues.
+ */
+export function answerOrchestrationRun(
+  context: IntelligenceContext,
+  runReference: string,
+  body: { task_id: string; field: string; value: string }
+) {
+  return post<{ run: Record<string, unknown> }>(
+    context,
+    `/orchestration/runs/${encodeURIComponent(runReference)}/answer`,
+    body
+  );
+}
+
+/**
+ * Answer a question an automation raised (administrators only). The answer is saved into the automation's own options and its
+ * next scheduled cycle becomes due; nothing is run from here.
+ */
+export function answerAutomationInput(
+  context: IntelligenceContext,
+  body: { agent_key: string; field: string; value: string }
+) {
+  return post<{ result: Record<string, unknown> }>(context, "/orchestration/automations/answer", body);
+}
+
+/**
+ * Administrator-pressed recovery of one existing automation: continue a cut-off cycle from its last finished stage, or start the
+ * existing pipeline worker. The press is the approval; the server decides which single safe step applies.
+ */
+export function recoverAutomation(context: IntelligenceContext, body: { agent_key: string }) {
+  return post<{ result: { action: 'resume' | 'start_worker' | 'clear_lease' | 'none'; done: boolean; reason: string } }>(context, "/orchestration/automations/recover", body);
+}
+
+// ---- Autonomous Development: automation for a module that has no agents (administrators only) -----------------
+
+export type ModuleOption = { module: string; label: string; has_agents: boolean; agents: Array<{ agent_key: string; name: string; generated: boolean }> };
+export type BlueprintAgent = {
+  key: string; role: string; name: string; responsibility: string; reads: string[]; writes: string[]; requires: string[]; produces: string[];
+  depends_on: string[]; approval: boolean; on_failure: string; status: 'proposed' | string;
+};
+export type ValidationCheck = { check: string; passed: boolean; detail: string };
+export type SandboxScenario = { scenario: string; passed: boolean; detail: string };
+export type ModuleAutomationProposal = {
+  id: string; module: string; status: 'proposed' | 'rejected' | 'tested' | 'approved' | 'active';
+  created_at: string;
+  blueprint: {
+    mode: 'generate' | 'reuse_existing' | 'blocked'; instruction: string; notes: string[]; agents: BlueprintAgent[];
+    reused_agents: Array<{ agent_key: string; name: string; covers: string[]; status: string }>;
+    output_target: { table: string } | null;
+  };
+  validation: { valid: boolean; errors: string[]; checks: ValidationCheck[] };
+  analysis: {
+    routes_found: number; controllers: string[]; tenant_isolated: boolean; unresolved_tables: string[];
+    tables: Array<{ name: string; access: string; tenant_column: string | null }>;
+    manual_workflow: { views: number; mutations: number };
+    existing_agents: Array<{ agent_key: string; name: string }>;
+  };
+  test: { passed: boolean; scenarios: SandboxScenario[]; isolation: string; tested_at: string } | null;
+};
+
+export const listAutomationModules = (c: IntelligenceContext) => get<ModuleOption[]>(c, "/autonomous-dev/module-automation/modules");
+export type ModuleAdvice = {
+  module: string;
+  /** True when the language model wrote the description and suggestions; false when they were built by rule from the same facts. */
+  ai_used: boolean;
+  summary: string;
+  screens: { routes: number; views: number; changes: number; controllers: string[]; sample: Array<{ method: string; uri: string }> };
+  data: Array<{ name: string; columns: string[]; access: 'read' | 'write' | 'read_write' | string; tenant_column: string | null }>;
+  manual_steps: string[];
+  suggestions: Array<{ title: string; why: string; prompt: string }>;
+  tenant_isolated: boolean;
+  unresolved_tables: string[];
+  existing_agents: Array<{ agent_key: string; name: string; purpose: string }>;
+  buildable: boolean;
+  note: string | null;
+};
+/** How the module works today and what an automation could do. Reads and describes only; nothing is stored. */
+export const adviseModuleAutomation = (c: IntelligenceContext, body: { module: string }) => post<ModuleAdvice>(c, "/autonomous-dev/module-automation/advise", body);
+export const analyzeModuleForAutomation = (c: IntelligenceContext, body: { module: string; instruction: string }) =>
+  post<ModuleAutomationProposal>(c, "/autonomous-dev/module-automation/analyze", body);
+export const testModuleAutomation = (c: IntelligenceContext, id: string) => post<ModuleAutomationProposal>(c, `/autonomous-dev/module-automation/${encodeURIComponent(id)}/test`, {});
+export const approveModuleAutomation = (c: IntelligenceContext, id: string) => post<ModuleAutomationProposal>(c, `/autonomous-dev/module-automation/${encodeURIComponent(id)}/approve`, {});
+export const activateModuleAutomation = (c: IntelligenceContext, id: string) => post<ModuleAutomationProposal>(c, `/autonomous-dev/module-automation/${encodeURIComponent(id)}/activate`, {});
+export const startModuleAutomation = (c: IntelligenceContext, id: string) => post<{ run: Record<string, unknown> }>(c, `/autonomous-dev/module-automation/${encodeURIComponent(id)}/start`, {});
+/** Approve exactly the draft a generated automation prepared; the waiting run then continues from its checkpoint. */
+export const approveGeneratedDraft = (c: IntelligenceContext, body: { module: string; fingerprint: string; run_reference: string }) =>
+  post<{ run: Record<string, unknown> }>(c, "/autonomous-dev/module-automation/draft-approval", body);
+
+// ---- Autonomous Development pilot (sandboxed, approval-gated; administrators only) ------------------------------
+
+export type DevPilotApprovalRecord = import("./dev-pilot").DevApproval;
+
+/** Start a sandboxed run. Returns when the run finishes or pauses at an approval. 409 means the pilot is switched off. */
+export function startDevPilot(context: IntelligenceContext, requirement: string) {
+  return post<{ workspace: string; run: Record<string, unknown>; approvals: DevPilotApprovalRecord[] }>(
+    context,
+    "/dev-pilot/start",
+    { requirement }
+  );
+}
+
+export function getDevPilotWorkspace(context: IntelligenceContext, workspace: string) {
+  return get<{ workspace: string; files: unknown[]; approvals: DevPilotApprovalRecord[]; audit: Array<Record<string, unknown>> }>(
+    context,
+    `/dev-pilot/${encodeURIComponent(workspace)}`
+  );
+}
+
+/** Approve or reject one approval. Does not continue the run; call resumeOrchestrationRun afterwards. */
+export function decideDevPilotApproval(
+  context: IntelligenceContext,
+  workspace: string,
+  approvalId: string,
+  decision: "approve" | "reject",
+  note?: string
+) {
+  return post<{ approval: DevPilotApprovalRecord }>(
+    context,
+    `/dev-pilot/${encodeURIComponent(workspace)}/approvals/${encodeURIComponent(approvalId)}`,
+    { decision, ...(note ? { note } : {}) }
+  );
+}
+
+// ---- Autonomous Development: the 32 endpoints of the backend API reference ---------------------------------------------
+// Base: /api/ai/autonomous-dev. Administrators only; the institute comes from the token / X-MCP-Institute-Id, never the body.
+
+export type DevPage<T> = { items: T[]; meta: { page: number; per_page: number; total: number; last_page: number } };
+export type DevRow = Record<string, unknown> & { id: number };
+export type DevPhase = 'draft' | 'analysing' | 'awaiting_clarification' | 'analysed' | 'awaiting_plan_approval' | 'plan_rejected' | 'awaiting_approval' | 'executing' | 'blocked' | 'done' | 'cancelled';
+export type DevProgress = {
+  requirement: { id: number; reference: string; title: string; status: string; workflow_run_reference: string | null; workspace_key: string | null };
+  phase: DevPhase;
+  questions: string[];
+  tasks: { total: number; by_status: Record<string, number> | [] };
+  pending_approvals: Array<{ id: number; subject_type: string; subject_id: number; kind: string; summary: string }>;
+  startable: string[];
+  stuck: Array<{ reference: string; title: string; status: string; reason: string }>;
+};
+export type DevLiveFile = { path: string; repo?: 'backend' | 'frontend'; status: 'new' | 'modified'; bytes: number; blocked: boolean; reason: string | null; diff: string };
+export type DevLiveChanges = { requirement: { id: number; reference: string }; live_apply_enabled: boolean; files: DevLiveFile[] };
+export type DevLiveApplied = { applied: string[]; backup: string; restore_hint: string };
+export type DevGitRepo = { name: string; kind: 'backend' | 'frontend'; branch: string | null; remote: string | null; blocked: string | null; note?: string | null; push_only?: boolean; done?: boolean; files: Array<{ path: string; state: 'new' | 'modified' | 'already committed' | 'committed, not pushed' }> };
+export type DevGitPlan = { enabled: boolean; repositories: DevGitRepo[] };
+export type DevGitPublished = { repositories: Array<{ name: string; branch: string | null; files: string[]; commit: string | null; pushed: boolean; error: string | null }> };
+export type DevMigration = { path: string; tables: string[]; columns: string[]; blocked: boolean; reason: string | null; source: string };
+export type DevMigrations = { enabled: boolean; warning: string; migrations: DevMigration[] };
+export type DevMigrationRan = { ran: Array<{ path: string; output: string }>; backup: string; undo_hint: string };
+export type DevRun = { run: { run_reference: string; status: string; summary: string; duration_ms: number; resumes: number; steps: Array<{ task_id: string; agent_key: string; status: string; summary: string; error: string | null }> }; progress: DevProgress };
+export type DevTaskInput = {
+  title: string; task_type: 'analysis' | 'coding' | 'testing' | 'review' | 'integration'; description?: string | null; priority?: number; priority_score?: number;
+  estimate?: string | null; implementation_steps?: string[]; affected_files?: string[]; requires_approval?: boolean; story_id?: number | null; sort_order?: number; parent_task_id?: number;
+};
+export type DevRepositoryInput = { name: string; provider?: 'sandbox_seed' | 'github'; seed_path?: string; remote_url?: string; default_branch?: string; stack?: string[]; test_command?: string[] };
+
+function patchDev<T>(context: IntelligenceContext, path: string, body: Record<string, unknown>) {
+  return request<T>(context, path, { method: 'PATCH', body: JSON.stringify(body) });
+}
+function deleteDev<T>(context: IntelligenceContext, path: string) {
+  return request<T>(context, path, { method: 'DELETE' });
+}
+function postDev<T>(context: IntelligenceContext, path: string, body?: Record<string, unknown>) {
+  return request<T>(context, path, { method: 'POST', ...(body ? { body: JSON.stringify(body) } : {}) });
+}
+const dev = (path: string) => `/autonomous-dev${path}`;
+
+export const autonomousDev = {
+  // Contract and agents (2)
+  workflow: (c: IntelligenceContext) => get<Record<string, unknown>>(c, dev('/workflow')),
+  agents: (c: IntelligenceContext) => get<Array<{ agent_key: string; role: string; registered: boolean; available: boolean; name: string; reason: string | null }>>(c, dev('/agents')),
+  // Projects and repositories (10; POST /projects/{id}/requirements is under requirements)
+  listProjects: (c: IntelligenceContext, q: { status?: 'active' | 'archived'; page?: number; per_page?: number } = {}) => get<DevPage<DevRow>>(c, dev('/projects'), q),
+  createProject: (c: IntelligenceContext, body: { project_key: string; name: string; description?: string | null; settings?: Record<string, unknown> | null }) => postDev<DevRow>(c, dev('/projects'), body),
+  getProject: (c: IntelligenceContext, id: number) => get<DevRow & { repositories: DevRow[] }>(c, dev(`/projects/${id}`)),
+  updateProject: (c: IntelligenceContext, id: number, body: { name?: string; description?: string | null; settings?: Record<string, unknown> | null; status?: 'active' | 'archived'; default_repository_id?: number | null }) => patchDev<DevRow>(c, dev(`/projects/${id}`), body),
+  deleteProject: (c: IntelligenceContext, id: number) => deleteDev<null>(c, dev(`/projects/${id}`)),
+  listRepositories: (c: IntelligenceContext, project: number) => get<DevRow[]>(c, dev(`/projects/${project}/repositories`)),
+  addRepository: (c: IntelligenceContext, project: number, body: DevRepositoryInput) => postDev<DevRow>(c, dev(`/projects/${project}/repositories`), body),
+  getRepository: (c: IntelligenceContext, id: number) => get<DevRow>(c, dev(`/repositories/${id}`)),
+  updateRepository: (c: IntelligenceContext, id: number, body: Partial<DevRepositoryInput>) => patchDev<DevRow>(c, dev(`/repositories/${id}`), body),
+  // Requirements and the workflow (9)
+  createRequirement: (c: IntelligenceContext, project: number, body: { title: string; body: string; type?: 'functional' | 'technical'; priority?: number; repository_id?: number | null }) => postDev<DevRow>(c, dev(`/projects/${project}/requirements`), body),
+  listRequirements: (c: IntelligenceContext, q: { project_id?: number; status?: string; page?: number; per_page?: number } = {}) => get<DevPage<DevRow>>(c, dev('/requirements'), q),
+  getRequirement: (c: IntelligenceContext, id: number) => get<DevRow & { user_stories: DevRow[] }>(c, dev(`/requirements/${id}`)),
+  answerClarifications: (c: IntelligenceContext, id: number, answers: string[]) => postDev<DevProgress>(c, dev(`/requirements/${id}/clarifications`), { answers }),
+  startRequirement: (c: IntelligenceContext, id: number) => postDev<DevRun>(c, dev(`/requirements/${id}/start`)),
+  advanceRequirement: (c: IntelligenceContext, id: number) => postDev<DevRun>(c, dev(`/requirements/${id}/advance`)),
+  requirementProgress: (c: IntelligenceContext, id: number) => get<DevProgress>(c, dev(`/requirements/${id}/progress`)),
+  createModuleRequirement: (c: IntelligenceContext, body: { title: string; body: string; target: { module: string; label?: string; href?: string }; source?: { module: string; label?: string; href?: string } | null }) => postDev<DevRow>(c, dev('/module-requirements'), body),
+  migrations: (c: IntelligenceContext, id: number) => get<DevMigrations>(c, dev(`/requirements/${id}/migrations`)),
+  applyMigrations: (c: IntelligenceContext, id: number, files: string[]) => postDev<DevMigrationRan>(c, dev(`/requirements/${id}/apply-migrations`), { files, confirm: true }),
+  liveChanges: (c: IntelligenceContext, id: number) => get<DevLiveChanges>(c, dev(`/requirements/${id}/live-changes`)),
+  applyLive: (c: IntelligenceContext, id: number, files: string[]) => postDev<DevLiveApplied>(c, dev(`/requirements/${id}/apply-live`), { files }),
+  publishPreview: (c: IntelligenceContext, id: number) => get<DevGitPlan>(c, dev(`/requirements/${id}/publish-preview`)),
+  publishToGit: (c: IntelligenceContext, id: number) => postDev<DevGitPublished>(c, dev(`/requirements/${id}/publish`), { confirm: true }),
+  cancelRequirement: (c: IntelligenceContext, id: number) => postDev<DevRow>(c, dev(`/requirements/${id}/cancel`)),
+  requirementTasks: (c: IntelligenceContext, id: number) => get<DevRow[]>(c, dev(`/requirements/${id}/tasks`)),
+  // Tasks, dependencies, assignments and executions (8; POST /requirements/{id}/tasks included)
+  createTask: (c: IntelligenceContext, requirement: number, body: DevTaskInput) => postDev<DevRow>(c, dev(`/requirements/${requirement}/tasks`), body),
+  getTask: (c: IntelligenceContext, id: number) => get<DevRow>(c, dev(`/tasks/${id}`)),
+  updateTask: (c: IntelligenceContext, id: number, body: Partial<Omit<DevTaskInput, 'task_type' | 'parent_task_id'>>) => patchDev<DevRow>(c, dev(`/tasks/${id}`), body),
+  setTaskStatus: (c: IntelligenceContext, id: number, status: 'ready' | 'pending' | 'blocked' | 'cancelled') => postDev<DevRow>(c, dev(`/tasks/${id}/status`), { status }),
+  addDependency: (c: IntelligenceContext, id: number, dependsOn: number) => postDev<DevRow>(c, dev(`/tasks/${id}/dependencies`), { depends_on_task_id: dependsOn }),
+  removeDependency: (c: IntelligenceContext, id: number, dependsOn: number) => deleteDev<null>(c, dev(`/tasks/${id}/dependencies/${dependsOn}`)),
+  assignAgent: (c: IntelligenceContext, id: number, body: { agent_key?: string; reason?: string } = {}) => postDev<DevRow>(c, dev(`/tasks/${id}/assignment`), body),
+  releaseAgent: (c: IntelligenceContext, id: number) => deleteDev<null>(c, dev(`/tasks/${id}/assignment`)),
+  taskExecutions: (c: IntelligenceContext, id: number) => get<DevRow[]>(c, dev(`/tasks/${id}/executions`)),
+  // Approvals (3)
+  listApprovals: (c: IntelligenceContext, q: { status?: 'pending' | 'approved' | 'rejected'; subject_type?: string; page?: number; per_page?: number } = {}) => get<DevPage<DevRow>>(c, dev('/approvals'), q),
+  getApproval: (c: IntelligenceContext, id: number) => get<DevRow>(c, dev(`/approvals/${id}`)),
+  decideApproval: (c: IntelligenceContext, id: number, decision: 'approve' | 'reject', note?: string | null) => postDev<DevRow>(c, dev(`/approvals/${id}/decision`), { decision, ...(note ? { note } : {}) }),
+};

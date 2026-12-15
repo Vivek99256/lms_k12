@@ -3,6 +3,8 @@ export interface PendingProgress {
   total: number;
   stored: number;
   failed: number;
+  /** Of the unfinished ones, how many are still waiting for a worker (the rest are being generated). */
+  queued?: number;
   /** The screen stopped asking after its long wait; whatever is still unresolved is not counted as stored. */
   gaveUp?: boolean;
   /** One entry per failed item: what it was and why it was not stored. */
@@ -19,9 +21,19 @@ const MAX_REASON = 180;
  * The sentence the AI Stack execution summary uses for the resources started in the background, from what the server says has
  * really been stored so far. It never claims more than that, and once an item has failed it says which one and why.
  */
-export function pendingSummary(total: number, stored: number, failed: number, failures: { label: string; reason: string }[] = []): string {
-  const running = Math.max(0, total - stored - failed);
+export function pendingSummary(
+  total: number,
+  stored: number,
+  failed: number,
+  failures: { label: string; reason: string }[] = [],
+  queued = 0
+): string {
+  const unfinished = Math.max(0, total - stored - failed);
+  // Queued = waiting for a worker; generating = a worker has it. Never more queued than unfinished.
+  const waiting = Math.min(Math.max(0, queued), unfinished);
+  const running = unfinished - waiting;
   const parts = [`Generated and stored ${stored} of ${total} background resource(s) in Classroom Resource.`];
+  if (waiting > 0) parts.push(`${waiting} queued, waiting for a worker to start.`);
   if (running > 0) parts.push(`${running} still generating; each is stored automatically once it passes validation.`);
   if (failed > 0) {
     parts.push(`${failed} could not be stored.`);

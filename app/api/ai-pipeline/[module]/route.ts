@@ -1,7 +1,9 @@
 import { type NextRequest, NextResponse } from 'next/server';
+import { PIPELINE_RUN_MODULES } from '@/lib/agents/pipeline-modules';
 import { getAgentStore } from '@/lib/agents/store';
 import { readRequestSession } from '@/lib/agents/acting-user';
-import { ensureClockSafeMcpToken, mintMcpToken } from '@/lib/security/session-token';
+import { ensureClockSafeMcpToken } from '@/lib/security/session-token';
+import { resolveBackendBaseUrl } from '@/lib/security/trusted-backend';
 
 /**
  * Proxy for the Users and Attendance sequential agent pipelines
@@ -20,9 +22,19 @@ export const dynamic = 'force-dynamic';
 const MODULES: Record<string, { agentModule: string; label: string }> = {
   users: { agentModule: 'user', label: 'Users' },
   attendance: { agentModule: 'attendance', label: 'Attendance' },
+  fees: { agentModule: 'fees', label: 'Fees' },
+  exam: { agentModule: 'exam', label: 'Exam' },
+  exam_assessment: { agentModule: 'exam_assessment', label: 'Exam & Assessment' },
+  timetable: { agentModule: 'timetable', label: 'Time Table' },
+  admission: { agentModule: 'admissions', label: 'Admission' },
+  transport: { agentModule: 'transportation', label: 'Transport' },
+  inventory: { agentModule: 'inventory', label: 'Inventory' },
 };
 
-function backendBaseUrl(request: NextRequest): string {
+/** Backend route segment per module: Fees and Exam keep their older bespoke routes at /fees/agent and /exam-assessment/agent. */
+const BACKEND_SEGMENT: Record<string, string> = { fees: 'fees-flow', exam: 'exam-flow', exam_assessment: 'exam-assessment-flow', admission: 'admission-flow', transport: 'transport-flow', inventory: 'inventory-flow' };
+
+function untrustedBackendBaseUrl(request: NextRequest): string {
   const reqHost = request.headers.get('x-laravel-base-url') || request.headers.get('x-backend-url');
   if (reqHost && !reqHost.includes('erp.triz.co.in')) return reqHost.trim().replace(/\/$/, '');
   if (process.env.NODE_ENV !== 'production' || process.env.NEXT_PUBLIC_APP_ENV === 'development') {
@@ -34,20 +46,23 @@ function backendBaseUrl(request: NextRequest): string {
   return 'https://dev.triz.co.in';
 }
 
-function jwtUserId(raw: string | null): number {
-  try {
-    const part = (raw ?? '').replace(/^Bearer\s+/i, '').trim().split('.')[1];
-    const payload = JSON.parse(Buffer.from(part, 'base64url').toString('utf8'));
-    return Number(payload.id || payload.user_id || 1);
-  } catch {
-    return 1;
-  }
+// The host above comes from a caller-controlled header and the caller's own login token is relayed to it, so only a
+// backend this deployment is configured for is ever used (lib/security/trusted-backend.ts).
+function backendBaseUrl(request: NextRequest): string {
+  return resolveBackendBaseUrl(untrustedBackendBaseUrl(request), 'https://dev.triz.co.in');
 }
 
 async function forward(request: NextRequest, module: string, path: string, method: 'GET' | 'POST', body?: unknown) {
   const instituteId = request.headers.get('x-mcp-institute-id') || request.headers.get('x-sub-institute-id') || '';
   const incoming = request.headers.get('authorization')?.trim() || request.headers.get('x-laravel-token')?.trim();
-  const url = `${backendBaseUrl(request)}/api/ai/${module}/agent/${path}`;
+  const url = `${backendBaseUrl(request)}/api/ai/${BACKEND_SEGMENT[module] ?? module}/agent/${path}`;
+
+  // Only a genuine, signature-verified session is forwarded. There is no institute default and no replacement
+  // credential: a request without a valid session is refused here, and the backend decides what that user may do.
+  const token = ensureClockSafeMcpToken(incoming);
+  if (!token) {
+    return { upstream: new Response(null, { status: 401 }), json: { success: false, message: 'Sign in again: this request carries no valid session.' } };
+  }
 
   const send = (token: string) =>
     fetch(url, {
@@ -60,15 +75,23 @@ async function forward(request: NextRequest, module: string, path: string, metho
       },
       body: method === 'POST' ? JSON.stringify(body ?? {}) : undefined,
       cache: 'no-store',
+      signal: AbortSignal.timeout(method === 'GET' ? 45_000 : 280_000),
     });
 
-  let upstream = await send(ensureClockSafeMcpToken(incoming, instituteId || '1'));
-  if (upstream.status === 401) {
-    upstream = await send(mintMcpToken({ id: jwtUserId(incoming ?? null), sub_institute_id: instituteId || '1', is_admin: 2 }));
+  let upstream: Response;
+  try {
+    upstream = await send(token);
+  } catch (err) {
+    if (method !== 'GET') throw err;
+    await new Promise((resolve) => setTimeout(resolve, 250));
+    upstream = await send(token);
   }
   const json = await upstream.json().catch(() => ({ success: false, message: 'Upstream returned invalid JSON' }));
   return { upstream, json };
 }
+
+/** An agent step may generate questions with the AI provider: allow it the time. */
+export const maxDuration = 300;
 
 type Ctx = { params: Promise<{ module: string }> };
 
@@ -78,9 +101,9 @@ export async function GET(request: NextRequest, { params }: Ctx) {
 
   try {
     const requested = request.nextUrl.searchParams.get('action');
-    const action = requested === 'eso' ? 'eso' : requested === 'outputs' ? 'outputs' : 'state';
+    const action = requested === 'eso' ? 'eso' : requested === 'outputs' ? 'outputs' : requested === 'run' ? 'run' : requested === 'actions' ? 'actions' : requested === 'queue-state' ? 'queue' : 'state';
     const qs = new URLSearchParams();
-    for (const key of ['academic_year', 'limit']) {
+    for (const key of ['academic_year', 'limit', 'run_id', 'status']) {
       const v = request.nextUrl.searchParams.get(key);
       if (v) qs.set(key, v);
     }
@@ -103,13 +126,15 @@ export async function POST(request: NextRequest, { params }: Ctx) {
   try {
     const body = await request.json().catch(() => ({}));
     const requested = request.nextUrl.searchParams.get('action');
-    const path = requested === 'start' || requested === 'stop' || requested === 'interval' ? requested : 'pipeline';
+    const path = requested === 'start' || requested === 'stop' || requested === 'interval' ? requested : requested === 'decide-action' ? 'actions/decide' : requested === 'queue-start' ? 'queue/start' : requested === 'queue-stop' ? 'queue/stop' : requested === 'queue-approve' ? 'queue/approve' : 'pipeline';
     const { upstream, json } = await forward(request, module, path, 'POST', body);
     if (path !== 'pipeline') return NextResponse.json(json, { status: upstream.status });
 
     // Same as the Fees proxy: each step the backend ran is also entered in the Agent Management run store, so the
     // Run Log and Analysis tabs show it beside every other agent. The authoritative record stays in ai_audit_logs.
-    if (upstream.ok || upstream.status === 422) {
+    // Time Table's run log is read from the backend's own execution records (they include cycles no browser drove),
+    // so a second, browser-only copy here would only duplicate it.
+    if ((upstream.ok || upstream.status === 422) && !PIPELINE_RUN_MODULES[meta.agentModule]) {
       try {
         const session = readRequestSession(request);
         const step = json.data?.report?.step_result ?? json.errors?.details?.step_result;
@@ -130,7 +155,22 @@ export async function POST(request: NextRequest, { params }: Ctx) {
             trigger: 'pipeline',
             input: { tool: String(step.tool ?? ''), arguments: (step.input as Record<string, unknown>) ?? {} },
             status: step.status === 'success' ? 'success' : 'failure',
-            output: { tool: String(step.tool ?? ''), result: { summary: step.output_summary, pipeline_step: step.step, records: step.records } },
+            output: {
+              tool: String(step.tool ?? ''),
+              result: {
+                summary: step.output_summary,
+                pipeline_step: step.step,
+                records: step.records,
+                metrics: step.metrics,
+                findings: step.findings,
+                sources: step.sources,
+                handoff_received: step.received?.message ?? null,
+                handoff_to_next: step.passed_to_next?.message ?? null,
+                gate: step.gate_score,
+                actions: Array.isArray(step.actions) ? step.actions.map((a: { type: string; tool: string; rows?: number | null; pattern?: string; duration_ms: number; success: boolean }) => ({ type: a.type, tool: a.tool, rows: a.rows ?? null, pattern: a.pattern ?? null, duration_ms: a.duration_ms, success: a.success })) : [],
+                tables: Array.isArray(step.tables) ? step.tables.map((t: { key: string; title: string; total: number; rows: unknown[] }) => ({ key: t.key, title: t.title, total: t.total, sample: t.rows.slice(0, 20) })) : [],
+              },
+            },
             tools_used: [String(step.tool ?? '')],
             error: step.status === 'success' ? null : `${step.gate ?? 'Gate'} did not pass`,
             finished_at: now.toISOString(),

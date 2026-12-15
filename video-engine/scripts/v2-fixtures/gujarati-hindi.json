@@ -1,0 +1,20 @@
+{
+  "about": "Long Gujarati and Hindi narration: word highlight, paging of long lines, no clipping. A chart with Gujarati labels above a typeset expression.",
+  "lang": "gu-IN",
+  "narration": [
+    {"text": "આપણે ભાગાકારની રીતે અપૂર્ણાંકોને સમાન ભાગોમાં વહેંચીને દરેક ભાગનું મૂલ્ય શોધીએ છીએ અને પછી જવાબ ચકાસીએ છીએ", "start": 0.8, "end": 8.5, "cues": [{"id": "chart", "tokenIndex": 2}]},
+    {"text": "हम अपूर्णांकों को बराबर भागों में बांटते हैं और फिर हर भाग का मान निकालकर उत्तर की जांच करते हैं", "start": 9.4, "end": 15.5, "cues": [{"id": "sum", "tokenIndex": 4}]}
+  ],
+  "tailSeconds": 1.5,
+  "scene": {
+    "version": 2,
+    "layout": {"preset": "stack"},
+    "background": "plain",
+    "captions": "word",
+    "lang": "gu-IN",
+    "panels": [
+      {"id": "chart", "component": "diagrams.chart", "region": "top", "params": {"kind": "bar", "title": "ગુણ", "categories": ["પ્રથમ", "બીજી", "ત્રીજી"], "series": [{"name": "વર્ગ", "values": [62, 71, 80]}]}, "enter": {"cue": "chart"}},
+      {"id": "sum", "component": "maths.typeset", "region": "bottom", "params": {"expr": "1/2 + 1/4 = 3/4"}, "enter": {"cue": "sum"}, "transition": {"type": "scale", "ms": 500}}
+    ]
+  }
+}

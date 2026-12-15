@@ -59,6 +59,7 @@ export const TEACHER_CONTENT_LIBRARY_TABS = [
   'Presentations',
   'Teacher training',
   'Interactive',
+  'Video Generation',
 ] as const;
 
 /** Any tab either lane can show. */
@@ -355,17 +356,18 @@ export function contentMatchesTab(item: ChapterContentItem, tab: string): boolea
       return item.type === 'Lesson plan';
     case 'My course':
       return item.type === 'My course';
-    // The Teacher Workspace tab for the bulk 'Teacher Training' category. It
-    // deliberately also catches the 4 'Teacher training presentation' rows, so
-    // no teacher-training row is unreachable from this lane.
+    // Teacher-training-specific content only. Teacher training presentations belong to 'Presentations' (above), so they
+    // are not repeated here; every one of them is still reachable from that tab.
     case 'Teacher training':
-      return item.type === 'Teacher training' || item.type === 'Teacher training presentation';
+      return item.type === 'Teacher training';
     case 'Interactive':
       return item.type === 'Interactive';
     case 'Prayogshala':
       return item.type === 'Prayogshala';
     case 'Vocabulary cards':
       return item.type === 'Vocabulary cards';
+    case 'Video Generation':
+      return false;
     default:
       return true;
   }
@@ -407,7 +409,12 @@ export function itemsForActiveLane(
   options: { lane: ContentLane; search: string; source: string; showsInLane: (item: ChapterContentItem) => boolean }
 ): ChapterContentItem[] {
   const needle = options.search.toLowerCase();
+  // The same stored row can be returned under two categories; it is listed (and counted) once.
+  const seen = new Set<string>();
   return itemsInLane(items, options.lane).filter((item) => {
+    const key = `${item.type}:${item.id}`;
+    if (seen.has(key)) return false;
+    seen.add(key);
     const matchesSearch =
       !options.search || [item.title, item.subtitle, item.type, item.chapterTitle, item.source].join(' ').toLowerCase().includes(needle);
     const matchesSource = options.source === 'all' || item.source === options.source;
@@ -429,7 +436,14 @@ export function contentTabCounts(items: readonly ChapterContentItem[], tabs: rea
  * stay, and so does the tab the user is standing on, so the strip never removes the tab under them.
  */
 export function visibleContentTabs(tabs: readonly string[], counts: Record<string, number>, activeTab: string): string[] {
-  return tabs.filter((tab) => tab === 'All content' || tab === 'Prayogshala' || tab === activeTab || (counts[tab] ?? 0) > 0);
+  return tabs.filter(
+    (tab) =>
+      tab === 'All content' ||
+      tab === 'Prayogshala' ||
+      tab === 'Video Generation' ||
+      tab === activeTab ||
+      (counts[tab] ?? 0) > 0
+  );
 }
 
 /** The sources present in the lane's own items, so the dropdown always offers every one. */

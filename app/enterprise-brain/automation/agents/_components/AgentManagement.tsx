@@ -11,6 +11,7 @@ import { BreakdownBars, Card, ErrorState, HeroHeader, LoadingState, MetricTiles,
 import { useBrainResource } from '../../../_components/useBrainResource';
 import { CreateAgentForm, RiskPill } from './CreateAgentForm';
 import { RunAgentDialog } from './RunAgentDialog';
+import { ExamAnalyticsPanel, PIPELINE_DETAIL_MODULES, PipelineDashboardPanel, PipelineRunStepDetail } from './PipelinePanels';
 import { EditAgentDialog } from './EditAgentDialog';
 
 /**
@@ -134,7 +135,7 @@ export function AgentManagement({
       case 'library':
         return <LibraryTab agents={agentRows} runs={runRows} onRun={setRunning} onEdit={setEditing} onStatus={changeStatus} onCreate={isCreateDisabled ? undefined : () => setTab('create')} />;
       case 'dashboard':
-        return <DashboardTab agents={agentRows} runs={runRows} moduleLabel={moduleLabel} />;
+        return <DashboardTab agents={agentRows} runs={runRows} moduleLabel={moduleLabel} moduleKey={moduleFilter} />;
       case 'create':
         return (
           <CreateAgentForm
@@ -149,7 +150,7 @@ export function AgentManagement({
       case 'runs':
         return <RunLogTab runs={runRows} error={runs.error} />;
       case 'analytics':
-        return <AnalyticsTab agents={agentRows} runs={runRows} />;
+        return <AnalyticsTab agents={agentRows} runs={runRows} moduleKey={moduleFilter} />;
     }
   })();
 
@@ -369,11 +370,15 @@ function SmallButton({ onClick, children }: { onClick: () => void; children: Rea
 
 // ---- Dashboard -------------------------------------------------------------
 
-function DashboardTab({ agents, runs, moduleLabel }: { agents: Agent[]; runs: AgentRun[]; moduleLabel: string | null }) {
+function DashboardTab({ agents, runs, moduleLabel, moduleKey }: { agents: Agent[]; runs: AgentRun[]; moduleLabel: string | null; moduleKey?: string }) {
+  const pipelineModule = moduleKey ? PIPELINE_DETAIL_MODULES[moduleKey] : undefined;
   const today = new Date().toISOString().slice(0, 10);
   const runsToday = runs.filter((run) => run.started_at.startsWith(today));
   const successes = runs.filter((run) => run.status === 'success').length;
   const denied = runs.filter((run) => run.status === 'denied').length;
+  const runningNow = runs.filter((run) => run.status === 'running').length;
+  // A run that is still executing has no outcome yet, so it is not counted as a success or a failure.
+  const finished = runs.filter((run) => run.status !== 'running');
 
   return (
     <>
@@ -382,10 +387,12 @@ function DashboardTab({ agents, runs, moduleLabel }: { agents: Agent[]; runs: Ag
           { key: 'agents', label: 'Agents', value: agents.length, hint: moduleLabel ? `in ${moduleLabel}` : 'all modules' },
           { key: 'active', label: 'Active', value: agents.filter((agent) => agent.status === 'active').length },
           { key: 'today', label: 'Runs today', value: runsToday.length },
-          { key: 'rate', label: 'Success rate', value: runs.length ? Math.round((successes / runs.length) * 100) : 0, hint: runs.length ? `${successes} of ${runs.length} runs` : 'no runs yet' },
+          { key: 'rate', label: 'Success rate', value: finished.length ? Math.round((successes / finished.length) * 100) : 0, hint: finished.length ? `${successes} of ${finished.length} finished runs` : 'no runs yet' },
+          { key: 'running', label: 'Running now', value: runningNow, hint: 'executing at this moment' },
           { key: 'denied', label: 'Denied', value: denied, hint: 'refused by rights' },
         ]}
       />
+      {pipelineModule && <PipelineDashboardPanel module={pipelineModule} label={moduleLabel ?? 'module'} />}
       <h2 className="mb-3 text-sm font-semibold tracking-tight text-slate-800">
         Recent runs <span className="font-normal text-slate-400">({Math.min(runs.length, 10)})</span>
       </h2>
@@ -408,7 +415,7 @@ function RunLogTab({ runs, error }: { runs: AgentRun[]; error: string }) {
 }
 
 function RunStatusPill({ status }: { status: AgentRun['status'] }) {
-  return <Pill tone={status === 'success' ? 'green' : status === 'denied' ? 'amber' : 'gray'}>{status}</Pill>;
+  return <Pill tone={status === 'success' ? 'green' : status === 'denied' || status === 'running' ? 'amber' : 'gray'}>{status}</Pill>;
 }
 
 function RunTable({ runs, compact = false, onOpen }: { runs: AgentRun[]; compact?: boolean; onOpen?: (run: AgentRun) => void }) {
@@ -510,6 +517,9 @@ function RunDetail({ run, onClose }: { run: AgentRun; onClose: () => void }) {
             </pre>
           </div>
         </div>
+        {PIPELINE_DETAIL_MODULES[run.module] && typeof run.output?.pipeline_run_id === 'string' && typeof run.output?.pipeline_step === 'number' && (
+          <PipelineRunStepDetail module={PIPELINE_DETAIL_MODULES[run.module]} pipelineRunId={run.output.pipeline_run_id as string} step={run.output.pipeline_step as number} />
+        )}
       </div>
     </div>
   );
@@ -517,10 +527,10 @@ function RunDetail({ run, onClose }: { run: AgentRun; onClose: () => void }) {
 
 // ---- Analytics -------------------------------------------------------------
 
-function AnalyticsTab({ agents, runs }: { agents: Agent[]; runs: AgentRun[] }) {
+function AnalyticsTab({ agents, runs, moduleKey }: { agents: Agent[]; runs: AgentRun[]; moduleKey?: string }) {
   const byModule = AGENT_MODULES.map((module) => ({ label: module.label, value: runs.filter((run) => run.module === module.key).length })).filter((row) => row.value);
   const byAgent = agents.map((agent) => ({ label: agent.name, value: runs.filter((run) => run.agent_id === agent.id).length })).sort((a, b) => b.value - a.value);
-  const byOutcome = (['success', 'failure', 'denied'] as const).map((status) => ({ label: status, value: runs.filter((run) => run.status === status).length }));
+  const byOutcome = (['success', 'failure', 'running', 'denied'] as const).map((status) => ({ label: status, value: runs.filter((run) => run.status === status).length }));
   const byUser = Object.entries(
     runs.reduce<Record<string, number>>((acc, run) => {
       const key = run.acting_user_name || run.acting_user_id || 'unknown';
@@ -548,7 +558,161 @@ function AnalyticsTab({ agents, runs }: { agents: Agent[]; runs: AgentRun[] }) {
         <AnalyticsPanel title="Runs by agent" data={byAgent} />
         <AnalyticsPanel title="Runs by acting user" data={byUser} />
       </div>
+      <PipelineAnalysis runs={runs} />
+      {moduleKey === 'exam' && <ExamAnalyticsPanel />}
     </>
+  );
+}
+
+// ---- Pipeline analysis ---------------------------------------------------
+//
+// For a module whose agents form a sequential pipeline, the generic counts above say how often agents ran; this says what
+// they found. Every figure is read from the run rows themselves (which are the backend's own execution records): the
+// gate score, the records, the metrics each agent reported, and the final summary the last agent wrote.
+
+interface PipelineOut {
+  message?: string;
+  pipeline_step?: number;
+  pipeline_run_id?: string | null;
+  records?: { fetched: number; processed: number; produced: number };
+  gate?: { score: number | null } | null;
+  metrics?: Array<{ label: string; value: string | number }>;
+  final?: { headline?: string | null; next_action?: string | null; severity?: Record<string, number> | null; recommendations?: number; unresolved?: number };
+}
+
+function pipelineOf(run: AgentRun): PipelineOut | null {
+  return run.trigger === 'pipeline' && run.output && typeof run.output.pipeline_step === 'number' ? (run.output as PipelineOut) : null;
+}
+
+function PipelineAnalysis({ runs }: { runs: AgentRun[] }) {
+  const cycles = useMemo(() => {
+    const byRun = new Map<string, AgentRun[]>();
+    for (const run of runs) {
+      const out = pipelineOf(run);
+      if (!out?.pipeline_run_id) continue;
+      byRun.set(out.pipeline_run_id, [...(byRun.get(out.pipeline_run_id) ?? []), run]);
+    }
+
+    return Array.from(byRun.entries())
+      .map(([id, rows]) => ({ id, rows: rows.sort((a, b) => (pipelineOf(a)?.pipeline_step ?? 0) - (pipelineOf(b)?.pipeline_step ?? 0)) }))
+      .sort((a, b) => b.rows[0].started_at.localeCompare(a.rows[0].started_at));
+  }, [runs]);
+
+  if (cycles.length === 0) return null;
+
+  const latest = cycles[0];
+  const finalOut = latest.rows.map(pipelineOf).find((o) => o?.final)?.final;
+  const stillRunning = runs.some((r) => r.status === 'running' && pipelineOf(r));
+
+  return (
+    <div className="mt-5 space-y-5">
+      <Card className="overflow-hidden">
+        <div className="border-b border-gray-100 px-4 py-3">
+          <h2 className="text-sm font-bold text-slate-900">Pipeline analysis — latest cycle</h2>
+          <p className="mt-0.5 text-xs text-slate-500">
+            {stillRunning ? 'A cycle is running now. ' : ''}Run <span className="font-mono">{latest.id.slice(0, 8)}</span> · {formatWhen(latest.rows[0].started_at)} · {latest.rows.length} agent{latest.rows.length === 1 ? '' : 's'} executed
+            {latest.rows[0].acting_user_name ? ` · started by ${latest.rows[0].acting_user_name}` : ''}
+          </p>
+        </div>
+        <div className="overflow-auto">
+          <table className="w-full min-w-[48rem] border-collapse text-left text-sm">
+            <thead className="bg-gray-50/95">
+              <tr>
+                {['Agent', 'Result', 'Records read → produced', 'Quality gate', 'Time', 'What it reported'].map((h) => (
+                  <th key={h} className="whitespace-nowrap border-b border-gray-200 px-4 py-2.5 text-[11px] font-bold uppercase tracking-widest text-gray-500">{h}</th>
+                ))}
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-gray-100">
+              {latest.rows.map((run) => {
+                const o = pipelineOf(run)!;
+                return (
+                  <tr key={run.id}>
+                    <td className="px-4 py-2.5 font-medium text-slate-900">{o.pipeline_step}. {run.agent_name}</td>
+                    <td className="px-4 py-2.5"><RunStatusPill status={run.status} /></td>
+                    <td className="px-4 py-2.5 tabular-nums text-slate-700">{o.records ? `${o.records.fetched.toLocaleString()} → ${o.records.produced.toLocaleString()}` : '—'}</td>
+                    <td className="px-4 py-2.5 tabular-nums text-slate-700">{o.gate?.score ?? '—'}%</td>
+                    <td className="px-4 py-2.5 tabular-nums text-slate-500">{run.duration_ms} ms</td>
+                    <td className="px-4 py-2.5 text-xs text-slate-600">{(o.metrics ?? []).slice(0, 3).map((m) => `${m.label}: ${m.value}`).join(' · ') || '—'}</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      </Card>
+
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
+        {latest.rows.map((run) => {
+          const o = pipelineOf(run)!;
+          return (
+            <Card key={run.id} className="overflow-hidden">
+              <div className="border-b border-gray-100 px-4 py-3">
+                <h2 className="text-sm font-bold text-slate-900">{o.pipeline_step}. {run.agent_name}</h2>
+                <p className="mt-0.5 text-xs text-slate-500">{run.status === 'failure' ? run.error : o.message}</p>
+              </div>
+              <dl className="divide-y divide-gray-100 text-sm">
+                {(o.metrics ?? []).length === 0 ? (
+                  <p className="px-4 py-3 text-xs text-slate-400">This agent stored no figures for the cycle.</p>
+                ) : (
+                  (o.metrics ?? []).map((m) => (
+                    <div key={m.label} className="flex justify-between gap-3 px-4 py-2"><dt className="text-slate-600">{m.label}</dt><dd className="font-semibold tabular-nums text-slate-900">{m.value}</dd></div>
+                  ))
+                )}
+              </dl>
+            </Card>
+          );
+        })}
+      </div>
+      <Card className="overflow-hidden">
+        <div className="border-b border-gray-100 px-4 py-3"><h2 className="text-sm font-bold text-slate-900">Final summary</h2></div>
+        <div className="space-y-2 px-4 py-3 text-sm text-slate-700">
+          {finalOut ? (
+            <>
+              <p className="leading-6">{finalOut.headline}</p>
+              {finalOut.next_action && <p className="text-xs text-slate-500"><b>Next:</b> {finalOut.next_action}</p>}
+              <p className="text-xs text-slate-500">
+                {finalOut.recommendations ?? 0} recommendation(s) · {finalOut.unresolved ?? 0} unresolved
+                {finalOut.severity ? ` · issues: ${Object.entries(finalOut.severity).map(([k, v]) => `${v} ${k}`).join(', ')}` : ''}
+              </p>
+            </>
+          ) : (
+            <p className="text-xs text-slate-400">The latest cycle has not reached its final agent{latest.rows.some((r) => r.status === 'failure') ? ': an agent stopped at its quality gate (see the Run log).' : ' yet.'}</p>
+          )}
+        </div>
+      </Card>
+
+      <Card className="overflow-hidden">
+        <div className="border-b border-gray-100 px-4 py-3"><h2 className="text-sm font-bold text-slate-900">Recent cycles</h2></div>
+        <div className="overflow-auto">
+          <table className="w-full min-w-[40rem] border-collapse text-left text-sm">
+            <thead className="bg-gray-50/95">
+              <tr>
+                {['Started', 'Run', 'Agents executed', 'Outcome', 'Total agent time', 'Final result'].map((h) => (
+                  <th key={h} className="whitespace-nowrap border-b border-gray-200 px-4 py-2.5 text-[11px] font-bold uppercase tracking-widest text-gray-500">{h}</th>
+                ))}
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-gray-100">
+              {cycles.slice(0, 10).map((c) => {
+                const failed = c.rows.some((r) => r.status === 'failure');
+                const done = c.rows.some((r) => pipelineOf(r)?.final);
+                return (
+                  <tr key={c.id}>
+                    <td className="whitespace-nowrap px-4 py-2.5 text-xs text-slate-500">{formatWhen(c.rows[0].started_at)}</td>
+                    <td className="px-4 py-2.5 font-mono text-xs text-slate-500">{c.id.slice(0, 8)}</td>
+                    <td className="px-4 py-2.5 tabular-nums">{c.rows.length}</td>
+                    <td className="px-4 py-2.5"><Pill tone={failed ? 'gray' : done ? 'green' : 'amber'}>{failed ? 'stopped at a gate' : done ? 'complete' : 'incomplete'}</Pill></td>
+                    <td className="px-4 py-2.5 tabular-nums text-slate-500">{c.rows.reduce((s, r) => s + r.duration_ms, 0)} ms</td>
+                    <td className="max-w-[28rem] truncate px-4 py-2.5 text-xs text-slate-600" title={c.rows.map(pipelineOf).find((o) => o?.final)?.final?.headline ?? ''}>{c.rows.map(pipelineOf).find((o) => o?.final)?.final?.headline ?? '—'}</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      </Card>
+    </div>
   );
 }
 

@@ -1,6 +1,8 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useSearchParams } from 'next/navigation';
+import { parseAiStackScope, type AiStackScopeHint } from '@/lib/teach-learn/ai-stack-scope';
 import {
   Activity,
   AlertCircle,
@@ -42,6 +44,7 @@ import {
 
 import { readModuleWorkspaceSession } from '@/lib/module-ai/module-ai-stack';
 import { PendingResourcesPanel } from './pending-resources-panel';
+import { examAssessmentAgentsHref } from '@/lib/exam-assessment/exam-assessment-ai-stack';
 import { backgroundStatus, type BackgroundStatus, type PendingProgress } from '@/lib/teach-learn/pending-summary';
 import { loadPending, mergePending, removePending, resourceKey, savePending, type SavedPending } from '@/lib/teach-learn/pending-store';
 import { resolveAiBaseUrl } from '@/app/components/utils/api_url';
@@ -55,6 +58,7 @@ import {
   runContentAgentBatch,
   getContentTasksLedger,
   runTeachLearnPipeline,
+  mergeStep3ChapterReports,
   getExpertSystemOverview,
   fetchCatalogueStandards,
   fetchCatalogueSubjects,
@@ -907,6 +911,15 @@ export function CatalogueAgentControlCard({ onValidated }: CatalogueAgentControl
   const [selectedChapterIds, setSelectedChapterIds] = useState<number[]>([]);
   const [loadingHierarchy, setLoadingHierarchy] = useState(false);
 
+  // Scope handed over from Classroom Resource (?standardId&subjectId&chapterId). Each id is applied once, after its own list
+  // has loaded and only if it exists there, then dropped so later changes by the teacher are never overridden.
+  const searchParams = useSearchParams();
+  const scopeHintRef = useRef<AiStackScopeHint>(parseAiStackScope(searchParams));
+  // Standards used to fail silently, leaving "No standards found" with no way to tell a slow or failed load from an empty one.
+  const [standardsStatus, setStandardsStatus] = useState<'loading' | 'ready' | 'error'>('loading');
+  const [standardsError, setStandardsError] = useState<string | null>(null);
+  const [standardsReloadKey, setStandardsReloadKey] = useState(0);
+
   // Stage 2: Teaching Method
   const [selectedTeachingApproach, setSelectedTeachingApproach] = useState<string>('Inquiry-based learning');
 
@@ -1001,29 +1014,36 @@ export function CatalogueAgentControlCard({ onValidated }: CatalogueAgentControl
   useEffect(() => {
     let isMounted = true;
     async function loadStandards() {
+      setStandardsStatus('loading');
       try {
         const context = readModuleWorkspaceSession();
         const res = await fetchCatalogueStandards(context);
+        if (isMounted) setStandardsStatus('ready');
         if (isMounted && res.standards && res.standards.length > 0) {
           setCatalogueStandards(res.standards);
           // Default select Standard 7 if available, otherwise first available standard
           const std7 = res.standards.find(
             (s) => String(s.name).trim() === '7' || s.id === 7 || String(s.name).toLowerCase().includes('7')
           );
-          const defaultStd = std7 || res.standards[0];
+          const hintedStd = res.standards.find((s) => s.id === scopeHintRef.current.standardId);
+          scopeHintRef.current.standardId = null;
+          const defaultStd = hintedStd || std7 || res.standards[0];
           if (defaultStd) {
             setSelectedStandardIds([defaultStd.id]);
           }
         }
-      } catch {
-        // Fallback gracefully
+      } catch (err) {
+        if (isMounted) {
+          setStandardsStatus('error');
+          setStandardsError(err instanceof Error ? err.message : 'Could not load standards.');
+        }
       }
     }
     void loadStandards();
     return () => {
       isMounted = false;
     };
-  }, []);
+  }, [standardsReloadKey]);
 
   // 2. When selected standards change, dynamically load mapped subjects from database
   useEffect(() => {
@@ -1045,7 +1065,10 @@ export function CatalogueAgentControlCard({ onValidated }: CatalogueAgentControl
           const subs = res.subjects || [];
           setCatalogueSubjects(subs);
           // Auto-select valid previously selected subjects, or default to first subject
+          const hintedSubjectId = subs.find((s) => s.subject_id === scopeHintRef.current.subjectId)?.subject_id ?? null;
+          scopeHintRef.current.subjectId = null;
           setSelectedSubjectIds((prev) => {
+            if (hintedSubjectId !== null) return [hintedSubjectId];
             const valid = prev.filter((id) => subs.some((s) => s.subject_id === id));
             if (valid.length > 0) return valid;
             // Prefer Science or first available subject
@@ -1083,7 +1106,10 @@ export function CatalogueAgentControlCard({ onValidated }: CatalogueAgentControl
           const chaps = res.chapters || [];
           setCatalogueChapters(chaps);
           // Auto-select valid previously selected chapters, or default to Chapter 3 or first
+          const hintedChapterId = chaps.find((c) => c.id === scopeHintRef.current.chapterId)?.id ?? null;
+          scopeHintRef.current.chapterId = null;
           setSelectedChapterIds((prev) => {
+            if (hintedChapterId !== null) return [hintedChapterId];
             const valid = prev.filter((id) => chaps.some((c) => c.id === id));
             if (valid.length > 0) return valid;
             const ch3 = chaps.find((c) => c.chapter_name.toLowerCase().includes('chapter 3') || c.sort_order === 3);
@@ -1185,6 +1211,7 @@ export function CatalogueAgentControlCard({ onValidated }: CatalogueAgentControl
   // running, asked about live; the server stays the truth about their state.
   const [savedPending, setSavedPending] = useState<SavedPending[]>([]);
   const [earlierFinished, setEarlierFinished] = useState<string[]>([]);
+  // The question-paper stage for a chapter whose Assessment is already listed as generated or verified (the pending cards have their own).
   const earlierResources = savedPending.map((e) => e.resource).filter((r) => !currentKeys.has(resourceKey(r)));
   const pendingScope = () => String(readModuleWorkspaceSession().instituteId ?? 'default');
   useEffect(() => {
@@ -1202,6 +1229,24 @@ export function CatalogueAgentControlCard({ onValidated }: CatalogueAgentControl
     savePending(window.localStorage, pendingScope(), next);
     setSavedPending(next);
     setEarlierFinished([]);
+  };
+  // A retried presentation is a new draft: remember the new run instead of the failed one, here and in this run's own list.
+  const replacePending = (previous: PendingResource, next: PendingResource) => {
+    const kept = removePending(loadPending(window.localStorage, pendingScope()), [resourceKey(previous)]);
+    const merged = mergePending(kept, [next]);
+    savePending(window.localStorage, pendingScope(), merged);
+    setSavedPending(merged);
+    setPipelineResult((prev) =>
+      prev?.content_generation?.pending_resources
+        ? {
+            ...prev,
+            content_generation: {
+              ...prev.content_generation,
+              pending_resources: prev.content_generation.pending_resources.map((r) => (resourceKey(r) === resourceKey(previous) ? next : r)),
+            },
+          }
+        : prev
+    );
   };
   const handleEarlierSummary = useCallback((_text: string, progress: PendingProgress) => {
     setEarlierFinished(progress.finishedKeys ?? []);
@@ -1308,9 +1353,20 @@ export function CatalogueAgentControlCard({ onValidated }: CatalogueAgentControl
       });
 
       const handover2 = (step2Res.report?.handover as Record<string, unknown>) || {};
+      const mergedHandover: Record<string, unknown> = { ...handover1, ...handover2 };
+      const handoverChapterIds = Array.isArray(handover1.target_chapters)
+        ? (handover1.target_chapters as Array<{ id?: number }>)
+            .map((ch) => Number(ch?.id ?? 0))
+            .filter((id) => Number.isFinite(id) && id > 0)
+        : [];
+      const requestedChapterIds = Array.isArray(options.chapter_ids) && options.chapter_ids.length > 0
+        ? options.chapter_ids.filter((id) => Number.isFinite(id) && id > 0)
+        : handoverChapterIds;
 
       // =========================================================================
       // STEP 3: Agent 3 – Content Generation Agent (Gate 3 Generation & Assessment)
+      // When generating across multiple chapters, execute Step 3 chapter-by-chapter
+      // so every HTTP request remains small and never approaches gateway timeouts.
       // =========================================================================
       setExecutingStep(3);
       setStep3State({
@@ -1319,23 +1375,56 @@ export function CatalogueAgentControlCard({ onValidated }: CatalogueAgentControl
         summary: `Generating missing resources using '${selectedTeachingApproach}' approach...`,
       });
 
-      const step3Res = await runTeachLearnPipeline(context, {
-        ...options,
-        step: 3,
-        handover: { ...handover1, ...handover2 },
-        days_back: pipelineDays,
-        days_ahead: pipelineDays,
-        limit: 10,
-        content_limit: 50,
-      });
+      let finalReport: UnifiedTeachLearnReport;
+      if (!options.check_only && requestedChapterIds.length > 1) {
+        const chapterReports: UnifiedTeachLearnReport[] = [];
+        for (let idx = 0; idx < requestedChapterIds.length; idx++) {
+          const chId = requestedChapterIds[idx];
+          setStep3State({
+            status: 'running',
+            approach: selectedTeachingApproach,
+            summary: `Generating missing resources for chapter ${idx + 1} of ${requestedChapterIds.length} using '${selectedTeachingApproach}' approach...`,
+          });
 
-      if (!step3Res.report?.success) {
-        const errMsg = step3Res.report?.error || 'Content generation failed at Gate 3.';
-        setStep3State((prev) => ({ ...prev, status: 'failed', summary: errMsg }));
-        throw new Error(errMsg);
+          const chRes = await runTeachLearnPipeline(context, {
+            ...options,
+            chapter_ids: [chId],
+            chapter_id: chId,
+            step: 3,
+            handover: mergedHandover,
+            days_back: pipelineDays,
+            days_ahead: pipelineDays,
+            limit: 10,
+            content_limit: 50,
+          });
+
+          if (!chRes.report?.success) {
+            const errMsg = chRes.report?.error || `Content generation failed at Gate 3 for chapter ${chId}.`;
+            setStep3State((prev) => ({ ...prev, status: 'failed', summary: errMsg }));
+            throw new Error(errMsg);
+          }
+          chapterReports.push(chRes.report);
+        }
+        finalReport = mergeStep3ChapterReports(chapterReports);
+      } else {
+        const step3Res = await runTeachLearnPipeline(context, {
+          ...options,
+          step: 3,
+          handover: mergedHandover,
+          days_back: pipelineDays,
+          days_ahead: pipelineDays,
+          limit: 10,
+          content_limit: 50,
+        });
+
+        if (!step3Res.report?.success) {
+          const errMsg = step3Res.report?.error || 'Content generation failed at Gate 3.';
+          setStep3State((prev) => ({ ...prev, status: 'failed', summary: errMsg }));
+          throw new Error(errMsg);
+        }
+
+        finalReport = step3Res.report;
       }
-
-      const finalReport = step3Res.report;
 
       const genCount = Number(finalReport.content_generation?.generated_count ?? 0);
 
@@ -2774,7 +2863,22 @@ export function CatalogueAgentControlCard({ onValidated }: CatalogueAgentControl
                         );
                       })}
                       {catalogueStandards.length === 0 && (
-                        <p className="text-xs text-slate-400 italic">No standards found in database.</p>
+                        standardsStatus === 'loading' ? (
+                          <p className="text-xs text-slate-400 italic">Loading standards…</p>
+                        ) : standardsStatus === 'error' ? (
+                          <div className="space-y-1">
+                            <p className="text-xs text-rose-600">Could not load standards: {standardsError}</p>
+                            <button
+                              type="button"
+                              onClick={() => setStandardsReloadKey((k) => k + 1)}
+                              className="text-xs font-semibold text-indigo-700 hover:underline"
+                            >
+                              Retry
+                            </button>
+                          </div>
+                        ) : (
+                          <p className="text-xs text-slate-400 italic">No standards found in database.</p>
+                        )
                       )}
                     </div>
                   </div>
@@ -3393,6 +3497,7 @@ export function CatalogueAgentControlCard({ onValidated }: CatalogueAgentControl
                 resources={earlierResources}
                 readContext={readModuleWorkspaceSession}
                 onSummary={handleEarlierSummary}
+                onReplace={replacePending}
                 title="Status"
               />
             </div>
@@ -4323,7 +4428,7 @@ export function CatalogueAgentControlCard({ onValidated }: CatalogueAgentControl
                                     #{res.content_id}
                                   </span>
                                   <span className="font-bold text-xs text-slate-900 truncate">
-                                    {res.resource_type}
+                                    {res.resource_type === 'Assessment' ? 'Questions' : res.resource_type}
                                   </span>
                                 </div>
                                 <p className="text-xs text-slate-800 mt-1 truncate font-semibold" title={res.title}>
@@ -4337,17 +4442,27 @@ export function CatalogueAgentControlCard({ onValidated }: CatalogueAgentControl
                                 <span className="rounded-md bg-emerald-50 border border-emerald-200 px-2 py-0.5 text-[10px] font-bold text-emerald-800 shrink-0">
                                   Generated
                                 </span>
-                                {res.content_id && (
+                                {res.resource_type === 'Assessment' && res.chapter_id ? (
                                   <a
-                                    href={resolveContentViewUrl(res.content_id, res.url)}
-                                    target="_blank"
-                                    rel="noopener noreferrer"
-                                    className="inline-flex items-center gap-1 rounded-lg border border-violet-300 bg-white px-2.5 py-1 text-xs font-bold text-violet-700 hover:bg-violet-100 transition shadow-2xs cursor-pointer"
-                                    title="Open and view content in responsive viewer"
+                                    href={examAssessmentAgentsHref(res.chapter_id as number)}
+                                    className="inline-flex items-center gap-1 rounded-lg border border-indigo-300 bg-indigo-50 px-2.5 py-1 text-xs font-bold text-indigo-800 hover:bg-indigo-100 transition shadow-2xs cursor-pointer"
+                                    title="Continue in Exam & Assessment: its agents check every question type, generate what is missing and build the paper"
                                   >
-                                    <Eye className="size-3.5 text-violet-600" />
-                                    <span>View Content</span>
+                                    <span>Create Question Paper</span>
                                   </a>
+                                ) : (
+                                  res.content_id && (
+                                    <a
+                                      href={resolveContentViewUrl(res.content_id, res.url)}
+                                      target="_blank"
+                                      rel="noopener noreferrer"
+                                      className="inline-flex items-center gap-1 rounded-lg border border-violet-300 bg-white px-2.5 py-1 text-xs font-bold text-violet-700 hover:bg-violet-100 transition shadow-2xs cursor-pointer"
+                                      title="Open and view content in responsive viewer"
+                                    >
+                                      <Eye className="size-3.5 text-violet-600" />
+                                      <span>View Content</span>
+                                    </a>
+                                  )
                                 )}
                               </div>
                             </div>
@@ -4364,8 +4479,10 @@ export function CatalogueAgentControlCard({ onValidated }: CatalogueAgentControl
                         resources={pipelineResult.content_generation.pending_resources}
                         readContext={readModuleWorkspaceSession}
                         onSummary={handlePendingSummary}
+                        onReplace={replacePending}
                       />
                     )}
+
 
                     {/* Verified Existing Resources List */}
                     {pipelineResult.content_generation.verified_resources && pipelineResult.content_generation.verified_resources.length > 0 && (
@@ -4384,7 +4501,7 @@ export function CatalogueAgentControlCard({ onValidated }: CatalogueAgentControl
                               <div className="min-w-0 flex items-center gap-2">
                                 <CheckCircle2 className="size-3.5 text-emerald-600 shrink-0" />
                                 <div className="truncate">
-                                  <span className="font-bold text-xs text-slate-800">{res.type}: </span>
+                                  <span className="font-bold text-xs text-slate-800">{res.type === 'Assessment' ? 'Questions' : res.type}: </span>
                                   <span className="text-xs text-slate-600 truncate">{res.title}</span>
                                 </div>
                               </div>
@@ -4392,17 +4509,27 @@ export function CatalogueAgentControlCard({ onValidated }: CatalogueAgentControl
                                 <span className="font-mono text-[10px] font-bold text-slate-500">
                                   #{res.content_id}
                                 </span>
-                                {res.content_id && (
+                                {res.type === 'Assessment' && res.chapter_id ? (
                                   <a
-                                    href={resolveContentViewUrl(res.content_id, res.url)}
-                                    target="_blank"
-                                    rel="noopener noreferrer"
-                                    className="inline-flex items-center gap-1 rounded-md border border-emerald-200 bg-white px-2 py-0.5 text-[10px] font-bold text-emerald-800 hover:bg-emerald-100 transition shadow-2xs cursor-pointer"
-                                    title="Open and view existing content in viewer"
+                                    href={examAssessmentAgentsHref(res.chapter_id as number)}
+                                    className="inline-flex items-center gap-1 rounded-md border border-indigo-300 bg-indigo-50 px-2 py-0.5 text-[10px] font-bold text-indigo-800 hover:bg-indigo-100 transition shadow-2xs cursor-pointer"
+                                    title="Continue in Exam & Assessment: its agents check every question type, generate what is missing and build the paper"
                                   >
-                                    <Eye className="size-3 text-emerald-700" />
-                                    <span>View</span>
+                                    <span>Create Question Paper</span>
                                   </a>
+                                ) : (
+                                  res.content_id && (
+                                    <a
+                                      href={resolveContentViewUrl(res.content_id, res.url)}
+                                      target="_blank"
+                                      rel="noopener noreferrer"
+                                      className="inline-flex items-center gap-1 rounded-md border border-emerald-200 bg-white px-2 py-0.5 text-[10px] font-bold text-emerald-800 hover:bg-emerald-100 transition shadow-2xs cursor-pointer"
+                                      title="Open and view existing content in viewer"
+                                    >
+                                      <Eye className="size-3 text-emerald-700" />
+                                      <span>View</span>
+                                    </a>
+                                  )
                                 )}
                               </div>
                             </div>

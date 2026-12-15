@@ -483,6 +483,8 @@ export interface SavePaperInput {
   set: GeneratedSet;
   dokDistribution: DistributionEntry[];
   bloomDistribution: DistributionEntry[];
+  /** Chapters picked on the form; stored comma-separated for homework and assignment papers. */
+  chapterIds?: string[];
 }
 
 export interface SaveResult {
@@ -509,6 +511,8 @@ export async function saveAiPaper(input: SavePaperInput): Promise<SaveResult> {
     attempt_allowed: input.attemptAllowed,
     exam_type: input.examType.toLowerCase(),
     question_ids: input.set.questionIds.map((id) => Number(id)),
+    // Every picked chapter; the backend stores them comma-separated and checks each one.
+    ...(input.chapterIds?.length ? { chapter_id: input.chapterIds.map((id) => Number(id)) } : {}),
     ai_generated: 1,
     difficulty_distribution: JSON.stringify(input.dokDistribution),
     taxonomy_distribution: JSON.stringify(input.bloomDistribution),

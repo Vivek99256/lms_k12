@@ -81,7 +81,7 @@ export function InlineBanner({
   message,
   onDismiss,
 }: {
-  kind: 'success' | 'error';
+  kind: 'success' | 'error' | 'info';
   message: string;
   onDismiss?: () => void;
 }) {
@@ -89,7 +89,9 @@ export function InlineBanner({
   const styles =
     kind === 'success'
       ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
-      : 'border-red-200 bg-red-50 text-red-700';
+      : kind === 'info'
+        ? 'border-slate-200 bg-slate-50 text-slate-700'
+        : 'border-red-200 bg-red-50 text-red-700';
   return (
     <div className={`mb-4 flex items-start justify-between gap-3 rounded-xl border px-4 py-3 text-sm ${styles}`}>
       <span className="min-w-0 break-words">{message}</span>

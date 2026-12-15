@@ -40,7 +40,7 @@ export function engineContextFor(request: Request): EngineContext {
     // run log gets, and it deliberately has no token in it.
     toolSession: {
       baseUrl: session.baseUrl,
-      token: session.token ? ensureClockSafeMcpToken(session.token, session.tenant_id) : '',
+      token: session.token ? ensureClockSafeMcpToken(session.token) : '',
       instituteId: session.tenant_id,
       academicYear: header(request, 'x-academic-year'),
       termId: header(request, 'x-term-id'),

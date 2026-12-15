@@ -1,0 +1,249 @@
+{
+  "version": 1,
+  "note": "Voice model registry: one entry per language. check.py --language <code> verifies the model folder against it, prints the licence and credit lines, and fails for any entry that is not commercial:true. Add a language = add an entry here, an adapter in edu-core/lang, a maths lexicon in edu-core/math/lexicon and a tiny-tts-<code> entry in capabilities.json. 'commercial' records what the model's own licence permits; 'legalReview' records whether a lawyer has signed that off for production.",
+  "models": [
+    {
+      "id": "indic-tiny-tts-english",
+      "language": "en-IN",
+      "baseLanguage": "en",
+      "engine": "tiny-tts-en-IN",
+      "voices": [
+        "female",
+        "male"
+      ],
+      "dir": "indic-tiny-tts-english",
+      "source": "https://huggingface.co/sulabhkatiyar/indic-tiny-tts-english",
+      "pinnedRevision": {
+        "buildCodeSha": "gf8f38ffb",
+        "runtimeVersion": "0.4.4",
+        "runtimeCodeSha": "ge5ce8fe7",
+        "note": "The downloaded folder carries no Hugging Face commit id. It is pinned by the build and runtime ids in its MANIFEST.json and by the sha256 of the files below, which check.py verifies.",
+        "sha256": {
+          "config.json": "73cfcb310c4074b35a8315050d366fbc169ecefb85be3bcfae9901b09298e1f9",
+          "LICENSE.md": "511ef4ee744fccfe21ed56c00d35870180638574fc313d4ad2db09ce7271a902",
+          "onnx/text_encoder.onnx": "e2e6f4cac08a0b4f8a39e4306df42066930b90fbce27a70453aaa68f91c74873",
+          "onnx/flow_decoder.onnx": "5b6a911751f8dfd8e01feb05ae281c4bfde7cb6df2e90ae7870b3685dc582d05",
+          "onnx/vocoder.onnx": "44d36238a761750447038895ab194e2378f6f4ba2c2d089a4766fa52810ef353"
+        }
+      },
+      "licence": {
+        "weights": "CC-BY-4.0",
+        "weightsUrl": "https://creativecommons.org/licenses/by/4.0/legalcode",
+        "code": "MIT",
+        "licenceFile": "LICENSE.md"
+      },
+      "trainingData": {
+        "name": "LIMMITS 2024 challenge TTS corpus, English female and male speakers (SYSPIN project)",
+        "owner": "Indian Institute of Science, Bangalore (SPIRE Lab)",
+        "licence": "CC-BY-4.0 through the SYSPIN Dataset Terms of Use (https://ee.iisc.ac.in/limmitsdataset/SYSPIN-Dataset-Terms.pdf), which incorporate CC BY 4.0 by reference",
+        "obtainedFrom": "Hugging Face mirror iAkashPaul/limmits-2024, revision 9ee2415a3726f0e9d99087cf9d823aa4e80229e7",
+        "preparedData": "sulabhkatiyar/indic-tts-mini-24k, revision 8fe16c93",
+        "knownIssue": "The organisers note that the release contains some audio and text errors."
+      },
+      "attribution": {
+        "required": true,
+        "lines": [
+          "Voice: Indic Tiny TTS: Indian English by Sulabh Katiyar (CC-BY-4.0), https://huggingface.co/sulabhkatiyar/indic-tiny-tts-english",
+          "Voice training data: LIMMITS 2024 challenge corpus, SYSPIN project, (c) Indian Institute of Science, Bangalore (SPIRE Lab), CC-BY-4.0 (SYSPIN Dataset Terms of Use, https://ee.iisc.ac.in/limmitsdataset/SYSPIN-Dataset-Terms.pdf)",
+          "Vocoder: Vocos by Hubert Siuzdak (MIT); design: Matcha-TTS (MIT)"
+        ]
+      },
+      "notes": [
+        "Speaker consent for voice-model release is not documented by the source (model card and LICENSE.md say so); the corpus is released under CC-BY-4.0 by its organisers.",
+        "Do not use the voices to pass yourself off as the original speakers or to mislead people (model card).",
+        "Some audio and text errors are acknowledged by the corpus organisers."
+      ],
+      "commercial": true,
+      "commercialBasis": "Weights CC-BY-4.0 (the model card says: You may use them, also commercially, if you give credit); vocoder MIT; code MIT. Attribution is a condition, not an option.",
+      "legalReview": "pending",
+      "vocoder": {
+        "name": "Vocos (charactr/vocos-mel-24khz)",
+        "author": "Hubert Siuzdak",
+        "licence": "MIT",
+        "revision": "0feb3fdd929bcd6649e0e7c5a688cf7dd012ef21",
+        "note": "Pretrained weights used unchanged; trained by its authors on LibriTTS (CC-BY-4.0)."
+      },
+      "design": [
+        {
+          "name": "Matcha-TTS",
+          "licence": "MIT",
+          "url": "https://github.com/shivammehta25/Matcha-TTS"
+        },
+        {
+          "name": "AI4Bharat indic-numtowords (number word tables)",
+          "licence": "MIT",
+          "url": "https://github.com/AI4Bharat/indic-numtowords"
+        }
+      ],
+      "shareAlikeComponents": [
+        "indic_tiny_tts/textnorm/_data/romanised/ (romanised-input tables from the Dakshina dataset and Aksharantar): CC BY-SA 4.0. Opt-in (config frontend.romanised), off by default and off in these model folders; this engine never turns it on."
+      ],
+      "gplComponents": [],
+      "gplNote": "No GPL component (such as eSpeak) is used or needed at any point of inference (LICENSE.md). parselmouth, used by render.py for pitch edits, is GPL-3.0 and is a separate dependency."
+    },
+    {
+      "id": "indic-tiny-tts-hindi",
+      "language": "hi-IN",
+      "baseLanguage": "hi",
+      "engine": "tiny-tts-hi-IN",
+      "voices": [
+        "female",
+        "male"
+      ],
+      "dir": "indic-tiny-tts-hindi",
+      "source": "https://huggingface.co/sulabhkatiyar/indic-tiny-tts-hindi",
+      "pinnedRevision": {
+        "buildCodeSha": "gd0099827",
+        "runtimeVersion": "0.4.4",
+        "runtimeCodeSha": "ge5ce8fe7",
+        "note": "The downloaded folder carries no Hugging Face commit id. It is pinned by the build and runtime ids in its MANIFEST.json and by the sha256 of the files below, which check.py verifies.",
+        "sha256": {
+          "config.json": "7c0710fd9fa97e61c89459616dc3d7168fc051e3ba766497b201ac1a109e077f",
+          "LICENSE.md": "0d0562f53216feb91c2afb5772ca5110e74bedc188879a0d1bae9afe7ad3d5aa",
+          "onnx/text_encoder.onnx": "38df505ea822800d91a13bdc4a670f81ee964e9e0fe24a705590859fe7cfd08f",
+          "onnx/flow_decoder.onnx": "923a0472ec4d4c05c43bfc8ea512f8f762cf447b9f6ce1f01043144e1f6d1252",
+          "onnx/vocoder.onnx": "44d36238a761750447038895ab194e2378f6f4ba2c2d089a4766fa52810ef353"
+        }
+      },
+      "licence": {
+        "weights": "CC-BY-4.0",
+        "weightsUrl": "https://creativecommons.org/licenses/by/4.0/legalcode",
+        "code": "MIT",
+        "licenceFile": "LICENSE.md"
+      },
+      "trainingData": {
+        "name": "Rasa dataset by AI4Bharat, Hindi female and male speakers (about 8 hours each, emotional recordings left out)",
+        "owner": "AI4Bharat",
+        "licence": "CC-BY-4.0",
+        "url": "https://huggingface.co/datasets/ai4bharat/Rasa",
+        "preparedData": "sulabhkatiyar/indic-tts-mini-24k, revision 8fe16c93 (index/pilot.parquet)"
+      },
+      "attribution": {
+        "required": true,
+        "lines": [
+          "Voice: Indic Tiny TTS: Hindi by Sulabh Katiyar (CC-BY-4.0), https://huggingface.co/sulabhkatiyar/indic-tiny-tts-hindi",
+          "Voice training data: Rasa dataset by AI4Bharat (CC-BY-4.0), https://huggingface.co/datasets/ai4bharat/Rasa; Praveen Srinivasa Varadhan, Ashwin Sankar, Giri Raju and Mitesh M. Khapra, Rasa: Building Expressive Speech Synthesis Systems for Indian Languages in Low-resource Settings, INTERSPEECH 2024",
+          "Vocoder: Vocos by Hubert Siuzdak (MIT); design: Matcha-TTS (MIT)"
+        ]
+      },
+      "notes": [
+        "Neither the model card nor LICENSE.md says anything about speaker consent for the Rasa speakers; it is neither documented nor ruled out by the source. Treat as undocumented.",
+        "The Latin-word lookup table (not part of the weights) draws its word list and spellings on transcripts of speech corpora whose terms differ ('check each source', LICENSE.md and the model card list them). Keep Latin letters out of Hindi spoken text; the maths speech writes variables in Devanagari.",
+        "The model card says a minus sign is not read: spoken text must contain no maths symbols (the maths layer writes them as words).",
+        "Do not use the voices to pass yourself off as the original speakers or to mislead people (model card)."
+      ],
+      "openLegalItems": [
+        "Terms of the speech corpora behind the Latin-word lookup table (only used for Latin words in the text)."
+      ],
+      "commercial": true,
+      "commercialBasis": "Weights CC-BY-4.0 (the model card says: You may use them, also commercially, if you give credit); vocoder MIT; code MIT. Attribution is a condition, not an option.",
+      "legalReview": "pending",
+      "vocoder": {
+        "name": "Vocos (charactr/vocos-mel-24khz)",
+        "author": "Hubert Siuzdak",
+        "licence": "MIT",
+        "revision": "0feb3fdd929bcd6649e0e7c5a688cf7dd012ef21",
+        "note": "Pretrained weights used unchanged; trained by its authors on LibriTTS (CC-BY-4.0)."
+      },
+      "design": [
+        {
+          "name": "Matcha-TTS",
+          "licence": "MIT",
+          "url": "https://github.com/shivammehta25/Matcha-TTS"
+        },
+        {
+          "name": "AI4Bharat indic-numtowords (number word tables)",
+          "licence": "MIT",
+          "url": "https://github.com/AI4Bharat/indic-numtowords"
+        }
+      ],
+      "shareAlikeComponents": [
+        "indic_tiny_tts/textnorm/_data/romanised/ (romanised-input tables from the Dakshina dataset and Aksharantar): CC BY-SA 4.0. Opt-in (config frontend.romanised), off by default and off in these model folders; this engine never turns it on."
+      ],
+      "gplComponents": [],
+      "gplNote": "No GPL component (such as eSpeak) is used or needed at any point of inference (LICENSE.md). parselmouth, used by render.py for pitch edits, is GPL-3.0 and is a separate dependency."
+    },
+    {
+      "id": "indic-tiny-tts-gujarati",
+      "language": "gu-IN",
+      "baseLanguage": "gu",
+      "engine": "tiny-tts-gu-IN",
+      "voices": [
+        "female",
+        "male"
+      ],
+      "dir": "indic-tiny-tts-gujarati",
+      "source": "https://huggingface.co/sulabhkatiyar/indic-tiny-tts-gujarati",
+      "pinnedRevision": {
+        "buildCodeSha": "g147a53b2",
+        "runtimeVersion": "0.4.4",
+        "runtimeCodeSha": "ge5ce8fe7",
+        "note": "The downloaded folder carries no Hugging Face commit id. It is pinned by the build and runtime ids in its MANIFEST.json and by the sha256 of the files below, which check.py verifies.",
+        "sha256": {
+          "config.json": "5458b348635d4788db3cd17f18c717dbadba45e7598e27ebd6e150f1dc8276d7",
+          "LICENSE.md": "342dbf8d9f9c7ee98c381d43f0391a08c380ae254e13e65d931fb1897a6252ec",
+          "onnx/text_encoder.onnx": "275820514eace183d8028a8a726cd69c8c3fe2eeec9ba8bbc71cc03162b5bc63",
+          "onnx/flow_decoder.onnx": "4bd15fafdc493974198a6cfa9e9797da3b6c7b00ff12536ae8a1283e2aa58f19",
+          "onnx/vocoder.onnx": "44d36238a761750447038895ab194e2378f6f4ba2c2d089a4766fa52810ef353"
+        }
+      },
+      "licence": {
+        "weights": "CC-BY-4.0",
+        "weightsUrl": "https://creativecommons.org/licenses/by/4.0/legalcode",
+        "code": "MIT",
+        "licenceFile": "LICENSE.md"
+      },
+      "trainingData": {
+        "name": "Rasa dataset by AI4Bharat, Gujarati female (14.9 h) and male (17.1 h) speakers, emotional recordings left out",
+        "owner": "AI4Bharat",
+        "licence": "CC-BY-4.0",
+        "url": "https://huggingface.co/datasets/ai4bharat/Rasa",
+        "preparedData": "sulabhkatiyar/indic-tts-mini-24k, revision 8fe16c93"
+      },
+      "attribution": {
+        "required": true,
+        "lines": [
+          "Voice: Indic Tiny TTS: Gujarati by Sulabh Katiyar (CC-BY-4.0), https://huggingface.co/sulabhkatiyar/indic-tiny-tts-gujarati",
+          "Voice training data: Rasa dataset by AI4Bharat (CC-BY-4.0), https://huggingface.co/datasets/ai4bharat/Rasa; Praveen Srinivasa Varadhan, Ashwin Sankar, Giri Raju and Mitesh M. Khapra, Rasa: Building Expressive Speech Synthesis Systems for Indian Languages in Low-resource Settings, INTERSPEECH 2024",
+          "Vocoder: Vocos by Hubert Siuzdak (MIT); design: Matcha-TTS (MIT)"
+        ]
+      },
+      "notes": [
+        "Neither the model card nor LICENSE.md says anything about speaker consent for the Rasa speakers; it is neither documented nor ruled out by the source. Treat as undocumented.",
+        "The Latin-word lookup table (not part of the weights) draws its word list and spellings on transcripts of speech corpora whose terms differ ('check each source', LICENSE.md and the model card list them). Keep Latin letters out of Gujarati spoken text; the maths speech writes variables in Gujarati script.",
+        "The model card says a minus sign is not read: spoken text must contain no maths symbols (the maths layer writes them as words).",
+        "Do not use the voices to pass yourself off as the original speakers or to mislead people (model card)."
+      ],
+      "openLegalItems": [
+        "Terms of the speech corpora behind the Latin-word lookup table (only used for Latin words in the text)."
+      ],
+      "commercial": true,
+      "commercialBasis": "Weights CC-BY-4.0 (the model card says: You may use them, also commercially, if you give credit); vocoder MIT; code MIT. Attribution is a condition, not an option.",
+      "legalReview": "pending",
+      "vocoder": {
+        "name": "Vocos (charactr/vocos-mel-24khz)",
+        "author": "Hubert Siuzdak",
+        "licence": "MIT",
+        "revision": "0feb3fdd929bcd6649e0e7c5a688cf7dd012ef21",
+        "note": "Pretrained weights used unchanged; trained by its authors on LibriTTS (CC-BY-4.0)."
+      },
+      "design": [
+        {
+          "name": "Matcha-TTS",
+          "licence": "MIT",
+          "url": "https://github.com/shivammehta25/Matcha-TTS"
+        },
+        {
+          "name": "AI4Bharat indic-numtowords (number word tables)",
+          "licence": "MIT",
+          "url": "https://github.com/AI4Bharat/indic-numtowords"
+        }
+      ],
+      "shareAlikeComponents": [
+        "indic_tiny_tts/textnorm/_data/romanised/ (romanised-input tables from the Dakshina dataset and Aksharantar): CC BY-SA 4.0. Opt-in (config frontend.romanised), off by default and off in these model folders; this engine never turns it on."
+      ],
+      "gplComponents": [],
+      "gplNote": "No GPL component (such as eSpeak) is used or needed at any point of inference (LICENSE.md). parselmouth, used by render.py for pitch edits, is GPL-3.0 and is a separate dependency."
+    }
+  ]
+}

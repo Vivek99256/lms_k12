@@ -628,7 +628,11 @@ export interface LifecycleModule {
   resolved_by?: string;
 }
 
+import type { OrchestrationPayload } from './orchestration';
+
 export interface AskResult {
+  /** Present when the turn ran (or queued) an orchestration; see ChatOrchestrationBridge on the backend. */
+  orchestration?: OrchestrationPayload & { ticket?: string };
   conversation: {
     id: number | null;
     reference: string | null;

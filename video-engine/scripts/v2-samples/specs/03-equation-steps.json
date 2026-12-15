@@ -1,0 +1,9 @@
+{
+  "id": "03-equation-steps", "title": "Step-by-step equation solving",
+  "scenes": [{
+    "lang": "en-IN", "voice": "female",
+    "narration": "Let us solve this equation. {{cue:s0}}Two x plus three equals eleven. {{cue:s1}}First we subtract three from both sides, which leaves $2x$ equals eight. {{cue:s2}}Then we divide both sides by two, so $x$ equals four. {{cue:s3}}Finally we check: two times four plus three is eleven.",
+    "scene": {"version": 2, "layout": {"preset": "full"}, "background": "paper", "captions": "word", "lang": "en-IN",
+      "panels": [{"id": "eq", "component": "maths.equation_steps", "params": {"equation": "2x + 3 = 11", "balance": true, "enter": {"cue": "s0"}, "stepAt": [{"cue": "s0"}, {"cue": "s1"}, {"cue": "s2"}, {"cue": "s3"}]}}]}
+  }]
+}

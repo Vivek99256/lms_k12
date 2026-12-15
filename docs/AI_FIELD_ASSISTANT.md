@@ -319,6 +319,25 @@ GEMINI_MODEL=gemini-2.5-flash   # optional override
 
 Uses the field edit route's deliberately local `createLocalAiModel()` call.
 
+> The three lines above predate the central runtime: the route no longer holds a provider key and calls
+> Laravel's `/api/ai/generate` with template `k12.field_edit` (see the comment at the top of
+> `app/api/ai/field-edit/route.ts`).
+
+### Through the Intelligence API gateway (optional, off by default)
+
+`AI_GATEWAY_FIELD_EDIT=1` (server only, in the Next.js environment) makes the route call
+`POST /api/intelligence/v1/generate` (template mode, same template) instead of `/api/ai/generate`. The gateway
+runs the same governed path and also meters the call per school and applies its quotas. The browser contract is
+unchanged. Code: `lib/ai/field-edit/gateway.ts`; the browser sends `X-MCP-Institute-Id` and `X-MCP-User-Id` (a
+selection the gateway checks against the token).
+
+- The gateway is used only when the flag is on **and** both headers are present; any other request keeps the direct call.
+  A refused gateway call is never retried against the old path.
+- Errors keep the browser's codes (`AI_QUOTA_EXCEEDED` with `Retry-After`, `AI_FIELD_EDIT_FORBIDDEN`, ...) and add `traceId`; quote it when reporting a problem.
+  The provider's own message is no longer echoed in `detail`.
+- The gateway enforces `INTELLIGENCE_GENERATE_PER_MINUTE`, `INTELLIGENCE_GENERATE_PER_DAY` and a per-user hourly cap
+  (staff: 100) on the Laravel side; the old path had only the route throttle (60 a minute). The role sent is always `staff`.
+
 ---
 
 ## 11. Testing checklist

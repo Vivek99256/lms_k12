@@ -1,0 +1,5 @@
+{
+  "extends": "../../tsconfig.json",
+  "compilerOptions": {"noEmit": true, "types": ["node"], "baseUrl": "."},
+  "include": ["index.ts", "src", "shared-sample", "pkg-sample", "rational-check.ts", "../../../lib/prayogshala/mathrules.ts", "../../../lib/prayogshala/expr.ts"]
+}

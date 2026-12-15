@@ -1,0 +1,39 @@
+1
+00:00:00,360 --> 00:00:02,495
+Why can you lift a glass at will,
+
+2
+00:00:02,449 --> 00:00:04,381
+but not stop digestion?
+
+3
+00:00:04,721 --> 00:00:07,503
+Voluntary movements, like writing,
+
+4
+00:00:07,420 --> 00:00:11,141
+are carried out by skeletal muscles attached to the
+
+5
+00:00:10,938 --> 00:00:11,758
+skeleton.
+
+6
+00:00:12,098 --> 00:00:13,819
+Their fibres are long,
+
+7
+00:00:13,914 --> 00:00:16,753
+unbranched cylinders with many nuclei,
+
+8
+00:00:16,797 --> 00:00:20,598
+and they show light and dark bands called striations.
+
+9
+00:00:21,088 --> 00:00:24,559
+The axon terminals pass it to other cells,
+
+10
+00:00:24,471 --> 00:00:27,323
+so muscles receive their instructions.

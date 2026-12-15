@@ -55,7 +55,7 @@ function readStoredJson(storage: Storage, key: string): Record<string, unknown> 
   }
 }
 
-function getStoredSessionDetails() {
+export function getStoredSessionDetails() {
   if (typeof window === "undefined") {
     return { token: "", subInstituteId: "" };
   }
@@ -364,6 +364,9 @@ export default function SearchDropdown({
       });
 
       setSections(data);
+      if (data.length === 0) {
+        setFieldError("section", "No sections are set up for this school yet.");
+      }
     } catch (error) {
       setSections([]);
       setFieldError(

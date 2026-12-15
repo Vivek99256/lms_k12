@@ -65,6 +65,14 @@ import {
   StudentScopeToggle,
   type StudentScope,
 } from "@/app/lms/_shared/StudentScopeToggle";
+import { getStoredSessionDetails } from "@/components/search-dropdown/SearchDropdown";
+import {
+  getAcademicSections,
+  getDivisions,
+  getStandards,
+  getSubjects,
+} from "@/components/search-dropdown/api";
+import type { AssignClassContext } from "@/lib/assignClassContext";
 
 export type WorkType = "assignment" | "worksheet" | "project";
 
@@ -184,8 +192,8 @@ const COPY: Record<WorkType, WorkTypeCopy> = {
     Noun: "Assignment",
     noun: "assignment",
     idPrefix: "asg",
-    examType: undefined,
-    noPaperText: "No offline assignment paper found",
+    examType: "assignment",
+    noPaperText: "No assignment paper found for this standard and subject",
     uploadTitleLabel: "Homework Title",
     uploadTitlePlaceholder: "Homework title",
     titlePlaceholder: "Assignment title",
@@ -246,8 +254,16 @@ function readValue(
   return Array.isArray(value) ? value[0] ?? "" : value ?? "";
 }
 
-export function AssignWorkPanel({ workType }: { workType: WorkType }) {
+export function AssignWorkPanel({
+  workType,
+  classContext = null,
+}: {
+  workType: WorkType;
+  /** Optional class to preselect (from a link). Checked against the dropdown endpoints; the teacher can change it. */
+  classContext?: AssignClassContext | null;
+}) {
   const copy = COPY[workType];
+  const [contextNotice, setContextNotice] = useState("");
 
   const [filters, setFilters] = useState<Partial<SearchDropdownValues>>({
     section: "",
@@ -322,13 +338,13 @@ export function AssignWorkPanel({ workType }: { workType: WorkType }) {
   // Load the question papers of this work type whenever the subject changes.
   useEffect(() => {
     let active = true;
-    if (!subject) {
+    if (!subject || !standard) {
       setExamPapers([]);
       setExamPaper("");
       return;
     }
     setLoadingExams(true);
-    listExamPapers(subject, examType)
+    listExamPapers(subject, examType, standard)
       .then((rows) => {
         if (active) setExamPapers(rows);
       })
@@ -341,7 +357,7 @@ export function AssignWorkPanel({ workType }: { workType: WorkType }) {
     return () => {
       active = false;
     };
-  }, [subject, examType]);
+  }, [subject, standard, examType]);
 
   // Switching modes drops whatever was ticked, so a stale selection can never
   // leak back into a later submit.
@@ -429,6 +445,60 @@ export function AssignWorkPanel({ workType }: { workType: WorkType }) {
     },
     []
   );
+
+  // Preselect the class a link names. Every id is verified against the same endpoints the dropdowns use, and all four
+  // filters are set in one go so no dependent dropdown's own loading can reset them. Nothing is saved or sent.
+  useEffect(() => {
+    if (!classContext) return;
+    const { token, subInstituteId } = getStoredSessionDetails();
+    if (!token || !subInstituteId) return;
+    let cancelled = false;
+
+    async function resolve(context: AssignClassContext) {
+      const sections = await getAcademicSections({ token, subInstituteId });
+      // The section from the link is tried first; the standard's own section is what counts.
+      const ordered = [
+        ...sections.filter((s) => String(s.id) === context.section),
+        ...sections.filter((s) => String(s.id) !== context.section),
+      ];
+      for (const section of ordered) {
+        const standards = await getStandards({ token, subInstituteId, gradeId: String(section.id) }).catch(() => []);
+        if (!standards.some((s) => String(s.id) === context.standard)) continue;
+        const subjects = await getSubjects({ token, subInstituteId, standardId: context.standard }).catch(() => []);
+        if (!subjects.some((s) => String(s.subject_id) === context.subject)) return null;
+        const divisions = context.division
+          ? await getDivisions({ token, subInstituteId, standardId: context.standard }).catch(() => [])
+          : [];
+        const division = divisions.some((d) => String(d.id) === context.division) ? context.division : "";
+        return { section: String(section.id), division };
+      }
+      return null;
+    }
+
+    resolve(classContext)
+      .then((resolved) => {
+        if (cancelled) return;
+        if (!resolved) {
+          setContextNotice("The class you came from couldn’t be matched to your classes. Select the class manually.");
+          return;
+        }
+        const next: Partial<SearchDropdownValues> = {
+          section: resolved.section,
+          standard: classContext.standard,
+          division: resolved.division,
+          subject: classContext.subject,
+        };
+        setContextNotice("");
+        setFilters(next);
+        void runStudentSearch(next);
+      })
+      .catch(() => {
+        if (!cancelled) setContextNotice("The class couldn’t be loaded. Select the class manually.");
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [classContext, runStudentSearch]);
 
   function toggle(id: number) {
     setSelected((prev) => {
@@ -551,7 +621,7 @@ export function AssignWorkPanel({ workType }: { workType: WorkType }) {
         </div>
       ) : null}
 
-      <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
+      <section className="rounded-xl bg-white">
         <div className="mb-5 border-b border-slate-100 pb-4">
           <StudentScopeToggle
             value={scope}
@@ -559,6 +629,11 @@ export function AssignWorkPanel({ workType }: { workType: WorkType }) {
             name={id("scope")}
           />
         </div>
+        {contextNotice ? (
+          <p role="status" className="mb-3 text-sm text-amber-700">
+            {contextNotice}
+          </p>
+        ) : null}
         <SearchDropdown
           fields={academicFields}
           values={filters}

@@ -38,7 +38,7 @@ export interface FeesDashboardProps {
   collectedThisTerm: string;   // e.g. "₹0.0L" — real field, confirmed
   outstanding: string;          // e.g. "₹0.1L"
   collectionRate: string;       // e.g. "0%"
-  defaulters: number;           // e.g. 5
+  defaulters: number | string;  // e.g. 5, or "1,383" when the page has already formatted it
 
   /**
    * Optional label for the fee-month bucket the collection figure is scoped to
@@ -46,6 +46,12 @@ export interface FeesDashboardProps {
    * month_id, not the academic term — so "this term" means "this fee month".
    */
   termLabel?: string;
+
+  /** Card titles, when the figures are not "this term" (the briefing's are for the whole year). */
+  labels?: Partial<Record<'collected' | 'outstanding' | 'collectionRate' | 'defaulters', string>>;
+
+  /** A supporting line under each figure ("of ₹4.01 crore demanded"). */
+  hints?: Partial<Record<'collected' | 'outstanding' | 'collectionRate' | 'defaulters', string>>;
 
   /** The signed-in user's show/hide choice per card (useDashboardPreferences). Every card shows when omitted. */
   isVisible?: (id: FeesKpiId) => boolean;
@@ -57,16 +63,20 @@ export function FeesDashboard({
   collectionRate,
   defaulters,
   termLabel,
+  labels,
+  hints,
   isVisible = () => true,
 }: FeesDashboardProps) {
   return (
     <div className="grid grid-cols-1 gap-4 p-4 sm:grid-cols-2 xl:grid-cols-4">
       {isVisible('kpi.collected_this_term') && (
-        <StatCard label="Collected this term" value={collectedThisTerm} hint={termLabel} />
+        <StatCard label={labels?.collected ?? 'Collected this term'} value={collectedThisTerm} hint={hints?.collected ?? termLabel} />
       )}
-      {isVisible('kpi.outstanding') && <StatCard label="Outstanding" value={outstanding} />}
-      {isVisible('kpi.collection_rate') && <StatCard label="Collection rate" value={collectionRate} />}
-      {isVisible('kpi.defaulters') && <StatCard label="Defaulters" value={defaulters} />}
+      {isVisible('kpi.outstanding') && <StatCard label={labels?.outstanding ?? 'Outstanding'} value={outstanding} hint={hints?.outstanding} />}
+      {isVisible('kpi.collection_rate') && (
+        <StatCard label={labels?.collectionRate ?? 'Collection rate'} value={collectionRate} hint={hints?.collectionRate} />
+      )}
+      {isVisible('kpi.defaulters') && <StatCard label={labels?.defaulters ?? 'Defaulters'} value={defaulters} hint={hints?.defaulters} />}
 
       {/* Real charts (Collection vs target, Head-wise collected vs pending,
           Payment mode mix) confirmed in the live screenshot. The API now

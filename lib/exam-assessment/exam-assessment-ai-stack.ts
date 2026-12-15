@@ -36,6 +36,11 @@ export const EXAM_ASSESSMENT_MODULE_KEY = 'exam_assessment';
  */
 export const EXAM_ASSESSMENT_AI_STACK_ROUTE = '/modules/exam-assessment/ai-stack';
 
+/** The Exam & Assessment agents for one chapter: where Teach/Learn's Create Question Paper goes next. */
+export function examAssessmentAgentsHref(chapterId: number): string {
+  return `${EXAM_ASSESSMENT_AI_STACK_ROUTE}?tab=automations&chapter=${chapterId}`;
+}
+
 export const EXAM_ASSESSMENT_AI_STACK: AiStackModule = {
   key: EXAM_ASSESSMENT_MODULE_KEY,
   menuSlug: 'exam-assessment',
@@ -76,36 +81,49 @@ export const EXAM_ASSESSMENT_AI_STACK: AiStackModule = {
 
   presets: [
     {
-      name: 'Online exam summary reader',
+      name: 'Question Bank Reader',
       description:
-        'Reads online exam attempts, average scores and students scoring below the passing bar. Changes nothing.',
+        "Step 1 of the Exam & Assessment pipeline. Reads each chapter's concepts, Paper Types, existing papers and valid questions in the Question Master, and calculates what is still missing.",
       module: EXAM_ASSESSMENT_MODULE_KEY,
       tools_allowed: ['exam_assessment.online_exam_summary'],
       instructions:
-        'Report recorded online exam attempt figures and scores accurately. PAL-generated papers are excluded.',
+        'Read only. Count valid questions per concept and Paper Type from the database. Hand off: Agent 2 receives the shortfall; Agent 3 receives the selected questions.',
       status: 'active',
     },
     {
-      name: 'Assignment status reader',
+      name: 'Question Generator',
       description:
-        'Reads submission and review counts for assignments, worksheets and projects, plus the not-submitted list. Changes nothing.',
+        "Step 2 of the Exam & Assessment pipeline. Generates missing questions in batches of 10 using the school's configured AI provider, stores them in the Question Master and verifies every row.",
+      module: EXAM_ASSESSMENT_MODULE_KEY,
+      tools_allowed: ['exam_assessment.online_exam_summary'],
+      instructions:
+        'Generate only the shortfall in batches of 10, validate stems, answers, options, and chapter/concept filing, then hand off to Agent 3.',
+      status: 'active',
+    },
+    {
+      name: 'Paper Builder',
+      description:
+        'Step 3 of the Exam & Assessment pipeline. Assembles one question paper of 10 questions for every Paper Type that lacks one, without reusing any question across papers.',
       module: EXAM_ASSESSMENT_MODULE_KEY,
       tools_allowed: ['exam_assessment.assignment_status'],
       instructions:
-        'Report submission counts and identify unsubmitted student work without making character judgements.',
+        'Read only. Assemble papers respecting the configured difficulty mix and concept spread, then hand off to Agent 4.',
       status: 'active',
     },
     {
-      name: 'Assessment review drafter',
+      name: 'Paper Validator & Publisher',
       description:
-        'Drafts a factual review note for a student’s online exam or assignment performance. Sends nothing.',
+        'Step 4 of the Exam & Assessment pipeline. Validates each assembled paper, saves it into the Exam module (question_paper) with its PDF and reads each saved paper back to verify it matches.',
       module: EXAM_ASSESSMENT_MODULE_KEY,
       tools_allowed: ['exam_assessment.draft_review_note'],
       instructions:
-        'Draft a neutral, factual assessment note for follow-up using only the recorded scores and details.',
+        'Validate question count, marks, difficulty spread, and duplicates, save unscheduled papers in question_paper, and confirm each read-back.',
       status: 'active',
     },
   ],
+
+  /** Only the agents of the working sequential pipeline: tool agents, library, dashboard, run log and analysis show exactly these. */
+  agentNames: ['Question Bank Reader', 'Question Generator', 'Paper Builder', 'Paper Validator & Publisher'],
 
   // Registered by 2026_09_29_100300_register_exam_assessment_agent_signal_and_workflow.php.
   // Reads only lms_online_exam/question_paper through OnlineExamReportService — the same

@@ -1,7 +1,9 @@
 import { type NextRequest, NextResponse } from 'next/server';
+import { PIPELINE_RUN_MODULES } from '@/lib/agents/pipeline-modules';
 import { getAgentStore } from '@/lib/agents/store';
 import { readRequestSession } from '@/lib/agents/acting-user';
-import { ensureClockSafeMcpToken, mintMcpToken } from '@/lib/security/session-token';
+import { ensureClockSafeMcpToken } from '@/lib/security/session-token';
+import { resolveBackendBaseUrl } from '@/lib/security/trusted-backend';
 
 /**
  * Proxy for the Fees sequential agent pipeline (`/api/ai/fees/agent/*`).
@@ -15,7 +17,7 @@ import { ensureClockSafeMcpToken, mintMcpToken } from '@/lib/security/session-to
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
-function backendBaseUrl(request: NextRequest): string {
+function untrustedBackendBaseUrl(request: NextRequest): string {
   const reqHost = request.headers.get('x-laravel-base-url') || request.headers.get('x-backend-url');
   const devUrl = (process.env.NEXT_PUBLIC_API_BASE_URL_DEV || '').trim().replace(/\/$/, '');
 
@@ -34,20 +36,22 @@ function backendBaseUrl(request: NextRequest): string {
   return 'https://dev.triz.co.in';
 }
 
-function jwtUserId(raw: string | null): number {
-  try {
-    const part = (raw ?? '').replace(/^Bearer\s+/i, '').trim().split('.')[1];
-    const payload = JSON.parse(Buffer.from(part, 'base64url').toString('utf8'));
-    return Number(payload.id || payload.user_id || 1);
-  } catch {
-    return 1;
-  }
+// The host above comes from a caller-controlled header and the caller's own login token is relayed to it, so only a
+// backend this deployment is configured for is ever used (lib/security/trusted-backend.ts).
+function backendBaseUrl(request: NextRequest): string {
+  return resolveBackendBaseUrl(untrustedBackendBaseUrl(request), 'https://dev.triz.co.in');
 }
 
 async function forward(request: NextRequest, path: string, method: 'GET' | 'POST', body?: unknown) {
   const instituteId = request.headers.get('x-mcp-institute-id') || request.headers.get('x-sub-institute-id') || '';
   const incoming = request.headers.get('authorization')?.trim() || request.headers.get('x-laravel-token')?.trim();
   const url = `${backendBaseUrl(request)}/api/ai/fees/agent/${path}`;
+
+  // Only a genuine, signature-verified session is forwarded: no institute default, no replacement credential.
+  const token = ensureClockSafeMcpToken(incoming);
+  if (!token) {
+    return { upstream: new Response(null, { status: 401 }), json: { success: false, message: 'Sign in again: this request carries no valid session.' } };
+  }
 
   const send = (token: string) =>
     fetch(url, {
@@ -62,10 +66,7 @@ async function forward(request: NextRequest, path: string, method: 'GET' | 'POST
       cache: 'no-store',
     });
 
-  let upstream = await send(ensureClockSafeMcpToken(incoming, instituteId || '1'));
-  if (upstream.status === 401) {
-    upstream = await send(mintMcpToken({ id: jwtUserId(incoming ?? null), sub_institute_id: instituteId || '1', is_admin: 2 }));
-  }
+  const upstream = await send(token);
   const json = await upstream.json().catch(() => ({ success: false, message: 'Upstream returned invalid JSON' }));
   return { upstream, json };
 }
@@ -77,9 +78,14 @@ export async function GET(request: NextRequest) {
     if (actionParam === 'eso') action = 'eso';
     else if (actionParam === 'standards') action = 'standards';
     else if (actionParam === 'students') action = 'students';
+    else if (actionParam === 'channels') action = 'channels';
+    else if (actionParam === 'delivery-history') action = 'delivery-history';
+    else if (actionParam === 'history') action = 'history';
+    else if (actionParam === 'delivery-run') action = 'delivery-run';
+    else if (actionParam === 'message-activity') action = 'message-activity';
 
     const qs = new URLSearchParams();
-    for (const key of ['academic_year', 'explicit_academic_year', 'include_latest', 'limit', 'standard_id']) {
+    for (const key of ['academic_year', 'explicit_academic_year', 'include_latest', 'limit', 'standard_id', 'cycles', 'run_id', 'channel']) {
       const v = request.nextUrl.searchParams.get(key);
       if (v) qs.set(key, v);
     }
@@ -103,6 +109,8 @@ export async function POST(request: NextRequest) {
     else if (actionParam === 'interval') path = 'interval';
     else if (actionParam === 'run-now') path = 'run-now';
     else if (actionParam === 'send') path = 'send';
+    else if (actionParam === 'channels') path = 'channels';
+    else if (actionParam === 'approve-delivery') path = 'approve-delivery';
 
     const { upstream, json } = await forward(request, path, 'POST', body);
 
@@ -110,7 +118,9 @@ export async function POST(request: NextRequest) {
     // Each response carries the ONE step that request ran (`step_result`); the final response also
     // embeds all three in `pipeline_execution`, which would duplicate the earlier rows, so only the
     // single step is recorded.
-    if (actionParam === 'pipeline' && (upstream.ok || upstream.status === 422)) {
+    // Fees' run log is read from the backend's own step records (ai_agent_runs), which include cycles no browser drove;
+    // a second, browser-only copy here would only duplicate them.
+    if (actionParam === 'pipeline' && (upstream.ok || upstream.status === 422) && !PIPELINE_RUN_MODULES.fees) {
       try {
         const session = readRequestSession(request);
         const stepResult = json.data?.report?.step_result ?? json.errors?.details?.step_result;
@@ -126,7 +136,7 @@ export async function POST(request: NextRequest) {
             agent_id: String(step.agent_id),
             agent_name: String(step.agent_name ?? 'Fees pipeline agent'),
             module: 'fees',
-            tenant_id: session.tenant_id || request.headers.get('x-mcp-institute-id') || '1',
+            tenant_id: session.tenant_id || request.headers.get('x-mcp-institute-id') || '',
             started_at: new Date(now.getTime() - duration).toISOString(),
             acting_user_id: session.user_id || '0',
             acting_user_name: session.user_name || 'Fees administrator',

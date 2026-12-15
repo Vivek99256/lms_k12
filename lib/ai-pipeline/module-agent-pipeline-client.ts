@@ -8,7 +8,7 @@ import type { IntelligenceContext } from '@/lib/intelligence/client';
  * `agents()`. Nothing here supplies data: every count, row and check is the backend's.
  */
 
-export type PipelineModule = 'users' | 'attendance';
+export type PipelineModule = 'users' | 'attendance' | 'fees' | 'exam' | 'exam_assessment' | 'timetable' | 'admission' | 'transport' | 'inventory';
 
 export interface PipelineGateCheck {
   status: 'passed' | 'failed';
@@ -43,6 +43,10 @@ export interface PipelineTable {
   rows: Array<Record<string, string | number | null>>;
   total: number;
   note?: string | null;
+  /** Draw bars from these row fields (label, numeric value, unit) above the table. */
+  chart?: { label: string; value: string; unit?: string } | null;
+  /** The table is data the agent hands to the next agent. */
+  handoff?: boolean;
 }
 
 export interface PipelineStepResult {
@@ -85,6 +89,21 @@ export interface PipelineFinalOutput {
   persist_error?: string;
   drafts?: PipelineDraft[];
   queue?: PipelineQueueItem[];
+  /** Exam and Time Table: the headline facts of the report, recommendations to review and what has no safe suggestion. */
+  report?: Record<string, unknown>;
+  /** Exam: the report in plain-language sections, and the detail tables behind it. */
+  sections?: string[];
+  report_tables?: PipelineTable[];
+  recommendations?: PipelineRecommendation[];
+  unresolved?: Array<{ severity: string; issue: string; why: string }>;
+}
+
+export interface PipelineRecommendation {
+  priority: string;
+  action: string;
+  issue: string;
+  type?: string;
+  options: string[];
 }
 
 /** What one `step` request returns (`data.report`). */
@@ -160,6 +179,9 @@ export interface PipelineAutomation {
   cycles: number;
   cycle_running: boolean;
   running_run_id: string | null;
+  current_agent?: number | null;
+  current_activity?: string | null;
+  progress?: ExamAssessmentQueueProgress | null;
   server_time: string;
 }
 
@@ -171,7 +193,12 @@ export interface PipelineState {
   live: Record<string, number | string | null>;
   knowledge_graph: { ok: boolean; ms: number; error: string | null };
   defaults: Record<string, number>;
+  /** Exam & Assessment: every chapter of the school with its real valid-question count, and the paper types it uses. */
+  chapters?: Array<{ id: number; name: string; standard_id?: number; standard: string; subject_id?: number; subject: string; valid: number; target: number; concepts: number }>;
+  standards_count?: number;
+  exam_types?: string[];
   recent_runs: Array<{ id: number; run_reference: string; step: number; status: string; duration_ms: number | null; started_at: string | null }>;
+  queue?: ExamAssessmentQueue | null;
 }
 
 export interface PipelineRunOptions {
@@ -182,6 +209,16 @@ export interface PipelineRunOptions {
   threshold?: number;
   limit?: number;
   persist?: boolean;
+  /** Exam & Assessment: the chapter to build a paper for, the requirements, and the two approvals (the number of questions to generate; the fingerprint of the validated paper). */
+  chapter_id?: number;
+  question_count?: number;
+  easy_pct?: number;
+  hard_pct?: number;
+  exam_type?: string;
+  paper_name?: string;
+  time_allowed?: number;
+  approve_generation?: number;
+  approve_publish?: string;
   /** A cycle of the continuous automation: takes the cycle lease and stops when Stop is pressed. */
   auto?: boolean;
 }
@@ -211,6 +248,35 @@ function headers(context: IntelligenceContext): HeadersInit {
   return h;
 }
 
+async function request(url: string, init: RequestInit): Promise<Response> {
+  const isGet = (init.method ?? 'GET').toUpperCase() === 'GET';
+  const maxAttempts = isGet ? 3 : 1;
+  let lastError: unknown;
+
+  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+    try {
+      const timeoutSignal = typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function'
+        ? AbortSignal.timeout(isGet ? 45_000 : 120_000)
+        : undefined;
+      return await fetch(url, { ...init, ...(init.signal ? {} : timeoutSignal ? { signal: timeoutSignal } : {}) });
+    } catch (err) {
+      lastError = err;
+      const isNetworkError = err instanceof TypeError || (err instanceof Error && /failed to fetch|load failed|network/i.test(err.message));
+      if (!isGet || !isNetworkError || attempt >= maxAttempts) {
+        if (err instanceof Error && (err.name === 'TimeoutError' || /abort|timeout/i.test(err.message))) {
+          throw new PipelineError('The server took too long to respond. Retrying automatically.', null, 504);
+        }
+        if (isNetworkError) {
+          throw new PipelineError('Unable to reach the server right now. Check that the dev server is running and try again.', null, 0);
+        }
+        throw err;
+      }
+      await new Promise((resolve) => setTimeout(resolve, attempt * 350));
+    }
+  }
+  throw lastError;
+}
+
 async function read<T>(res: Response): Promise<T> {
   const text = await res.text();
   let json: { success?: boolean; message?: string; data?: T; errors?: PipelineFailure };
@@ -226,12 +292,55 @@ async function read<T>(res: Response): Promise<T> {
 }
 
 export async function getPipelineState(module: PipelineModule, context: IntelligenceContext): Promise<PipelineState> {
-  const res = await fetch(`/api/ai-pipeline/${module}?action=state`, { method: 'GET', headers: headers(context), cache: 'no-store' });
+  const res = await request(`/api/ai-pipeline/${module}?action=state`, { method: 'GET', headers: headers(context), cache: 'no-store' });
   return (await read<{ state: PipelineState }>(res)).state;
 }
 
+/** One line of an Admission / Transport / Inventory agent's action ledger. */
+export interface LedgerAction {
+  action_id: string;
+  type: 'work_item' | 'approval_request';
+  status: 'completed' | 'pending_approval' | 'approved' | 'rejected';
+  priority: 'high' | 'medium' | 'low';
+  title: string;
+  record: string;
+  detail: string;
+  owner: string;
+  due: string;
+  steps: string[];
+  draft: string | null;
+  result: string;
+  prepared_by: string;
+  run_id: string;
+  created_at?: string;
+  decided_by_name?: string;
+  decided_at?: string;
+  note?: string;
+  official_record_changed: boolean;
+  message_sent: boolean;
+  history: { status: string; at: string; by: string; note: string }[];
+  updated_at?: string | null;
+  first_seen?: string | null;
+}
+
+export interface LedgerActions {
+  counts: { completed: number; pending_approval: number; approved: number; rejected: number; total: number };
+  actions: LedgerAction[];
+}
+
+export async function getPipelineActions(module: PipelineModule, context: IntelligenceContext, status = ''): Promise<LedgerActions> {
+  const res = await fetch(`/api/ai-pipeline/${module}?action=actions&limit=300${status ? `&status=${status}` : ''}`, { method: 'GET', headers: headers(context), cache: 'no-store' });
+  return read<LedgerActions>(res);
+}
+
+/** An administrator's decision on ONE pending action. The agent never decides for them. */
+export async function decidePipelineAction(module: PipelineModule, context: IntelligenceContext, actionId: string, decision: 'approve' | 'reject', note = ''): Promise<LedgerAction> {
+  const res = await fetch(`/api/ai-pipeline/${module}?action=decide-action`, { method: 'POST', headers: headers(context), body: JSON.stringify({ action_id: actionId, decision, note }), cache: 'no-store' });
+  return (await read<{ action: LedgerAction }>(res)).action;
+}
+
 export async function getPipelineEso(module: PipelineModule, context: IntelligenceContext): Promise<PipelineEso> {
-  const res = await fetch(`/api/ai-pipeline/${module}?action=eso`, { method: 'GET', headers: headers(context), cache: 'no-store' });
+  const res = await request(`/api/ai-pipeline/${module}?action=eso`, { method: 'GET', headers: headers(context), cache: 'no-store' });
   return (await read<{ eso: PipelineEso }>(res)).eso;
 }
 
@@ -318,6 +427,12 @@ export interface PipelineOutput {
     drafts?: PipelineDraft[];
     queue?: PipelineQueueItem[];
     active_accounts?: number;
+    /** Exam and Time Table. */
+    report?: Record<string, unknown>;
+    sections?: string[];
+    report_tables?: PipelineTable[];
+    recommendations?: PipelineRecommendation[];
+    unresolved?: Array<{ severity: string; issue: string; why: string }>;
   };
   steps: Array<{
     step: number;
@@ -364,8 +479,55 @@ export interface PipelineOutputs {
   roster: PipelineRosterAgent[];
 }
 
+/** One persisted agent execution, exactly as the backend stored it (works for cycles the browser ran and cycles the worker ran). */
+export interface PipelineRunStep {
+  step: number;
+  agent_id: string;
+  agent_name: string;
+  status: 'completed' | 'failed';
+  started_at: string | null;
+  finished_at: string | null;
+  duration_ms: number;
+  tool: string | null;
+  input: Record<string, unknown>;
+  records: { fetched: number; processed: number; produced: number } | null;
+  metrics: Array<{ label: string; value: string | number }>;
+  findings: string[];
+  sources: string[];
+  actions: PipelineAction[];
+  tables: PipelineTable[];
+  gate: PipelineGate | null;
+  received: PipelineHandoff | null;
+}
+
+export interface PipelineRunDetail {
+  pipeline_run_id: string;
+  started_at: string | null;
+  last_activity_at: string | null;
+  started_by: { id: number | null; name: string | null };
+  academic_year: number | null;
+  steps: PipelineRunStep[];
+  final: PipelineFinalOutput | null;
+  complete: boolean;
+  failed: boolean;
+  step_count: number;
+}
+
+export interface PipelineRunView {
+  module: string;
+  agents: PipelineAgentSpec[];
+  automation: PipelineAutomation;
+  run: PipelineRunDetail | null;
+}
+
+export async function getPipelineRun(module: PipelineModule, context: IntelligenceContext, runId?: string): Promise<PipelineRunView> {
+  const qs = runId ? `&run_id=${encodeURIComponent(runId)}` : '';
+  const res = await request(`/api/ai-pipeline/${module}?action=run${qs}`, { method: 'GET', headers: headers(context), cache: 'no-store' });
+  return read<PipelineRunView>(res);
+}
+
 export async function getPipelineOutputs(module: PipelineModule, context: IntelligenceContext, limit = 5): Promise<PipelineOutputs> {
-  const res = await fetch(`/api/ai-pipeline/${module}?action=outputs&limit=${limit}`, { method: 'GET', headers: headers(context), cache: 'no-store' });
+  const res = await request(`/api/ai-pipeline/${module}?action=outputs&limit=${limit}`, { method: 'GET', headers: headers(context), cache: 'no-store' });
   return read<PipelineOutputs>(res);
 }
 
@@ -383,3 +545,109 @@ export async function setPipelineInterval(module: PipelineModule, context: Intel
   const res = await fetch(`/api/ai-pipeline/${module}?action=interval`, { method: 'POST', headers: headers(context), body: JSON.stringify({ interval_seconds: intervalSeconds }), cache: 'no-store' });
   return (await read<{ automation: PipelineAutomation }>(res)).automation;
 }
+
+// ---- Exam & Assessment: the chapter queue, which runs on the server ------------------------------------------
+
+export interface ExamAssessmentQueueChapter {
+  id: number;
+  name: string;
+  standard_id?: number;
+  standard?: string;
+  subject_id?: number;
+  subject?: string;
+  state: 'pending' | 'running' | 'done' | 'waiting' | 'failed' | 'skipped';
+  papers: number;
+  note: string;
+}
+
+export interface ExamAssessmentQueueBatch {
+  chapter: string;
+  standard?: string;
+  subject?: string;
+  type: string;
+  batch: number;
+  asked: number;
+  stored: number;
+  duplicates: number;
+  invalid: number;
+  remaining: number;
+  at: string;
+}
+
+export interface ExamAssessmentQueueAgentStatus {
+  order: number;
+  agent_id: string;
+  name: string;
+  status: 'pending' | 'running' | 'completed' | 'failed' | 'skipped';
+  activity: string | null;
+  duration_ms: number | null;
+  started_at: string | null;
+  finished_at: string | null;
+}
+
+export interface ExamAssessmentQueueProgress {
+  chapters: {
+    total: number;
+    completed: number;
+    done: number;
+    skipped: number;
+    failed: number;
+    processing: number;
+    pending: number;
+    papers_saved: number;
+  };
+  standards: {
+    total: number;
+    completed: number;
+    processing: number;
+    pending: number;
+  };
+}
+
+export interface ExamAssessmentQueueStandardProgress {
+  standard_id: number;
+  standard: string;
+  total_chapters: number;
+  completed_chapters: number;
+  processing_chapters: number;
+  pending_chapters: number;
+  failed_chapters: number;
+  papers_saved: number;
+  status: 'completed' | 'processing' | 'pending';
+}
+
+export interface ExamAssessmentQueue {
+  status: 'running' | 'waiting' | 'stopped' | 'completed' | 'failed';
+  chapters: ExamAssessmentQueueChapter[];
+  index: number;
+  /** The agent (1–4) working right now, or null between passes. */
+  current_agent: number | null;
+  current_chapter?: (ExamAssessmentQueueChapter & { index?: number; number?: number }) | null;
+  current_activity?: string | null;
+  agents?: ExamAssessmentQueueAgentStatus[];
+  progress?: ExamAssessmentQueueProgress;
+  standards?: ExamAssessmentQueueStandardProgress[];
+  /** The pipeline run the agents' stored steps belong to (for the agent panels). */
+  run_id: string | null;
+  waiting: { kind: 'generation' | 'publish'; value: number | string; text: string } | null;
+  auto_approve: boolean;
+  batches: ExamAssessmentQueueBatch[];
+  note: string | null;
+  started_at: string;
+  updated_at: string;
+  server_time: string;
+}
+
+export async function getExamAssessmentQueue(context: IntelligenceContext): Promise<ExamAssessmentQueue | null> {
+  const res = await request('/api/ai-pipeline/exam_assessment?action=queue-state', { method: 'GET', headers: headers(context), cache: 'no-store' });
+  return (await read<{ queue: ExamAssessmentQueue | null }>(res)).queue;
+}
+
+async function queuePost(context: IntelligenceContext, action: string, body: Record<string, unknown>): Promise<ExamAssessmentQueue | null> {
+  const res = await request(`/api/ai-pipeline/exam_assessment?action=${action}`, { method: 'POST', headers: headers(context), body: JSON.stringify(body), cache: 'no-store' });
+  return (await read<{ queue: ExamAssessmentQueue | null }>(res)).queue;
+}
+
+export const startExamAssessmentQueue = (context: IntelligenceContext, body: { chapter_ids: number[]; easy_pct: number; hard_pct: number; auto_approve: boolean }) => queuePost(context, 'queue-start', body);
+export const stopExamAssessmentQueue = (context: IntelligenceContext) => queuePost(context, 'queue-stop', {});
+export const approveExamAssessmentQueue = (context: IntelligenceContext, kind: 'generation' | 'publish') => queuePost(context, 'queue-approve', { kind });

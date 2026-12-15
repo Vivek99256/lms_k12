@@ -644,9 +644,12 @@ export interface PendingResource {
   resource_type: string;
   /** Presentation only: the Course Presentation run to ask about. */
   run?: string;
-  /** Document only: revision_notes | remedial | activities. */
+  /** Document only: revision_notes | remedial | activities | assessment. */
   document_kind?: string;
   format_label?: string;
+  /** Presentation only: what a retry needs to start the same draft again. */
+  format?: string;
+  teaching_approach?: string;
   status: 'generating';
   message?: string;
 }
@@ -656,10 +659,145 @@ export interface ResourceStatusItem {
   chapter_id: number;
   run?: string;
   document_kind?: string;
-  state: 'running' | 'stored' | 'failed';
+  /** queued = waiting for a worker; running = a worker has it; stored / failed are final. */
+  state: 'queued' | 'running' | 'stored' | 'failed';
   content_id?: number;
   url?: string | null;
   error?: string;
+  /** Failed only because no worker took the job, so trying again is meaningful. */
+  retryable?: boolean;
+  /** What the run is doing right now, read from the run record, the worker heartbeat and the queue. Absent for presentations. */
+  progress?: ResourceProgress;
+}
+
+export interface ResourceProgressStep {
+  key: string;
+  label: string;
+  status: 'done' | 'active' | 'pending';
+}
+
+export interface ResourceProgressEstimate {
+  /** Median real run time of finished runs of this kind; null when none has been recorded. */
+  typical_seconds: number | null;
+  based_on_runs: number;
+  remaining_seconds: number | null;
+  expected_completion_at: string | null;
+  /** Why there is no (or only a rough) estimate. */
+  reason: string | null;
+}
+
+export interface ResourceProgressOther {
+  kind: string;
+  chapter_id: number;
+  chapter_name: string | null;
+  standard: string | null;
+  subject: string | null;
+  state: string;
+  queued_at: string | null;
+  started_at: string | null;
+  elapsed_seconds: number | null;
+  typical_seconds: number | null;
+  remaining_seconds: number | null;
+  expected_completion_at: string | null;
+}
+
+/** Where a task stands in the line of open tasks, and when it is expected to start and finish (null, with the reason, when that cannot be measured). */
+export interface ResourceQueuePosition {
+  position: number;
+  of: number;
+  expected_start_at: string | null;
+  expected_completion_at: string | null;
+  reason: string | null;
+}
+
+export interface QueueTask {
+  key: string;
+  position: number;
+  kind: string;
+  chapter_id: number;
+  chapter_name: string | null;
+  standard: string | null;
+  subject: string | null;
+  state: 'running' | 'waiting';
+  phase_label: string;
+  queued_at: string | null;
+  started_at: string | null;
+  typical_seconds: number | null;
+  based_on_runs: number;
+  expected_start_at: string | null;
+  expected_completion_at: string | null;
+  reason: string | null;
+}
+
+/** The whole line of open tasks, read from the worker and the database. */
+export interface ResourceQueue {
+  sequential: boolean;
+  worker: { seen_recently: boolean; last_activity_at: string | null; jobs_running_now: number; applicable: boolean };
+  open_tasks: number;
+  running_tasks: number;
+  waiting_tasks: number;
+  current: QueueTask | null;
+  tasks: QueueTask[];
+  expected_completion_at: string | null;
+  expected_completion_reason: string | null;
+}
+
+export interface ResourceProgress {
+  phase: 'waiting_for_worker' | 'waiting_for_turn' | 'waiting_to_retry' | 'loading' | 'calling_model' | 'processing' | 'saving' | 'completed' | 'failed';
+  queue_position?: ResourceQueuePosition;
+  phase_label: string;
+  /** What this means, in words. */
+  detail: string;
+  agent: string;
+  worker: { seen_recently: boolean; last_activity_at: string | null; jobs_running_now: number; host: string | null };
+  steps: ResourceProgressStep[];
+  steps_done: number;
+  steps_total: number;
+  attempt: number | null;
+  max_attempts: number;
+  model_calls_done: number | null;
+  queued_at: string | null;
+  started_at: string | null;
+  finished_at: string | null;
+  elapsed_seconds: number | null;
+  queue_wait_seconds: number | null;
+  last_sign_of_life_seconds: number | null;
+  jobs_ahead: number | null;
+  estimate: ResourceProgressEstimate;
+  /** Proof of saving, looked up again in the database when the item is stored. */
+  persisted: {
+    content_master: { id: number; title: string; category: string } | null;
+    /** Assessment only: how many of the paper's questions were found in the Question Bank, out of how many it has. */
+    question_bank_questions?: number;
+    paper_questions?: number;
+    /** Assessment only: valid questions the chapter now holds in the Question Master. */
+    question_bank_valid?: number;
+  } | null;
+  /** Assessment only: the live Question Master counts of the run (valid vs target, generated so far, what is being written now). */
+  question_master: {
+    target: number;
+    valid: number;
+    generated: number;
+    to_generate: number;
+    concept: string | null;
+    formats: string[];
+    done?: boolean;
+  } | null;
+  others: ResourceProgressOther[];
+  /** Server clock when this was read, so the screen can tick elapsed time without trusting the browser's clock. */
+  generated_at: string;
+}
+
+/** Try again an item whose worker never started. The server keeps a still-queued job (no duplicate) or queues a new one. */
+export async function retryResource(context: IntelligenceContext, item: PendingResource): Promise<ResourceStatusItem | null> {
+  const res = await fetch(resolveEndpoint(context, 'resource-retry'), {
+    method: 'POST',
+    headers: buildHeaders(context),
+    body: JSON.stringify({ item }),
+    cache: 'no-store',
+  });
+  const data = await handleResponse<{ item?: ResourceStatusItem }>(res);
+  return data?.item ?? null;
 }
 
 /** Where each background resource has got to: running, stored (with its content id) or failed (with the reason). Read-only. */
@@ -677,18 +815,132 @@ export async function getResourceStatus(
   return data?.items ?? [];
 }
 
+/** The same read as getResourceStatus, plus the whole line of open tasks (which is running, the order of the rest, expected finish). */
+export async function getResourceStatusWithQueue(
+  context: IntelligenceContext,
+  items: Array<Pick<ResourceStatusItem, 'kind' | 'chapter_id' | 'run' | 'document_kind'>>
+): Promise<{ items: ResourceStatusItem[]; queue: ResourceQueue | null; serverTime: string | null }> {
+  const res = await fetch(resolveEndpoint(context, 'resource-status'), {
+    method: 'POST',
+    headers: buildHeaders(context),
+    body: JSON.stringify({ items }),
+    cache: 'no-store',
+  });
+  const data = await handleResponse<{ items?: ResourceStatusItem[]; queue?: ResourceQueue | null; server_time?: string }>(res);
+  return { items: data?.items ?? [], queue: data?.queue ?? null, serverTime: data?.server_time ?? null };
+}
+
 export async function runTeachLearnPipeline(
   context: IntelligenceContext,
   options: RunPipelineOptions = {}
 ): Promise<{ report: UnifiedTeachLearnReport; server_time: string }> {
   const url = resolveEndpoint(context, 'pipeline');
-  const res = await fetch(url, {
-    method: 'POST',
-    headers: buildHeaders(context),
-    body: JSON.stringify(options),
-    cache: 'no-store',
-  });
+  const send = () =>
+    fetch(url, {
+      method: 'POST',
+      headers: buildHeaders(context),
+      body: JSON.stringify(options),
+      cache: 'no-store',
+    });
+  let res = await send();
+  // Retry transient gateway errors (502/503); do not blindly double-wait on a hard 504 timeout.
+  if (res.status === 502 || res.status === 503) {
+    await new Promise((resolve) => setTimeout(resolve, 3000));
+    res = await send();
+  }
   return handleResponse<{ report: UnifiedTeachLearnReport; server_time: string }>(res);
+}
+
+/**
+ * Merge sequential per-chapter Step 3 reports into one UnifiedTeachLearnReport
+ * matching the single-request backend response shape.
+ */
+export function mergeStep3ChapterReports(reports: UnifiedTeachLearnReport[]): UnifiedTeachLearnReport {
+  if (reports.length === 0) {
+    throw new Error('No chapter reports were returned.');
+  }
+  if (reports.length === 1) {
+    return reports[0];
+  }
+
+  const last = reports[reports.length - 1];
+  const allChapters = reports.flatMap((r) => r.content_generation?.scope?.chapters ?? []);
+  const allChapterIds = Array.from(
+    new Set(reports.flatMap((r) => r.content_generation?.scope?.chapter_ids ?? []))
+  );
+  const existingFound = reports.flatMap((r) => r.content_generation?.existing_found ?? []);
+  const missingIdentified = reports.flatMap((r) => r.content_generation?.missing_identified ?? []);
+  const generatedResources = reports.flatMap((r) => r.content_generation?.generated_resources ?? []);
+  const verifiedResources = reports.flatMap((r) => r.content_generation?.verified_resources ?? []);
+  const failedResources = reports.flatMap((r) => r.content_generation?.failed_resources ?? []);
+  const pendingResources = reports.flatMap((r) => r.content_generation?.pending_resources ?? []);
+
+  const generatedCount = reports.reduce((sum, r) => sum + Number(r.content_generation?.generated_count ?? 0), 0);
+  const skippedCount = reports.reduce((sum, r) => sum + Number(r.content_generation?.skipped_count ?? 0), 0);
+  const failedCount = reports.reduce((sum, r) => sum + Number(r.content_generation?.failed_count ?? 0), 0);
+  const pendingCount = reports.reduce((sum, r) => sum + Number(r.content_generation?.pending_count ?? 0), 0);
+  const verifiedCount = reports.reduce((sum, r) => sum + Number(r.content_generation?.verified_count ?? 0), 0);
+  const duplicatesPrevented = reports.reduce((sum, r) => sum + Number(r.content_generation?.duplicates_prevented ?? 0), 0);
+  const totalDurationMs = reports.reduce((sum, r) => sum + Number(r.total_duration_ms ?? 0), 0);
+  const step3DurationMs = reports.reduce(
+    (sum, r) => sum + Number(r.pipeline_execution?.steps?.[2]?.duration_ms ?? 0),
+    0
+  );
+
+  const chapterDetails = reports.flatMap((r) => r.content_readiness?.chapter_details ?? []);
+  const mergedSteps = (last.pipeline_execution?.steps ?? []).map((s, idx) =>
+    idx === 2
+      ? {
+          ...s,
+          duration_ms: step3DurationMs,
+          output_summary: `Processed ${reports.length} chapter(s): ${pendingCount} queued in background, ${generatedCount} generated, ${verifiedCount} verified existing${failedCount > 0 ? `, ${failedCount} failed` : ''}.`,
+        }
+      : s
+  );
+
+  const summaryMessage =
+    pendingCount > 0 && generatedCount === 0
+      ? `${pendingCount} resource(s) are being generated in the background across ${reports.length} chapter(s) and are stored automatically in Classroom Resource once they pass validation. Verified and reused ${verifiedCount} existing resource(s).`
+      : `Processed ${reports.length} chapter(s): generated ${generatedCount}, verified existing ${verifiedCount}, queued ${pendingCount}${failedCount > 0 ? `, failed ${failedCount}` : ''}.`;
+
+  return {
+    ...last,
+    total_duration_ms: totalDurationMs,
+    content_readiness: last.content_readiness
+      ? {
+          ...last.content_readiness,
+          chapter_details: chapterDetails,
+        }
+      : last.content_readiness,
+    pipeline_execution: last.pipeline_execution
+      ? {
+          ...last.pipeline_execution,
+          steps: mergedSteps,
+        }
+      : last.pipeline_execution,
+    content_generation: {
+      ...(last.content_generation ?? {}),
+      scope: {
+        ...(last.content_generation?.scope ?? {}),
+        chapter_ids: allChapterIds,
+        chapters: allChapters,
+      },
+      existing_found: existingFound,
+      missing_identified: missingIdentified,
+      generated_resources: generatedResources,
+      verified_resources: verifiedResources,
+      failed_resources: failedResources,
+      pending_resources: pendingResources,
+      generated_count: generatedCount,
+      skipped_count: skippedCount,
+      failed_count: failedCount,
+      pending_count: pendingCount,
+      verified_count: verifiedCount,
+      duplicates_prevented: duplicatesPrevented,
+      assessment_created: reports.some((r) => Boolean(r.content_generation?.assessment_created)),
+      summary_message: summaryMessage,
+    },
+  };
 }
 
 export interface ExecutiveKnowledge {

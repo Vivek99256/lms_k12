@@ -10,7 +10,11 @@ interface ApiResponse<T> {
   status_code?: number | string;
   message?: string;
   data?: T[] | Record<string, T> | null;
+  // The proxy wraps a non-JSON upstream body (HTML error page, PHP notice) as { raw }.
+  raw?: unknown;
 }
+
+const EMPTY_LIST_MESSAGES = new Set(["no record", "no records", "no records found", "no data found"]);
 
 function normalizeItems<T>(payload: ApiResponse<T>): T[] {
   if (Array.isArray(payload.data)) {
@@ -37,25 +41,44 @@ async function postFormData<T>(
     path: endpoint.replace(/^\//, ""),
   });
 
+  const headers: Record<string, string> = {
+    Accept: "application/json",
+    "Content-Type": "application/x-www-form-urlencoded;charset=UTF-8",
+  };
+  // Header and body both carry the token: backends running JWT_HEADER_ONLY ignore the body copy.
+  if (payload.token) headers.Authorization = `Bearer ${payload.token}`;
+  if (payload.sub_institute_id) headers["x-sub-institute-id"] = payload.sub_institute_id;
+
   const response = await fetch(`/api/proxy?${proxyParams.toString()}`, {
     method: "POST",
-    headers: {
-      Accept: "application/json",
-      "Content-Type": "application/x-www-form-urlencoded;charset=UTF-8",
-    },
+    headers,
     body: body.toString(),
   });
 
-  const result: ApiResponse<T> = await response.json();
+  let result: ApiResponse<T> | null = null;
+  try {
+    result = (await response.json()) as ApiResponse<T> | null;
+  } catch {
+    result = null;
+  }
+
+  if (!result || typeof result !== "object" || "raw" in result) {
+    throw new Error(`The server sent an unreadable response (HTTP ${response.status}). Try again shortly.`);
+  }
 
   if (!response.ok) {
     throw new Error(
-      result.message || `Request failed with status ${response.status}`
+      result.message || `Couldn't load the list (status ${response.status}).`
     );
   }
 
   if (Number(result.status ?? result.status_code) !== 1) {
-    throw new Error(result.message || "No records found.");
+    const message = (result.message || "").trim();
+    // An empty master list is a valid answer, not a failure.
+    if (EMPTY_LIST_MESSAGES.has(message.toLowerCase().replace(/\.$/, ""))) {
+      return [];
+    }
+    throw new Error(message || "Couldn't load the list. Try again.");
   }
 
   return normalizeItems(result);

@@ -8,6 +8,9 @@ import {
   type ApiStatusPayload,
   type FeesSession,
 } from '@/app/fees/_lib/fees-api';
+import type { AttentionItem } from '@/app/modules/_components/attention-cards';
+import { postInsights, type InsightsAudience } from '@/app/modules/_lib/insights-client';
+import { IntelligencePanel, type Intelligence } from '@/app/modules/_components/intelligence-panel';
 
 /**
  * Client for the Students dashboard aggregate endpoint.
@@ -62,6 +65,10 @@ export type RecentEnrollmentRow = {
 };
 
 export type StudentsDashboardPayload = ApiStatusPayload & {
+  /** Who this view is shaped for. When `people` is false the server sent no named people. */
+  audience?: { role: string; view: string; label: string; note: string; people: boolean };
+  /** What the Brain's nightly run found for this module; absent when it has no rules for it or the reader is not meant to see it. */
+  intelligence?: Intelligence | null;
   context: StudentsDashboardContext;
   summary: StudentsDashboardSummary;
   gender_breakdown: GenderCountRow[];
@@ -122,4 +129,31 @@ export async function fetchStudentsDashboardSummary(
   assertApiSuccess(payload, "Couldn't load the students dashboard summary. Try again.");
 
   return payload;
+}
+
+/* ---------------------------------------------------------------- insights */
+
+/**
+ * The Students dashboard's briefing: where the students are, who has left and why, and which classes stand out.
+ *
+ * Backend: next_lms_erp StudentsDashboardApiController::insights (POST /api/students-dashboard/insights). School, year and the
+ * caller come from the login token. When names are not for the reader (`audience.people` false) `recent` arrives empty.
+ */
+export type StudentsInsights = ApiStatusPayload & {
+  available: boolean;
+  reason?: string;
+  audience?: InsightsAudience;
+  /** What the Brain's nightly run found for this module; absent when it has no rules for it or the reader is not meant to see it. */
+  intelligence?: Intelligence | null;
+  kpis?: { students: number; left: number; classes: number; average_class: number | null; girls: number; new_6m: number };
+  classes?: Array<{ standard_id: number; label: string; total: number }>;
+  gender?: Array<{ label: string; total: number }>;
+  reasons?: Array<{ label: string; total: number }>;
+  series?: Array<{ month: string; label: string; enrolments: number }>;
+  recent?: Array<{ student_id: number; name: string; class: string; enrolled_on: string }>;
+  attention?: AttentionItem[];
+};
+
+export function fetchStudentsInsights(session: FeesSession, signal?: AbortSignal) {
+  return postInsights<StudentsInsights>(session, '/api/students-dashboard/insights', 'students briefing', signal);
 }

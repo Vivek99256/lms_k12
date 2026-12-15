@@ -4,6 +4,13 @@ import { z } from "zod";
 import { resolveAiBaseUrl } from "@/app/components/utils/api_url";
 import { instructionForAction } from "@/lib/ai/field-edit/actions";
 import {
+  bearerToken,
+  describeGatewayFailure,
+  FIELD_EDIT_TEMPLATE_KEY,
+  generateViaGateway,
+  isFieldEditGatewayEnabled,
+} from "@/lib/ai/field-edit/gateway";
+import {
   buildFieldEditVariables,
   cleanFieldEditOutput,
   inspectFieldEditOutput,
@@ -108,9 +115,6 @@ function parseRetryAfterSeconds(message: string) {
   const seconds = Number(match[1]);
   return Number.isFinite(seconds) ? Math.max(1, Math.ceil(seconds)) : undefined;
 }
-
-/** The template every field edit renders. Owned by Prompt Management, not by this file. */
-const FIELD_EDIT_TEMPLATE_KEY = "k12.field_edit";
 
 /**
  * Hand the edit to the central runtime and return what it generated.
@@ -249,13 +253,32 @@ export async function POST(request: Request) {
     );
   }
 
+  // Through the Intelligence API gateway only when the environment has switched it on AND the browser named the
+  // school and user it is acting for (X-MCP-Institute-Id / X-MCP-User-Id, a selection the gateway checks against
+  // the token). A tab still running the previous build sends neither and keeps the direct call.
+  const token = bearerToken(authorization);
+  const instituteId = request.headers.get("x-mcp-institute-id")?.trim() ?? "";
+  const userId = request.headers.get("x-mcp-user-id")?.trim() ?? "";
+  const viaGateway = isFieldEditGatewayEnabled() && Boolean(token && instituteId && userId);
+
   try {
-    const { text, model } = await generateViaCentralRuntime({
-      authorization,
-      instruction,
-      value: body.value,
-      context: body.context,
-    });
+    const { text, model } =
+      viaGateway && token
+        ? await generateViaGateway({
+            token,
+            instituteId,
+            userId,
+            instruction,
+            value: body.value,
+            context: body.context,
+            signal: request.signal,
+          })
+        : await generateViaCentralRuntime({
+            authorization,
+            instruction,
+            value: body.value,
+            context: body.context,
+          });
 
     const result = cleanFieldEditOutput(text, body.value);
     const inspection = inspectFieldEditOutput(result, body.value);
@@ -277,6 +300,17 @@ export async function POST(request: Request) {
           : undefined,
     });
   } catch (error) {
+    const gatewayFailure = describeGatewayFailure(error);
+
+    if (gatewayFailure) {
+      // The gateway's message is safe to show and carries no provider text; log only the code and trace id.
+      console.error("[ai/field-edit] gateway failure", gatewayFailure.body.code, gatewayFailure.body.traceId ?? "");
+      return NextResponse.json(gatewayFailure.body, {
+        status: gatewayFailure.status,
+        headers: gatewayFailure.headers,
+      });
+    }
+
     console.error("[ai/field-edit] route failure", error);
     const message = getErrorMessage(error);
 

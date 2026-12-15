@@ -29,6 +29,9 @@ export interface FeesPipelineStep {
   gate: string;
   gate_score: number;
   duration_ms: number;
+  /** The real times (ISO, with zone) of this agent's own work. */
+  started_at?: string;
+  finished_at?: string;
   input: Record<string, unknown>;
   output_summary: Record<string, unknown>;
   actions?: FeesAction[];
@@ -300,7 +303,24 @@ export interface FeesPipelineFailure {
   failed_at_gate?: number;
   error?: string;
   run_id?: string;
-  details?: { run_id?: string; gate_1?: FeesGate; gate_2?: FeesGate; gate_3?: FeesGate; steps?: FeesPipelineStep[]; step_result?: FeesStepResult };
+  details?: {
+    run_id?: string;
+    gate_1?: FeesGate;
+    gate_2?: FeesGate;
+    gate_3?: FeesGate;
+    gate_4?: FeesGate;
+    gate_5?: FeesGate;
+    steps?: FeesPipelineStep[];
+    step_result?: FeesStepResult;
+    /** Set when Stop cancelled an automatic cycle before its next agent. */
+    cancelled?: boolean;
+    /** Another runner (second tab, the worker) already holds this institute's cycle: not an error. */
+    cycle_in_progress?: boolean;
+    automation_stopped?: boolean;
+    /** Refusals of approve-delivery: run_not_found, fingerprint_mismatch, no_enabled_channel, approval_not_recorded, delivery_not_sent. */
+    code?: string;
+    message?: string;
+  };
 }
 
 export interface FeesAvailableYear {
@@ -325,8 +345,11 @@ export interface FeesPipelineOptions {
   period?: string;
   channel?: 'email' | 'sms' | 'whatsapp';
   deadline?: string;
-  step?: 1 | 2 | 3 | '1' | '2' | '3' | 'all';
+  step?: 1 | 2 | 3 | 4 | 5 | '1' | '2' | '3' | '4' | '5' | 'all';
   run_id?: string;
+  /** True for an automatic cycle: the backend then cancels it before the next agent once the loop is stopped. */
+  auto?: boolean;
+  persist?: boolean;
 }
 
 export interface FeesRecentRun {
@@ -413,7 +436,7 @@ export interface FeesEso {
     status: string;
     capability_summary: { total_capabilities: number; fully_implemented: number; partially_implemented: number; readiness_percentage: number };
   };
-  agents: Record<'agent_1' | 'agent_2' | 'agent_3', FeesEsoAgent>;
+  agents: Record<'agent_1' | 'agent_2' | 'agent_3' | 'agent_4' | 'agent_5', FeesEsoAgent>;
   execution_workflow: {
     pattern: string;
     execution_order: string[];
@@ -485,6 +508,15 @@ export interface FeesAgentStateResponse {
   available_years?: FeesAvailableYear[];
   recent_runs?: FeesRecentRun[];
   latest_report?: FeesPipelineReport | null;
+  /** ISO time on the server, so the screen can tell when a cycle is due on the server's clock. */
+  server_time?: string;
+}
+
+/** What start / stop / interval answer: the loop's state and the server clock. */
+export interface FeesLoopResponse {
+  success: boolean;
+  state: FeesAgentState;
+  server_time?: string;
 }
 
 export async function getFeesAgentState(
@@ -511,39 +543,39 @@ export async function getFeesAgentState(
 export async function startFeesAgentMonitoring(
   context: IntelligenceContext,
   intervalSeconds = 60
-): Promise<{ success: boolean; state: FeesAgentState }> {
+): Promise<FeesLoopResponse> {
   const res = await fetch('/api/fees/agent?action=start', {
     method: 'POST',
     headers: headers(context),
     body: JSON.stringify({ interval_seconds: intervalSeconds }),
     cache: 'no-store',
   });
-  return read<{ success: boolean; state: FeesAgentState }>(res);
+  return read<FeesLoopResponse>(res);
 }
 
 export async function stopFeesAgentMonitoring(
   context: IntelligenceContext
-): Promise<{ success: boolean; state: FeesAgentState }> {
+): Promise<FeesLoopResponse> {
   const res = await fetch('/api/fees/agent?action=stop', {
     method: 'POST',
     headers: headers(context),
     body: JSON.stringify({}),
     cache: 'no-store',
   });
-  return read<{ success: boolean; state: FeesAgentState }>(res);
+  return read<FeesLoopResponse>(res);
 }
 
 export async function setFeesAgentInterval(
   context: IntelligenceContext,
   intervalSeconds: number
-): Promise<{ success: boolean; state: FeesAgentState }> {
+): Promise<FeesLoopResponse> {
   const res = await fetch('/api/fees/agent?action=interval', {
     method: 'POST',
     headers: headers(context),
     body: JSON.stringify({ interval_seconds: intervalSeconds }),
     cache: 'no-store',
   });
-  return read<{ success: boolean; state: FeesAgentState }>(res);
+  return read<FeesLoopResponse>(res);
 }
 
 export async function runFeesPipeline(
@@ -710,15 +742,18 @@ export interface FeesStepResponse {
   gate?: FeesGate;
   handoff?: FeesHandoff;
   next: { agent: number; name: string; message: string } | null;
-  /** Present on the final response only: the unified report assembled from all three steps. */
+  /** Present on the final response only: the unified report assembled from every step that ran. */
   report_complete?: boolean;
+  /** Step 5 only: the cycle's final summary. */
+  cycle_summary?: FeesCycleSummary;
 }
 
 export type FeesFinalStepResponse = FeesStepResponse & FeesPipelineReport;
 
+/** Runs ONE of the five agents (1..5). Pass the previous response's `run_id` for steps 2..5. */
 export async function runFeesPipelineStep(
   context: IntelligenceContext,
-  step: 1 | 2 | 3,
+  step: 1 | 2 | 3 | 4 | 5,
   options: FeesPipelineOptions = {},
   runId?: string,
 ): Promise<FeesStepResponse | FeesFinalStepResponse> {
@@ -730,4 +765,423 @@ export async function runFeesPipelineStep(
   });
   const data = await read<{ report: FeesStepResponse | FeesFinalStepResponse }>(res);
   return data.report;
+}
+
+// ───────────────────────── Five-agent lifecycle: previews, approval, delivery, history ─────────────────────────
+
+export type FeesChannelName = 'email' | 'sms' | 'whatsapp';
+
+export interface FeesChannelSettings {
+  channels: string[];
+  explicit: boolean;
+  updated_at?: string | null;
+  updated_by?: string | number | null;
+}
+
+export interface FeesPreviewRecipient {
+  student_id: number;
+  name: string;
+  outstanding: number;
+  class?: string | null;
+  contact_masked?: string | null;
+  [key: string]: unknown;
+}
+
+export interface FeesPreviewUnreachable {
+  student_id: number;
+  name: string;
+  class?: string | null;
+  outstanding?: number | null;
+  reason?: string | null;
+}
+
+/** One channel's reminder preview, as Agent 3 produced it. Nothing here has been sent. */
+export interface FeesChannelPreview {
+  channel: string;
+  enabled?: boolean;
+  success?: boolean;
+  message?: string | null;
+  recipient_count: number;
+  unreachable_count: number;
+  total_outstanding: number;
+  deadline?: string | null;
+  fingerprint?: string | null;
+  sample_subject?: string | null;
+  sample_message?: string | null;
+  recipients?: FeesPreviewRecipient[];
+  unreachable?: FeesPreviewUnreachable[];
+  warnings?: string[];
+}
+
+export interface FeesAgent3Output {
+  enabled_channels?: string[];
+  channels?: FeesChannelPreview[];
+  payload_fingerprint?: string | null;
+  eligible_count?: number;
+  records_passed?: number;
+  input_received?: Record<string, unknown>;
+}
+
+export interface FeesDeliveryAttempt {
+  attempt: number;
+  at?: string | null;
+  accepted?: number;
+  failed?: number;
+  skipped?: number;
+  reference?: string | null;
+  message?: string | null;
+  refused?: boolean;
+}
+
+export interface FeesDeliveryRecipient {
+  student_id: number;
+  name: string;
+  outstanding?: number | null;
+  status: string;
+  detail?: string | null;
+  retryable?: boolean;
+}
+
+export interface FeesDeliveryChannel {
+  channel: string;
+  status?: string;
+  message?: string | null;
+  accepted?: number;
+  failed?: number;
+  skipped?: number;
+  retryable_pending?: number;
+  attempts?: number;
+  attempt_log?: FeesDeliveryAttempt[];
+  references?: string[];
+  recipients?: FeesDeliveryRecipient[];
+}
+
+export type FeesDeliveryOutcome =
+  | 'nothing_to_send'
+  | 'awaiting_approval'
+  | 'delivered'
+  | 'partial'
+  | 'failed'
+  | 'already_delivered'
+  | 'not_sent'
+  | 'retried'
+  | 'cancelled';
+
+export interface FeesDeliveryTotals {
+  accepted: number;
+  failed: number;
+  skipped: number;
+  retryable_pending: number;
+  attempts: number;
+}
+
+/** What the providers themselves reported. `confirmed_delivered` is the only count that may be called delivered. */
+export interface FeesDeliveryConfirmation {
+  confirmed_delivered: number;
+  read: number;
+  pending: number;
+  not_confirmed: number;
+  unknown: number;
+  not_delivered: number;
+}
+
+/** Earlier failures retried this cycle, keyed `retry:<channel>`. */
+export interface FeesRetryResult {
+  totals?: Partial<FeesDeliveryTotals>;
+  channels?: Record<string, Partial<FeesDeliveryChannel>>;
+}
+
+export interface FeesAgent4Output {
+  outcome: FeesDeliveryOutcome | string;
+  message?: string | null;
+  awaiting_approval?: boolean;
+  payload_fingerprint?: string | null;
+  approval_state?: 'none' | 'approved' | 'consumed' | 'expired' | string;
+  approval?: { id?: number | string; approved_at?: string | null; approved_by?: string | number | null; expires_at?: string | null; channels?: unknown } | null;
+  enabled_channels?: string[];
+  channels?: FeesDeliveryChannel[];
+  totals?: Partial<FeesDeliveryTotals>;
+  delivery_confirmation?: Partial<FeesDeliveryConfirmation>;
+  retry?: FeesRetryResult | null;
+  accepted_means?: string | null;
+  input_received?: Record<string, unknown>;
+}
+
+export interface FeesCycleSummary {
+  headline?: string;
+  outcome?: FeesDeliveryOutcome | string;
+  students_analysed?: number;
+  eligible_recipients?: number;
+  excluded_students?: number;
+  reminders_drafted?: number;
+  /** Accepted by a provider. Not the same as delivered. */
+  messages_sent?: number;
+  /** Provider-confirmed deliveries only. */
+  delivery_successes?: number;
+  failures?: number;
+  skipped?: number;
+  pending_retries?: number;
+  awaiting_approval?: boolean;
+  payload_fingerprint?: string | null;
+  channels?: Array<{ channel: string | null; status?: string | null; accepted?: number; failed?: number; skipped?: number; attempts?: number }>;
+  agents?: Array<{ step: number; agent: string; status: string; duration_ms: number }>;
+  cycle_audit_id?: number | null;
+}
+
+export interface FeesApprovalResult {
+  approval_id?: number | string | null;
+  message?: string;
+  already_delivered?: boolean;
+  delivery?: {
+    status?: string;
+    final?: boolean;
+    totals?: Partial<FeesDeliveryTotals>;
+    channels?: Record<string, FeesDeliveryChannel>;
+    delivery_event_id?: number | null;
+  };
+  confirmation?: Partial<FeesDeliveryConfirmation>;
+}
+
+export interface FeesDeliveryBatch {
+  id: number;
+  at: string;
+  by?: string | number | null;
+  approval_id?: number | string | null;
+  run_id?: string | null;
+  status?: string;
+  final?: boolean;
+  pending_retry?: unknown;
+  totals?: Partial<FeesDeliveryTotals>;
+  channels?: Record<string, Partial<FeesDeliveryChannel>>;
+}
+
+export interface FeesApprovalRecord {
+  id: number;
+  at: string;
+  approved_by?: string | number | null;
+  channels?: Record<string, { recipient_count?: number | null; total_outstanding?: number | null }>;
+  expires_at?: string | null;
+}
+
+export interface FeesStudentHistoryRow {
+  reminder_id: number;
+  batch?: string | null;
+  student_id?: number | null;
+  student_name?: string | null;
+  channel: string;
+  class?: string | null;
+  message?: string | null;
+  outstanding?: number | null;
+  deadline?: string | null;
+  status: string;
+  detail?: string | null;
+  sent_to?: string | null;
+  provider_id?: string | null;
+  delivery_status?: string | null;
+  delivery_note?: string | null;
+  recorded_at?: string | null;
+  /** The three statuses kept apart: sent, delivered, read. */
+  status_trail?: { sent?: string | null; delivery?: FeesStatusState | null; read?: FeesStatusState | null };
+}
+
+/** A provider-reported state with the plain-words reason. */
+export interface FeesStatusState {
+  state: string;
+  note?: string | null;
+}
+
+export interface FeesMessageActivity {
+  at: string;
+  source: 'agent' | 'manual' | 'test' | string;
+  agent: { id: string; name: string; step: number } | null;
+  run_id: string | null;
+  channel: string;
+  recipient?: string | null;
+  student_id?: number | null;
+  student_name?: string | null;
+  class?: string | null;
+  outstanding?: number | null;
+  message?: string | null;
+  sent_status: 'accepted' | 'failed' | 'skipped' | string;
+  /** delivered | pending | not_confirmed | failed | not_supported | unknown | not_sent */
+  delivery: FeesStatusState;
+  /** read | unknown | not_supported | not_sent */
+  read: FeesStatusState;
+  provider_response?: string | null;
+  provider_id?: string | null;
+  batch?: string | null;
+}
+
+export interface FeesCycleRecord {
+  id: number;
+  at: string;
+  started_by?: string | number | null;
+  pipeline_run_id?: string | null;
+  summary?: FeesCycleSummary & { academic_year?: number | null };
+}
+
+/** One automation run (cycle) as the history lists it. */
+export interface FeesRunRow {
+  run_id: string;
+  at: string;
+  headline?: string | null;
+  outcome?: FeesDeliveryOutcome | string | null;
+  agents?: Array<{ step: number; agent: string; status: string; duration_ms?: number; started_at?: string | null; finished_at?: string | null; records_processed?: number | null; error?: string | null }>;
+  students_processed?: number | null;
+  students_eligible?: number | null;
+  students_excluded?: number | null;
+  reminders_drafted?: number | null;
+  reminders_approved?: number | null;
+  /** Accepted by the provider. */
+  reminders_sent?: number | null;
+  /** Provider-confirmed delivery only; null = nothing sent or not yet read. */
+  reminders_delivered_confirmed?: number | null;
+  reminders_failed?: number | null;
+  reminders_pending_retry?: number | null;
+  reminders_skipped?: number | null;
+  reminders_rejected?: number | null;
+  awaiting_approval?: boolean;
+  approvals?: Array<{ id: number; at: string; approved_by?: string | number | null; reminders?: number | null; expires_at?: string | null }>;
+  channels?: Record<string, { approved?: number; accepted?: number; failed?: number; pending?: number; skipped?: number }>;
+}
+
+export interface FeesRunAttempt {
+  at?: string | null;
+  status?: string | null;
+  detail?: string | null;
+  provider_id?: string | null;
+}
+
+export interface FeesRunStudent {
+  student_id: number | null;
+  student_name?: string | null;
+  class?: string | null;
+  channel: string;
+  contact?: string | null;
+  outstanding?: number | null;
+  deadline?: string | null;
+  message?: string | null;
+  status: string;
+  sent_at?: string | null;
+  provider_response?: string | null;
+  provider_id?: string | null;
+  sent_status?: string | null;
+  delivery?: FeesStatusState | null;
+  read?: FeesStatusState | null;
+  agent?: { id: string; name: string; step: number } | null;
+  attempt_count?: number | null;
+  attempts?: FeesRunAttempt[];
+  batch?: string | null;
+}
+
+export interface FeesPendingPreview {
+  run_id: string;
+  payload_fingerprint: string | null;
+  approval_state: 'none' | 'approved' | 'consumed' | 'expired' | string;
+  channels: FeesChannelPreview[];
+}
+
+export interface FeesDeliveryRun {
+  run_id: string;
+  at?: string;
+  summary?: FeesCycleSummary | null;
+  approvals?: FeesRunRow['approvals'];
+  drafted_students?: Array<{ student_id: number; name: string; class?: string | null; outstanding?: number | null; channels?: string[] }>;
+  students?: FeesRunStudent[];
+  pending_preview: FeesPendingPreview | null;
+}
+
+export interface FeesDeliveryHistory {
+  runs?: FeesRunRow[];
+  history: {
+    settings?: FeesChannelSettings;
+    batches: FeesDeliveryBatch[];
+    approvals: FeesApprovalRecord[];
+    student_history: FeesStudentHistoryRow[];
+    student_history_totals?: { accepted?: number; failed?: number; skipped?: number; delivery?: Record<string, number> };
+    rule?: string | null;
+  };
+  cycles: FeesCycleRecord[];
+  server_time?: string;
+}
+
+/** Every message sent, newest first, with sent / delivered / read kept apart. May ask the SMS provider: call on demand only. */
+export async function getFeesMessageActivity(context: IntelligenceContext, limit = 40, channel?: 'email' | 'sms' | 'whatsapp'): Promise<{ messages: FeesMessageActivity[] }> {
+  const qs = new URLSearchParams({ action: 'message-activity', limit: String(limit) });
+  if (channel) qs.set('channel', channel);
+  const res = await fetch(`/api/fees/agent?${qs.toString()}`, { method: 'GET', headers: headers(context), cache: 'no-store' });
+  return read<{ messages: FeesMessageActivity[] }>(res);
+}
+
+/** One run in full: every student drafted or attempted, with the provider's own answers. */
+export async function getFeesDeliveryRun(context: IntelligenceContext, runId: string): Promise<{ run: FeesDeliveryRun }> {
+  const qs = new URLSearchParams({ action: 'delivery-run', run_id: runId });
+  const res = await fetch(`/api/fees/agent?${qs.toString()}`, { method: 'GET', headers: headers(context), cache: 'no-store' });
+  return read<{ run: FeesDeliveryRun }>(res);
+}
+
+/** Which channels reminders are previewed and sent on. */
+export async function getFeesChannels(context: IntelligenceContext): Promise<{ settings: FeesChannelSettings }> {
+  const res = await fetch('/api/fees/agent?action=channels', { method: 'GET', headers: headers(context), cache: 'no-store' });
+  return read<{ settings: FeesChannelSettings }>(res);
+}
+
+/** Administrator only. The backend rejects anyone else with its own message. */
+export async function saveFeesChannels(context: IntelligenceContext, channels: string[]): Promise<{ settings: FeesChannelSettings }> {
+  const res = await fetch('/api/fees/agent?action=channels', {
+    method: 'POST',
+    headers: headers(context),
+    body: JSON.stringify({ channels }),
+    cache: 'no-store',
+  });
+  return read<{ settings: FeesChannelSettings }>(res);
+}
+
+/**
+ * Administrator approval of the exact batch a run previewed. THIS SENDS REAL MESSAGES to families.
+ * It is bound to the run id and the payload fingerprint the screen is showing.
+ */
+export async function approveFeesDelivery(
+  context: IntelligenceContext,
+  runId: string,
+  payloadFingerprint: string,
+): Promise<{ result: FeesApprovalResult }> {
+  const res = await fetch('/api/fees/agent?action=approve-delivery', {
+    method: 'POST',
+    headers: headers(context),
+    body: JSON.stringify({ run_id: runId, payload_fingerprint: payloadFingerprint }),
+    cache: 'no-store',
+  });
+  return read<{ result: FeesApprovalResult }>(res);
+}
+
+/** One stored agent execution of a Fees cycle, as the backend recorded it. */
+export interface FeesRunHistoryStep {
+  pipeline_run_id: string | null;
+  step: number;
+  agent_name: string;
+  status: 'success' | 'failure';
+  started_at: string | null;
+  finished_at: string | null;
+  duration_ms: number;
+  records: { fetched: number; processed: number; produced: number } | null;
+  error: string | null;
+}
+
+/** The agent a cycle is on right now (from the backend's cycle lease), plus every stored step, newest first. */
+export interface FeesRunHistory {
+  steps: FeesRunHistoryStep[];
+  running: { pipeline_run_id: string | null; step: number; agent_id: string | null; agent_name: string | null; since: string | null } | null;
+}
+
+export async function getFeesRunHistory(context: IntelligenceContext, limit = 30): Promise<FeesRunHistory> {
+  const qs = new URLSearchParams({ action: 'history', limit: String(limit) });
+  const res = await fetch(`/api/fees/agent?${qs.toString()}`, { method: 'GET', headers: headers(context), cache: 'no-store' });
+  return read<FeesRunHistory>(res);
+}
+
+export async function getFeesDeliveryHistory(context: IntelligenceContext, limit = 20, cycles = 10): Promise<FeesDeliveryHistory> {
+  const qs = new URLSearchParams({ action: 'delivery-history', limit: String(limit), cycles: String(cycles) });
+  const res = await fetch(`/api/fees/agent?${qs.toString()}`, { method: 'GET', headers: headers(context), cache: 'no-store' });
+  return read<FeesDeliveryHistory>(res);
 }

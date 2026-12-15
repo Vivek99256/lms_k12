@@ -31,6 +31,7 @@ export type ExamPaperRow = {
   paperName: string;
   totalMarks: number;
   pdfName: string;
+  examType: string;
 };
 
 // ---------------------------------------------------------------------------
@@ -178,6 +179,7 @@ function toExamPaper(row: UnknownRecord): ExamPaperRow {
     paperName: readString(row.paper_name),
     totalMarks: readNumber(row.total_marks),
     pdfName: readString(row.pdf_name),
+    examType: readString(row.exam_type).trim().toLowerCase(),
   };
 }
 
@@ -208,14 +210,19 @@ export async function listAssignmentStudents(filters: {
  */
 export async function listExamPapers(
   subjectId: string,
-  examType?: string
+  examType?: string,
+  standardId?: string
 ): Promise<ExamPaperRow[]> {
   if (!subjectId) return [];
   const payload = await postJson("lms-assignment/exam-papers", {
     subject_id: subjectId,
+    ...(standardId ? { standard_id: standardId } : {}),
     ...(examType ? { exam_type: examType } : {}),
   });
-  return dataRows(payload).map(toExamPaper);
+  // Backend that predates the exam_type pin returns other types too; keep only the requested one.
+  return dataRows(payload)
+    .map(toExamPaper)
+    .filter((paper) => !examType || paper.examType === examType);
 }
 
 /**

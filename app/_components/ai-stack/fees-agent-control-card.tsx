@@ -4,7 +4,6 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Activity,
   AlertCircle,
-  AlertTriangle,
   ArrowRight,
   BookOpen,
   Bot,
@@ -15,7 +14,6 @@ import {
   CheckSquare,
   ChevronDown,
   ChevronRight,
-  Clock,
   CreditCard,
   Database,
   DollarSign,
@@ -25,14 +23,10 @@ import {
   Filter,
   Info,
   Layers,
-  Lock,
   MessageSquare,
-  Pause,
-  Play,
   RefreshCw,
   RotateCcw,
   Search,
-  Send,
   Shield,
   ShieldAlert,
   ShieldCheck,
@@ -48,14 +42,10 @@ import {
 import { readModuleWorkspaceSession } from '@/lib/module-ai/module-ai-stack';
 import {
   getFeesAgentState,
-  startFeesAgentMonitoring,
-  stopFeesAgentMonitoring,
   runFeesPipeline,
-  setFeesAgentInterval,
   getFeesEso,
   fetchFeesStandards,
   fetchFeesDefaulterStudents,
-  sendApprovedFeesReminders,
   type FeesAgentState,
   type FeesAvailableYear,
   type FeesPipelineReport,
@@ -64,19 +54,16 @@ import {
   type FeesCandidate,
   type FeesStandard,
   type FeesDefaulterStudent,
-  type FeesSendResult,
   type FeesPipelineStep,
   type FeesGate,
   type FeesRecentRun,
   type FeesPipelineError,
 } from '@/lib/fees/fees-agent-client';
 import {
-  FeesFinalResultsSection,
   FeesHandoffFlowSection,
   FeesPipelineSequenceBanner,
   StatusPill,
   toAgentStatusLabel,
-  formatRupeesReal,
 } from '@/app/_components/ai-stack/fees-pipeline-sections';
 
 interface FeesAgentControlCardProps {
@@ -504,8 +491,6 @@ export function FeesAgentControlCard({ onValidated, onRan }: FeesAgentControlCar
   const [runningPipeline, setRunningPipeline] = useState(false);
   const [pipelineError, setPipelineError] = useState<string | null>(null);
   const [expandedTraceAgent, setExpandedTraceAgent] = useState<'agent_1' | 'agent_2' | 'agent_3' | null>(null);
-  const [togglingMonitoring, setTogglingMonitoring] = useState(false);
-  const [selectedInterval, setSelectedInterval] = useState(60);
 
   // Main UI Navigation Tabs
   const mainTab = 'pipeline' as const;
@@ -564,13 +549,6 @@ export function FeesAgentControlCard({ onValidated, onRan }: FeesAgentControlCar
     error?: string;
     step_result?: FeesPipelineStep;
   }>({ status: 'idle' });
-
-  // Human-in-the-Loop Sign-off & Dispatch Modal State
-  const [showApprovalModal, setShowApprovalModal] = useState(false);
-  const [approvingAndSending, setApprovingAndSending] = useState(false);
-  const [confirmationChecked, setConfirmationChecked] = useState(false);
-  const [dispatchResult, setDispatchResult] = useState<FeesSendResult | null>(null);
-  const [dispatchError, setDispatchError] = useState<string | null>(null);
 
   const context = useMemo(() => {
     const session = readModuleWorkspaceSession();
@@ -666,9 +644,6 @@ export function FeesAgentControlCard({ onValidated, onRan }: FeesAgentControlCar
       }
       setYearSource(s.academic_year_source ?? agentState?.academic_year_source);
       setInstituteIdMeta(s.sub_institute_id ?? agentState?.sub_institute_id ?? null);
-      if (agentState?.interval_seconds) {
-        setSelectedInterval(agentState.interval_seconds);
-      }
       if (hydrateReport && s.latest_report) {
         hydratePipelineFromReport(s.latest_report);
       }
@@ -835,37 +810,6 @@ export function FeesAgentControlCard({ onValidated, onRan }: FeesAgentControlCar
     }).length;
   }, [selectedStudents, customAmounts]);
 
-  const handleToggleMonitoring = async () => {
-    if (togglingMonitoring || !state) return;
-    setTogglingMonitoring(true);
-    try {
-      const isActive = Boolean(state.is_active);
-      if (isActive) {
-        const res = await stopFeesAgentMonitoring(context);
-        setState(res.state || null);
-      } else {
-        const res = await startFeesAgentMonitoring(context, selectedInterval);
-        setState(res.state || null);
-      }
-      onRan?.();
-    } catch (err) {
-      console.error('Failed to toggle monitoring:', err);
-    } finally {
-      setTogglingMonitoring(false);
-    }
-  };
-
-  const handleIntervalChange = async (newVal: number) => {
-    setSelectedInterval(newVal);
-    if (!state?.is_active) return;
-    try {
-      const res = await setFeesAgentInterval(context, newVal);
-      setState(res.state || null);
-    } catch (err) {
-      console.error('Failed to update interval:', err);
-    }
-  };
-
   /**
    * True Sequential Pipeline Execution: Step 1 ➔ Step 2 ➔ Step 3
    */
@@ -875,13 +819,12 @@ export function FeesAgentControlCard({ onValidated, onRan }: FeesAgentControlCar
     setPipelineRunningStep(1);
     setPipelineError(null);
     setLatestReport(null);
-    setDispatchResult(null);
 
     setStep1State({ status: 'running' });
     setStep2State({ status: 'waiting' });
     setStep3State({ status: 'waiting' });
 
-    let activeStep: 1 | 2 | 3 = 1;
+    let activeStep: 1 | 2 | 3 | 4 | 5 = 1;
 
     try {
       const activeYear = selectedAcademicYear ?? resolvedYear ?? undefined;
@@ -1020,21 +963,32 @@ export function FeesAgentControlCard({ onValidated, onRan }: FeesAgentControlCar
         return;
       }
 
-      const draft = r3.reminder_draft || {};
-      const gate3 = r3.quality_scorecard?.gates?.gate_3 || r3.gate;
+      // Agent 3 no longer ends the run: it hands its previews to Agent 4 (delivery) and then Agent 5 (summary).
+      const out3 = (r3.step_result?.output ?? {}) as { channels?: Array<{ recipient_count?: number }>; payload_fingerprint?: string | null; eligible_count?: number };
+      const draftedCount = (out3.channels ?? []).reduce((n, c) => n + (c.recipient_count ?? 0), 0);
 
       setStep3State({
         status: 'completed',
-        duration_ms: r3.pipeline_execution?.steps?.[2]?.duration_ms || r3.step_result?.duration_ms,
-        recipientsCount: draft.recipient_count ?? draft.recipients?.length ?? 0,
-        fingerprint: draft.fingerprint,
-        gate: gate3,
-        summary: `Drafted preview for ${draft.recipient_count ?? 0} recipient(s). Cryptographic SHA-256 fingerprint generated. Zero messages sent without human approval.`,
-        step_result: r3.step_result ?? r3.pipeline_execution?.steps?.[2],
+        duration_ms: r3.step_result?.duration_ms,
+        recipientsCount: draftedCount,
+        fingerprint: out3.payload_fingerprint ?? undefined,
+        gate: r3.gate,
+        summary: `Drafted previews for ${draftedCount} recipient(s) across the enabled channel(s). Nothing is sent until an administrator approves it in the automation above.`,
+        step_result: r3.step_result,
       });
 
-      setLatestReport(r3);
-      onValidated?.(r3);
+      // ── STEP 4: Agent 4 · Reminder Delivery (sends nothing without an approval) ──
+      activeStep = 4;
+      setPipelineRunningStep(3);
+      await runFeesPipeline(context, { ...baseOptions, step: 4, run_id: runId });
+
+      // ── STEP 5: Agent 5 · Automation Summary: returns the unified report ──
+      activeStep = 5;
+      const step5Res = (await runFeesPipeline(context, { ...baseOptions, step: 5, run_id: runId })) as unknown as { report?: FeesPipelineReport } & FeesPipelineReport;
+      const r5: FeesPipelineReport = step5Res.report || step5Res;
+
+      setLatestReport(r5);
+      onValidated?.(r5);
       onRan?.();
 
       const stateRes = await getFeesAgentState(context, activeYear ?? null, false);
@@ -1051,53 +1005,13 @@ export function FeesAgentControlCard({ onValidated, onRan }: FeesAgentControlCar
       } else if (activeStep === 2) {
         setStep2State({ status: 'failed', error: msg, summary: msg, gate: details?.gate_2, step_result: details?.step_result });
         setStep3State({ status: 'idle' });
-      } else {
+      } else if (activeStep === 3) {
         setStep3State({ status: 'failed', error: msg, summary: msg, gate: details?.gate_3, step_result: details?.step_result });
       }
+      // Agents 4 and 5 are shown by the automation above; their failure is reported by pipelineError.
     } finally {
       setRunningPipeline(false);
       setPipelineRunningStep(0);
-    }
-  };
-
-  const handleApproveAndSend = async () => {
-    if (!latestReport?.reminder_draft?.fingerprint || approvingAndSending) return;
-    setApprovingAndSending(true);
-    setDispatchError(null);
-    try {
-      const draftedRecipients = latestReport.reminder_draft.recipients || [];
-      const recipientIds = draftedRecipients.map((r) => r.student_id);
-      const customMap: Record<number, number> = {};
-      for (const r of draftedRecipients) {
-        if (r.is_custom_amount) {
-          customMap[r.student_id] = r.outstanding;
-        }
-      }
-
-      const activeYear = selectedAcademicYear ?? resolvedYear ?? latestReport.academic_year ?? undefined;
-      const res = await sendApprovedFeesReminders(
-        context,
-        {
-          fingerprint: latestReport.reminder_draft.fingerprint,
-          channel: reminderChannel,
-          deadline: latestReport.reminder_draft.deadline || new Date().toISOString().slice(0, 10),
-          student_ids: recipientIds.length > 0 ? recipientIds : undefined,
-          custom_amounts: Object.keys(customMap).length > 0 ? customMap : undefined,
-          standard_id: pipelineStandard !== 'all' ? parseInt(pipelineStandard, 10) : undefined,
-        },
-        activeYear,
-      );
-
-      setDispatchResult(res.result);
-      onRan?.();
-
-      void loadInitialData(activeYear ?? null);
-      void loadStudents(pipelineStandard, activeYear ?? null);
-    } catch (err: any) {
-      console.error('Dispatch error:', err);
-      setDispatchError(err.message || 'Failed to dispatch reminders.');
-    } finally {
-      setApprovingAndSending(false);
     }
   };
 
@@ -1109,7 +1023,6 @@ export function FeesAgentControlCard({ onValidated, onRan }: FeesAgentControlCar
   const summary = state?.summary_counts;
   const ledger = latestReport?.ledger_position;
   const arrears = latestReport?.arrears_scan;
-  const reminder = latestReport?.reminder_draft;
 
   const displayDemand = ledger?.total_demand ?? summary?.total_demand ?? null;
   const displayCollected = ledger?.total_collected ?? summary?.total_collected ?? null;
@@ -1142,7 +1055,7 @@ export function FeesAgentControlCard({ onValidated, onRan }: FeesAgentControlCar
             <div>
               <div className="flex flex-wrap items-center gap-2">
                 <h2 className="text-base font-bold tracking-tight text-white">
-                  Fees Master Autonomous Agent
+                  Fee ledger position &amp; manual run
                 </h2>
                 <span
                   className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-bold ring-1 ${state?.is_active
@@ -1151,7 +1064,7 @@ export function FeesAgentControlCard({ onValidated, onRan }: FeesAgentControlCar
                     }`}
                 >
                   <span className={`size-1.5 rounded-full ${state?.is_active ? 'bg-emerald-400 animate-pulse' : 'bg-slate-400'}`} />
-                  {state?.is_active ? 'Monitoring Active' : 'Paused / On-Demand'}
+                  {state?.is_active ? 'Automation loop on' : 'Automation loop off'}
                 </span>
                 {displayInstituteId ? (
                   <span className="rounded-full bg-white/10 px-2 py-0.5 font-mono text-[10px] font-semibold text-indigo-200">
@@ -1160,7 +1073,7 @@ export function FeesAgentControlCard({ onValidated, onRan }: FeesAgentControlCar
                 ) : null}
               </div>
               <p className="mt-0.5 text-xs text-slate-300">
-                Sequential 3-agent pipeline for live fee ledger audits, cooldown verification, and human-approved reminders.
+                The live fee ledger, and a manual run of the agents with your own scope. Start, stop and the cycle interval of the automation are in the card above.
               </p>
             </div>
           </div>
@@ -1174,41 +1087,6 @@ export function FeesAgentControlCard({ onValidated, onRan }: FeesAgentControlCar
             >
               <RefreshCw className={`size-3.5 ${loading ? 'animate-spin' : ''}`} />
               Refresh
-            </button>
-
-            <div className="flex items-center gap-1.5 rounded-xl bg-white/10 px-3 py-1.5 text-xs text-slate-200 backdrop-blur-xs">
-              <Clock className="size-3.5 text-indigo-300" />
-              <span>Interval:</span>
-              <select
-                value={selectedInterval}
-                onChange={(e) => void handleIntervalChange(parseInt(e.target.value, 10))}
-                className="bg-transparent font-bold text-white focus:outline-hidden"
-              >
-                <option value={30} className="text-slate-900">30s</option>
-                <option value={60} className="text-slate-900">60s (Default)</option>
-                <option value={120} className="text-slate-900">2 min</option>
-                <option value={300} className="text-slate-900">5 min</option>
-              </select>
-            </div>
-
-            <button
-              type="button"
-              onClick={handleToggleMonitoring}
-              disabled={togglingMonitoring}
-              className={`flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-bold transition shadow-xs ${state?.is_active
-                ? 'bg-amber-500 text-slate-950 hover:bg-amber-400'
-                : 'bg-emerald-600 text-white hover:bg-emerald-500'
-                }`}
-            >
-              {state?.is_active ? (
-                <>
-                  <Pause className="size-3.5" /> Pause Loop
-                </>
-              ) : (
-                <>
-                  <Play className="size-3.5" /> Start Continuous Run
-                </>
-              )}
             </button>
           </div>
         </div>
@@ -1990,10 +1868,8 @@ export function FeesAgentControlCard({ onValidated, onRan }: FeesAgentControlCar
                 </div>
 
                 <div className="rounded-xl border border-emerald-100 bg-emerald-50/40 p-2.5 text-[11px] text-emerald-950 flex items-center justify-between">
-                  <span className="font-semibold">Sent Automatically:</span>
-                  <strong className="font-extrabold">
-                    {dispatchResult ? `${dispatchResult.sent} Dispatched` : '0 (Awaiting Approval)'}
-                  </strong>
+                  <span className="font-semibold">Sent by this agent:</span>
+                  <strong className="font-extrabold">0 (approval and delivery: Agent 4 above)</strong>
                 </div>
 
                 {step3State.summary && (
@@ -2055,22 +1931,6 @@ export function FeesAgentControlCard({ onValidated, onRan }: FeesAgentControlCar
                 </span>
               </div>
 
-              {(step3State.fingerprint || reminder?.fingerprint) && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setShowApprovalModal(true);
-                    setDispatchResult(null);
-                    setDispatchError(null);
-                    setConfirmationChecked(false);
-                  }}
-                  className="mt-3 flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-600 px-3 py-2 text-xs font-bold text-white shadow-sm transition hover:bg-emerald-500"
-                >
-                  <Send className="size-3.5" />
-                  Review &amp; Approve Reminders
-                </button>
-              )}
-
               {inspectingEsoAgent === 'agent_3' && (
                 <div className="mt-3">
                   <AgentEsoCard agentKey="agent_3" agentDetail={eso?.agents?.agent_3} />
@@ -2086,280 +1946,6 @@ export function FeesAgentControlCard({ onValidated, onRan }: FeesAgentControlCar
             step2={step2State}
             step3={step3State}
           />
-
-          {/* ── 4. FINAL RESULTS, STORAGE LOCATIONS & ACTIONS AWAITING APPROVAL ── */}
-          <FeesFinalResultsSection
-            latestReport={latestReport}
-            state={state}
-            dispatchResult={dispatchResult}
-            onOpenApprovalModal={() => {
-              setShowApprovalModal(true);
-              setDispatchResult(null);
-              setDispatchError(null);
-              setConfirmationChecked(false);
-            }}
-          />
-        </div>
-      )}
-
-      {/* ── HUMAN APPROVAL & DISPATCH MODAL ── */}
-      {showApprovalModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-xs">
-          <div className="relative w-full max-w-2xl rounded-2xl border border-slate-200 bg-white shadow-2xl overflow-hidden flex flex-col max-h-[90vh]">
-            <div className="flex items-center justify-between border-b border-slate-100 px-6 py-4">
-              <div className="flex items-center gap-2.5">
-                <div className="flex size-8 items-center justify-center rounded-lg bg-emerald-100 text-emerald-800">
-                  <ShieldCheck className="size-5" />
-                </div>
-                <div>
-                  <h3 className="text-sm font-bold text-slate-900">
-                    Administrator Review & Fingerprint Approval
-                  </h3>
-                  <p className="text-[11px] text-slate-500">
-                    Verify reminder recipients and amounts before authorizing dispatch.
-                  </p>
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => setShowApprovalModal(false)}
-                className="text-slate-400 hover:text-slate-600"
-              >
-                <X className="size-5" />
-              </button>
-            </div>
-
-            <div className="overflow-y-auto p-6 space-y-5 flex-1">
-              {dispatchResult ? (
-                /* Post-Send Delivery Report */
-                <div className="space-y-5">
-                  <div className="rounded-xl border border-emerald-200 bg-emerald-50/80 p-4 text-emerald-900 flex items-start gap-3">
-                    <CheckCircle2 className="size-5 text-emerald-600 shrink-0 mt-0.5" />
-                    <div>
-                      <h4 className="text-sm font-bold">Reminders Dispatched Successfully</h4>
-                      <p className="text-xs text-emerald-800 mt-1">
-                        Dispatch reference: <strong className="font-mono">{dispatchResult.reference}</strong> • Dispatched via <strong className="uppercase">{dispatchResult.channel}</strong>
-                      </p>
-                    </div>
-                  </div>
-
-                  <div className="grid grid-cols-3 gap-3 text-center">
-                    <div className="rounded-xl border border-slate-200 bg-slate-50 p-3">
-                      <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Accepted / Sent</span>
-                      <div className="text-xl font-black text-emerald-600 mt-1">{dispatchResult.sent}</div>
-                    </div>
-                    <div className="rounded-xl border border-slate-200 bg-slate-50 p-3">
-                      <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Failed</span>
-                      <div className="text-xl font-black text-rose-600 mt-1">{dispatchResult.failed}</div>
-                    </div>
-                    <div className="rounded-xl border border-slate-200 bg-slate-50 p-3">
-                      <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Skipped</span>
-                      <div className="text-xl font-black text-amber-600 mt-1">{dispatchResult.skipped}</div>
-                    </div>
-                  </div>
-
-                  <div className="overflow-x-auto rounded-xl border border-slate-200">
-                    <table className="w-full text-left text-xs text-slate-600">
-                      <thead className="bg-slate-50 text-[11px] font-bold uppercase text-slate-500">
-                        <tr>
-                          <th className="px-4 py-2.5">Student</th>
-                          <th className="px-4 py-2.5 text-right">Reminder Amount</th>
-                          <th className="px-4 py-2.5">Status</th>
-                          <th className="px-4 py-2.5">Gateway Response</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-slate-100">
-                        {dispatchResult.results.map((r, i) => (
-                          <tr key={i}>
-                            <td className="px-4 py-2.5 font-semibold text-slate-900">{r.name}</td>
-                            <td className="px-4 py-2.5 text-right font-bold text-slate-800">
-                              {formatRupees(r.outstanding)}
-                              {r.is_custom_amount && (
-                                <span className="ml-1 text-[10px] font-normal text-indigo-600">(Custom)</span>
-                              )}
-                            </td>
-                            <td className="px-4 py-2.5">
-                              <span
-                                className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-extrabold uppercase ${r.status === 'sent'
-                                  ? 'bg-emerald-50 text-emerald-700'
-                                  : r.status === 'failed'
-                                    ? 'bg-rose-50 text-rose-700'
-                                    : 'bg-amber-50 text-amber-700'
-                                  }`}
-                              >
-                                {r.status}
-                              </span>
-                            </td>
-                            <td className="px-4 py-2.5 text-[11px] text-slate-500">{r.detail}</td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-                </div>
-              ) : (
-                /* Pre-Send Review & Approval */
-                <div className="space-y-5">
-                  {dispatchError && (
-                    <div className="rounded-xl border border-rose-200 bg-rose-50 p-4 text-xs text-rose-900 flex items-start gap-2">
-                      <AlertCircle className="size-4 text-rose-600 shrink-0 mt-0.5" />
-                      <div>
-                        <strong>Dispatch stopped:</strong> {dispatchError}
-                      </div>
-                    </div>
-                  )}
-
-                  {/* Summary Strip */}
-                  <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs">
-                    <div>
-                      <span className="text-slate-400 text-[10px] uppercase font-bold">Channel</span>
-                      <div className="font-bold text-indigo-700 mt-0.5">
-                        {reminderChannel === 'email' ? 'Email Notice' : reminderChannel === 'sms' ? 'SMS Text' : 'WhatsApp Message'}
-                      </div>
-                    </div>
-                    <div>
-                      <span className="text-slate-400 text-[10px] uppercase font-bold">Payment Deadline</span>
-                      <div className="font-bold text-slate-800 mt-0.5">{reminder?.deadline || '7 Days'}</div>
-                    </div>
-                    <div>
-                      <span className="text-slate-400 text-[10px] uppercase font-bold">Recipients</span>
-                      <div className="font-bold text-emerald-700 mt-0.5">{reminder?.recipient_count ?? 0} Students</div>
-                    </div>
-                    <div>
-                      <span className="text-slate-400 text-[10px] uppercase font-bold">Total Dues</span>
-                      <div className="font-bold text-slate-900 mt-0.5">{formatRupees(reminder?.total_outstanding)}</div>
-                    </div>
-                  </div>
-
-                  {/* Monospace Fingerprint */}
-                  <div className="rounded-xl border border-slate-200 bg-slate-900 p-3.5 text-white">
-                    <div className="flex items-center justify-between text-[11px] text-slate-400 mb-1">
-                      <span className="flex items-center gap-1.5 font-bold text-indigo-300">
-                        <Lock className="size-3.5" /> SHA-256 Approval Fingerprint
-                      </span>
-                      <span>Cryptographically Locked</span>
-                    </div>
-                    <div className="font-mono text-xs text-emerald-400 break-all select-all">
-                      {step3State.fingerprint || reminder?.fingerprint || '—'}
-                    </div>
-                  </div>
-
-                  {/* Recipients List */}
-                  <div>
-                    <h5 className="text-xs font-bold text-slate-700 uppercase tracking-wider mb-2">
-                      Recipients & Designated Amounts
-                    </h5>
-                    <div className="overflow-x-auto rounded-xl border border-slate-200 max-h-48">
-                      <table className="w-full text-left text-xs text-slate-600">
-                        <thead className="bg-slate-50 text-[10px] font-bold uppercase text-slate-500">
-                          <tr>
-                            <th className="px-3 py-2">Student</th>
-                            <th className="px-3 py-2">Target Contact</th>
-                            <th className="px-3 py-2 text-right">Actual Outstanding</th>
-                            <th className="px-3 py-2 text-right">Reminder Amount</th>
-                          </tr>
-                        </thead>
-                        <tbody className="divide-y divide-slate-100">
-                          {reminder?.recipients?.map((r) => (
-                            <tr key={r.student_id}>
-                              <td className="px-3 py-2 font-medium text-slate-900">
-                                {r.name} <span className="text-slate-400 text-[10px]">({r.class || 'Class'})</span>
-                              </td>
-                              <td className="px-3 py-2 font-mono text-[11px] text-slate-600">
-                                <div>{r.contact_masked}</div>
-                                {r.is_test_contact && (
-                                  <span className="mt-0.5 inline-block rounded-sm bg-purple-100 px-1 py-0.2 text-[9px] font-extrabold text-purple-800">
-                                    TEST OVERRIDE ({r.contact_destination})
-                                  </span>
-                                )}
-                              </td>
-                              <td className="px-3 py-2 text-right text-rose-600 font-semibold">{formatRupees(r.actual_outstanding ?? r.outstanding)}</td>
-                              <td className="px-3 py-2 text-right font-bold text-slate-900">
-                                {formatRupees(r.outstanding)}
-                                {r.is_custom_amount && (
-                                  <span className="ml-1 rounded-sm bg-indigo-100 px-1 py-0.2 text-[9px] font-extrabold text-indigo-800">Custom</span>
-                                )}
-                              </td>
-                            </tr>
-                          ))}
-                        </tbody>
-                      </table>
-                    </div>
-                  </div>
-
-                  {/* Sample Message Preview */}
-                  {reminder?.sample_message && (
-                    <div>
-                      <h5 className="text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
-                        Sample Notification Draft Preview
-                      </h5>
-                      <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3 text-xs text-slate-700 font-mono whitespace-pre-wrap leading-relaxed">
-                        {reminder.sample_message}
-                      </div>
-                    </div>
-                  )}
-
-                  {/* Non-destructive guarantee notice */}
-                  <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900 flex items-start gap-2">
-                    <AlertTriangle className="size-4 text-amber-600 shrink-0 mt-0.5" />
-                    <div>
-                      <strong>Audit Guarantee:</strong> Messages are dispatched directly to the student/parent via the school's configured gateway. Zero financial ledger changes will take place.
-                    </div>
-                  </div>
-
-                  {/* Confirmation Checkbox */}
-                  <div className="flex items-start gap-2.5 pt-2">
-                    <input
-                      type="checkbox"
-                      id="confirm-send"
-                      checked={confirmationChecked}
-                      onChange={(e) => setConfirmationChecked(e.target.checked)}
-                      className="mt-0.5 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
-                    />
-                    <label htmlFor="confirm-send" className="text-xs font-semibold text-slate-700 cursor-pointer">
-                      I have verified the recipient list, designated reminder amounts, and notification channel, and authorize sending these reminders.
-                    </label>
-                  </div>
-                </div>
-              )}
-            </div>
-
-            {/* Modal Footer */}
-            <div className="flex items-center justify-end gap-3 border-t border-slate-100 bg-slate-50/50 px-6 py-4">
-              {dispatchResult ? (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setShowApprovalModal(false);
-                    setDispatchResult(null);
-                  }}
-                  className="rounded-xl bg-slate-900 px-5 py-2 text-xs font-bold text-white shadow-xs transition hover:bg-slate-800"
-                >
-                  Done & Close
-                </button>
-              ) : (
-                <>
-                  <button
-                    type="button"
-                    onClick={() => setShowApprovalModal(false)}
-                    disabled={approvingAndSending}
-                    className="rounded-xl border border-slate-200 bg-white px-4 py-2 text-xs font-bold text-slate-700 shadow-2xs transition hover:bg-slate-50 disabled:opacity-50"
-                  >
-                    Cancel
-                  </button>
-                  <button
-                    type="button"
-                    onClick={handleApproveAndSend}
-                    disabled={!confirmationChecked || approvingAndSending}
-                    className="flex items-center gap-2 rounded-xl bg-emerald-600 px-5 py-2 text-xs font-bold text-white shadow-md transition hover:bg-emerald-500 disabled:opacity-50"
-                  >
-                    <Send className={`size-3.5 ${approvingAndSending ? 'animate-spin' : ''}`} />
-                    {approvingAndSending ? 'Dispatching Reminders…' : 'Confirm & Dispatch Reminders'}
-                  </button>
-                </>
-              )}
-            </div>
-          </div>
         </div>
       )}
     </div>

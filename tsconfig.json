@@ -22,7 +22,8 @@
       "@/*": ["./*"],
       "@shared/conversational-ai-core/*": ["./packages/conversational-ai-core/src/*"],
       "@shared/ai-intelligence-core": ["./packages/ai-intelligence-core/src/index.ts"],
-      "@shared/ai-intelligence-core/*": ["./packages/ai-intelligence-core/src/*"]
+      "@shared/ai-intelligence-core/*": ["./packages/ai-intelligence-core/src/*"],
+      "@shared/intelligence-client": ["./packages/intelligence-client/src/index.ts"]
     }
   },
   "include": [
@@ -33,5 +34,16 @@
     ".next/dev/types/**/*.ts",
     "**/*.mts"
   ],
-  "exclude": ["node_modules", ".kilo", "K-12 ERP Design System", "docs", "AUDIT"]
+  "exclude": [
+    "node_modules",
+    ".kilo",
+    "K-12 ERP Design System",
+    "docs",
+    "AUDIT",
+    "video-engine",
+    "video-3d-poc",
+    "voice-engine",
+    "pdf-engine",
+    "edu-core"
+  ]
 }

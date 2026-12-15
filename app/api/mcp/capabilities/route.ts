@@ -13,7 +13,7 @@ export async function GET(request: Request) {
     // configured backend may be named; anything else falls back to the default.
     const baseUrl = requestedBaseUrl && isTrustedBackendUrl(requestedBaseUrl) ? requestedBaseUrl : null;
     const rawToken = request.headers.get("authorization")?.replace(/^Bearer\s+/i, "").trim();
-    const token = rawToken ? ensureClockSafeMcpToken(rawToken) : undefined;
+    const token = rawToken ? ensureClockSafeMcpToken(rawToken) || undefined : undefined;
 
     const toolsPayload = await listMcpTools({
       token,

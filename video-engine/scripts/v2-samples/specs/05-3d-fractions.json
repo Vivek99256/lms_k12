@@ -1,0 +1,49 @@
+{
+  "id": "05-3d-fractions",
+  "title": "Animated 3D fraction objects",
+  "scenes": [
+    {
+      "lang": "en-IN",
+      "voice": "female",
+      "narration": "Here is a whole cake. {{cue:split}}We cut it into eight equal parts. {{cue:shade}}Three of the eight parts are shaded, so we have three eighths of the cake. {{cue:rotate}}Look from above: every part has exactly the same size.",
+      "scene": {
+        "version": 2,
+        "layout": {
+          "preset": "full"
+        },
+        "background": "paper",
+        "captions": "word",
+        "lang": "en-IN",
+        "panels": [
+          {
+            "id": "cake",
+            "component": "three.fraction_solids",
+            "params": {
+              "whole": "cylinder",
+              "parts": 8,
+              "shaded": 3,
+              "splitAt": {
+                "cue": "split"
+              },
+              "shadeAt": {
+                "cue": "shade"
+              },
+              "camera": {
+                "preset": "iso",
+                "to": "top",
+                "at": {
+                  "cue": "rotate"
+                },
+                "ms": 2600
+              }
+            },
+            "transition": {
+              "type": "fade",
+              "ms": 500
+            }
+          }
+        ]
+      }
+    }
+  ]
+}

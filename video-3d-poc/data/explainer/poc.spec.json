@@ -1,0 +1,1562 @@
+{
+ "version": 1,
+ "title": "Tissues in Action: educational explainer proof of concept",
+ "fps": 30,
+ "width": 1920,
+ "height": 1080,
+ "scenes": [
+  {
+   "id": "cells",
+   "narration": {
+    "scene": "s1",
+    "sentences": [
+     2,
+     3
+    ]
+   },
+   "renderer": "svg",
+   "concepts": [
+    "cell",
+    "cell division",
+    "tissue",
+    "organ"
+   ],
+   "mood": "cool",
+   "actors": [
+    {
+     "id": "bg",
+     "asset": "common.env.micro",
+     "at": {
+      "x": 0,
+      "y": 0
+     }
+    },
+    {
+     "id": "lens",
+     "asset": "biology.cell-colony",
+     "props": {
+      "lens": 380
+     },
+     "at": {
+      "x": 960,
+      "y": 540
+     },
+     "layer": 1
+    },
+    {
+     "id": "teacher",
+     "asset": "common.character",
+     "props": {
+      "role": "teacher",
+      "item": "pointer"
+     },
+     "at": {
+      "x": 300,
+      "y": 1050,
+      "scale": 0.95
+     },
+     "layer": 5,
+     "speaks": true
+    }
+   ],
+   "actions": [
+    {
+     "actor": "teacher",
+     "do": "pose",
+     "at": {
+      "sentence": 2,
+      "word": 3
+     },
+     "dur": 0.7,
+     "params": {
+      "rx": 150,
+      "ry": -88,
+      "lean": 3,
+      "expr": "smile"
+     }
+    },
+    {
+     "actor": "lens",
+     "do": "divide",
+     "at": {
+      "sentence": 2,
+      "word": 7
+     },
+     "dur": 1.2,
+     "params": {
+      "generation": 1
+     }
+    },
+    {
+     "actor": "lens",
+     "do": "divide",
+     "at": {
+      "sentence": 2,
+      "word": 9
+     },
+     "dur": 1.2,
+     "params": {
+      "generation": 2
+     }
+    },
+    {
+     "actor": "lens",
+     "do": "divide",
+     "at": {
+      "sentence": 2,
+      "word": 12
+     },
+     "dur": 1.2,
+     "params": {
+      "generation": 3
+     }
+    },
+    {
+     "actor": "lens",
+     "do": "divide",
+     "at": {
+      "sentence": 2,
+      "word": 14
+     },
+     "dur": 1.3,
+     "params": {
+      "generation": 4
+     }
+    },
+    {
+     "actor": "teacher",
+     "do": "pose",
+     "at": {
+      "sentence": 3,
+      "word": 0
+     },
+     "dur": 0.7,
+     "params": {
+      "rx": 120,
+      "ry": -40,
+      "lean": 0
+     }
+    },
+    {
+     "actor": "lens",
+     "do": "organize",
+     "at": {
+      "sentence": 3,
+      "word": 2
+     },
+     "dur": 2.2,
+     "params": {
+      "amount": 1
+     }
+    },
+    {
+     "actor": "teacher",
+     "do": "pose",
+     "at": {
+      "sentence": 3,
+      "word": 5
+     },
+     "dur": 0.8,
+     "params": {
+      "rx": 165,
+      "ry": -110,
+      "lean": 4
+     }
+    },
+    {
+     "actor": "lens",
+     "do": "organ",
+     "at": {
+      "sentence": 3,
+      "word": 6
+     },
+     "dur": 2.6,
+     "params": {
+      "amount": 1
+     }
+    }
+   ],
+   "camera": {
+    "start": {
+     "x": 960,
+     "y": 540,
+     "zoom": 1.5
+    },
+    "moves": [
+     {
+      "at": {
+       "sentence": 2,
+       "word": 7
+      },
+      "dur": 3.6,
+      "to": {
+       "zoom": 1
+      }
+     },
+     {
+      "at": {
+       "sentence": 3,
+       "word": 6
+      },
+      "dur": 3,
+      "to": {
+       "zoom": 0.9,
+       "y": 520
+      }
+     }
+    ]
+   },
+   "background": "#0a1f33"
+  },
+  {
+   "id": "onion",
+   "narration": {
+    "scene": "s4",
+    "sentences": [
+     1,
+     3,
+     4
+    ]
+   },
+   "renderer": "svg",
+   "concepts": [
+    "root growth",
+    "apical meristem",
+    "experiment",
+    "onion"
+   ],
+   "mood": "warm",
+   "transitionIn": {
+    "type": "wipe",
+    "dur": 20
+   },
+   "actors": [
+    {
+     "id": "bg",
+     "asset": "common.env.interior",
+     "props": {
+      "decor": "lab",
+      "wall": "#E8EEF2",
+      "floor": "#B9C4CE"
+     },
+     "at": {
+      "x": 0,
+      "y": 0
+     }
+    },
+    {
+     "id": "table",
+     "asset": "common.table",
+     "props": {
+      "width": 1080,
+      "legs": 230,
+      "color": "#B98652"
+     },
+     "at": {
+      "x": 1000,
+      "y": 700
+     },
+     "layer": 1
+    },
+    {
+     "id": "jarA",
+     "asset": "biology.onion-jar",
+     "props": {
+      "label": "A",
+      "cutDay": -1
+     },
+     "at": {
+      "x": 700,
+      "y": 400
+     },
+     "layer": 2,
+     "appear": {
+      "sentence": 1,
+      "word": 9
+     }
+    },
+    {
+     "id": "jarB",
+     "asset": "biology.onion-jar",
+     "props": {
+      "label": "B",
+      "cutDay": 3
+     },
+     "at": {
+      "x": 1160,
+      "y": 400
+     },
+     "layer": 2,
+     "appear": {
+      "sentence": 1,
+      "word": 13
+     }
+    },
+    {
+     "id": "day",
+     "asset": "common.counter",
+     "props": {
+      "prefix": "Day",
+      "start": 0
+     },
+     "at": {
+      "x": 930,
+      "y": 150,
+      "scale": 0.95
+     },
+     "layer": 6,
+     "appear": {
+      "sentence": 1,
+      "word": 14
+     }
+    },
+    {
+     "id": "teacher",
+     "asset": "common.character",
+     "props": {
+      "role": "teacher",
+      "item": "pointer"
+     },
+     "at": {
+      "x": 980,
+      "y": 930,
+      "scale": 1.15
+     },
+     "layer": 4,
+     "speaks": true
+    }
+   ],
+   "actions": [
+    {
+     "actor": "teacher",
+     "do": "pose",
+     "at": {
+      "sentence": 1,
+      "word": 2
+     },
+     "dur": 0.6,
+     "params": {
+      "rx": 150,
+      "ry": 10,
+      "expr": "smile"
+     }
+    },
+    {
+     "actor": "teacher",
+     "do": "pose",
+     "at": {
+      "sentence": 1,
+      "word": 9
+     },
+     "dur": 0.4,
+     "params": {
+      "turn": 1,
+      "rx": 150,
+      "ry": 5
+     }
+    },
+    {
+     "actor": "teacher",
+     "do": "pose",
+     "at": {
+      "sentence": 1,
+      "word": 13
+     },
+     "dur": 0.4,
+     "params": {
+      "turn": 0,
+      "rx": 150,
+      "ry": 5
+     }
+    },
+    {
+     "actor": "jarA",
+     "do": "day",
+     "at": {
+      "sentence": 1,
+      "word": 14
+     },
+     "dur": 2,
+     "params": {
+      "d": 3
+     }
+    },
+    {
+     "actor": "jarB",
+     "do": "day",
+     "at": {
+      "sentence": 1,
+      "word": 14
+     },
+     "dur": 2,
+     "params": {
+      "d": 3
+     }
+    },
+    {
+     "actor": "day",
+     "do": "set",
+     "at": {
+      "sentence": 1,
+      "word": 14
+     },
+     "dur": 2,
+     "params": {
+      "value": 3
+     }
+    },
+    {
+     "actor": "teacher",
+     "do": "hold",
+     "at": {
+      "sentence": 3,
+      "word": 1
+     },
+     "dur": 0.1,
+     "params": {
+      "item": "scissors"
+     }
+    },
+    {
+     "actor": "teacher",
+     "do": "pose",
+     "at": {
+      "sentence": 3,
+      "word": 1
+     },
+     "dur": 0.6,
+     "params": {
+      "rx": 100,
+      "ry": -60,
+      "snip": 0
+     }
+    },
+    {
+     "actor": "jarB",
+     "do": "lift",
+     "at": {
+      "sentence": 3,
+      "word": 2
+     },
+     "dur": 0.7,
+     "params": {
+      "amount": 1
+     }
+    },
+    {
+     "actor": "teacher",
+     "do": "pose",
+     "at": {
+      "sentence": 3,
+      "word": 3
+     },
+     "dur": 0.5,
+     "params": {
+      "rx": 124,
+      "ry": -124
+     }
+    },
+    {
+     "actor": "teacher",
+     "do": "pose",
+     "at": {
+      "sentence": 3,
+      "word": 4
+     },
+     "dur": 0.25,
+     "params": {
+      "snip": 1
+     }
+    },
+    {
+     "actor": "teacher",
+     "do": "pose",
+     "at": {
+      "sentence": 3,
+      "word": 7,
+      "offsetMs": -80
+     },
+     "dur": 0.2,
+     "params": {
+      "snip": 0
+     }
+    },
+    {
+     "actor": "jarB",
+     "do": "cut",
+     "at": {
+      "sentence": 3,
+      "word": 7
+     },
+     "dur": 0.6,
+     "params": {}
+    },
+    {
+     "actor": "jarB",
+     "do": "lift",
+     "at": {
+      "sentence": 3,
+      "word": 9
+     },
+     "dur": 0.9,
+     "params": {
+      "amount": 0
+     }
+    },
+    {
+     "actor": "teacher",
+     "do": "pose",
+     "at": {
+      "sentence": 3,
+      "word": 9
+     },
+     "dur": 0.6,
+     "params": {
+      "rx": 30,
+      "ry": 90,
+      "snip": 0
+     }
+    },
+    {
+     "actor": "teacher",
+     "do": "hold",
+     "at": {
+      "sentence": 3,
+      "word": 12
+     },
+     "dur": 0.1,
+     "params": {
+      "item": "pointer"
+     }
+    },
+    {
+     "actor": "jarA",
+     "do": "day",
+     "at": {
+      "sentence": 3,
+      "word": 15
+     },
+     "dur": 3.4,
+     "params": {
+      "d": 7
+     }
+    },
+    {
+     "actor": "jarB",
+     "do": "day",
+     "at": {
+      "sentence": 3,
+      "word": 15
+     },
+     "dur": 3.4,
+     "params": {
+      "d": 7
+     }
+    },
+    {
+     "actor": "day",
+     "do": "set",
+     "at": {
+      "sentence": 3,
+      "word": 15
+     },
+     "dur": 3.4,
+     "params": {
+      "value": 7
+     }
+    },
+    {
+     "actor": "teacher",
+     "do": "pose",
+     "at": {
+      "sentence": 4,
+      "word": 4
+     },
+     "dur": 0.4,
+     "params": {
+      "turn": 1,
+      "rx": 150,
+      "ry": 20
+     }
+    },
+    {
+     "actor": "jarA",
+     "do": "measure",
+     "at": {
+      "sentence": 4,
+      "word": 5
+     },
+     "dur": 0.9,
+     "params": {}
+    },
+    {
+     "actor": "teacher",
+     "do": "pose",
+     "at": {
+      "sentence": 4,
+      "word": 9
+     },
+     "dur": 0.4,
+     "params": {
+      "turn": 0,
+      "rx": 150,
+      "ry": 20
+     }
+    },
+    {
+     "actor": "jarB",
+     "do": "measure",
+     "at": {
+      "sentence": 4,
+      "word": 9
+     },
+     "dur": 0.9,
+     "params": {}
+    }
+   ],
+   "camera": {
+    "start": {
+     "x": 960,
+     "y": 540,
+     "zoom": 1
+    },
+    "moves": [
+     {
+      "at": {
+       "sentence": 1,
+       "word": 9
+      },
+      "dur": 3,
+      "to": {
+       "zoom": 1.12,
+       "y": 500
+      }
+     },
+     {
+      "at": {
+       "sentence": 3,
+       "word": 2
+      },
+      "dur": 1.1,
+      "to": {
+       "x": 1090,
+       "y": 440,
+       "zoom": 1.55
+      }
+     },
+     {
+      "at": {
+       "sentence": 3,
+       "word": 9
+      },
+      "dur": 1.4,
+      "to": {
+       "x": 960,
+       "y": 520,
+       "zoom": 1.1
+      }
+     },
+     {
+      "at": {
+       "sentence": 4,
+       "word": 5
+      },
+      "dur": 1.4,
+      "to": {
+       "zoom": 1,
+       "y": 540
+      }
+     }
+    ]
+   },
+   "background": "#E8EEF2"
+  },
+  {
+   "id": "xylem",
+   "narration": {
+    "scene": "s10",
+    "sentences": [
+     1,
+     3
+    ]
+   },
+   "renderer": "svg",
+   "concepts": [
+    "xylem",
+    "water transport",
+    "conducting tissue"
+   ],
+   "mood": "warm",
+   "transitionIn": {
+    "type": "fade",
+    "dur": 20
+   },
+   "actors": [
+    {
+     "id": "bg",
+     "asset": "common.env.outdoor",
+     "at": {
+      "x": 0,
+      "y": 0
+     }
+    },
+    {
+     "id": "tree",
+     "asset": "biology.plant-xylem",
+     "at": {
+      "x": 960,
+      "y": 840,
+      "scale": 0.95
+     },
+     "layer": 2
+    }
+   ],
+   "actions": [
+    {
+     "actor": "tree",
+     "do": "cutaway",
+     "at": {
+      "sentence": 3,
+      "word": 0
+     },
+     "dur": 1.2,
+     "params": {}
+    },
+    {
+     "actor": "tree",
+     "do": "flow",
+     "at": {
+      "sentence": 3,
+      "word": 1
+     },
+     "dur": 1,
+     "params": {
+      "speed": 1.1
+     }
+    },
+    {
+     "actor": "tree",
+     "do": "strength",
+     "at": {
+      "sentence": 3,
+      "word": 16
+     },
+     "dur": 0.8,
+     "params": {}
+    }
+   ],
+   "camera": {
+    "start": {
+     "x": 960,
+     "y": 250,
+     "zoom": 1.7
+    },
+    "moves": [
+     {
+      "at": {
+       "sentence": 1,
+       "word": 4
+      },
+      "dur": 2.3,
+      "to": {
+       "x": 960,
+       "y": 800,
+       "zoom": 1.35
+      }
+     },
+     {
+      "at": {
+       "sentence": 3,
+       "word": 0
+      },
+      "dur": 1.8,
+      "to": {
+       "x": 1170,
+       "y": 560,
+       "zoom": 1.12
+      }
+     },
+     {
+      "at": {
+       "sentence": 3,
+       "word": 7
+      },
+      "dur": 1.2,
+      "to": {
+       "x": 1000,
+       "y": 770,
+       "zoom": 1.5
+      }
+     },
+     {
+      "at": {
+       "sentence": 3,
+       "word": 9
+      },
+      "dur": 2,
+      "to": {
+       "x": 1000,
+       "y": 330,
+       "zoom": 1.3
+      }
+     },
+     {
+      "at": {
+       "sentence": 3,
+       "word": 16
+      },
+      "dur": 1,
+      "to": {
+       "x": 1240,
+       "y": 540,
+       "zoom": 1.35
+      }
+     }
+    ]
+   },
+   "background": "#8ec9f2"
+  },
+  {
+   "id": "muscle",
+   "narration": {
+    "scene": "s16",
+    "sentences": [
+     1,
+     2
+    ]
+   },
+   "renderer": "svg",
+   "concepts": [
+    "skeletal muscle",
+    "voluntary movement",
+    "muscle contraction",
+    "tendon"
+   ],
+   "mood": "warm",
+   "transitionIn": {
+    "type": "push",
+    "dur": 20
+   },
+   "actors": [
+    {
+     "id": "bg",
+     "asset": "common.env.interior",
+     "props": {
+      "decor": "classroom",
+      "wall": "#F1E6D2",
+      "floor": "#C9A27A"
+     },
+     "at": {
+      "x": 0,
+      "y": 0
+     }
+    },
+    {
+     "id": "table",
+     "asset": "common.table",
+     "props": {
+      "width": 600,
+      "legs": 230,
+      "color": "#B98652"
+     },
+     "at": {
+      "x": 1250,
+      "y": 700
+     },
+     "layer": 1
+    },
+    {
+     "id": "glass",
+     "asset": "common.glass",
+     "at": {
+      "x": 1015,
+      "y": 700,
+      "scale": 1.1
+     },
+     "layer": 2,
+     "disappear": {
+      "sentence": 1,
+      "word": 5
+     }
+    },
+    {
+     "id": "student",
+     "asset": "common.character",
+     "props": {
+      "role": "student"
+     },
+     "at": {
+      "x": 880,
+      "y": 930,
+      "scale": 1.05
+     },
+     "layer": 4
+    },
+    {
+     "id": "arm",
+     "asset": "biology.arm-muscle",
+     "at": {
+      "x": 1480,
+      "y": 350,
+      "scale": 0.8
+     },
+     "layer": 5,
+     "appear": {
+      "sentence": 1,
+      "word": 3
+     }
+    }
+   ],
+   "actions": [
+    {
+     "actor": "student",
+     "do": "pose",
+     "at": {
+      "sentence": 1,
+      "word": 3
+     },
+     "dur": 0.5,
+     "params": {
+      "rx": 123,
+      "ry": 127,
+      "lean": 2
+     }
+    },
+    {
+     "actor": "student",
+     "do": "hold",
+     "at": {
+      "sentence": 1,
+      "word": 5
+     },
+     "dur": 0.1,
+     "params": {
+      "item": "glass"
+     }
+    },
+    {
+     "actor": "student",
+     "do": "pose",
+     "at": {
+      "sentence": 1,
+      "word": 6
+     },
+     "dur": 1.4,
+     "params": {
+      "rx": 70,
+      "ry": -37,
+      "lean": -3
+     }
+    },
+    {
+     "actor": "arm",
+     "do": "flex",
+     "at": {
+      "sentence": 1,
+      "word": 6
+     },
+     "dur": 1.4,
+     "params": {
+      "amount": 0.9
+     }
+    },
+    {
+     "actor": "student",
+     "do": "pose",
+     "at": {
+      "sentence": 1,
+      "word": 8
+     },
+     "dur": 0.5,
+     "params": {
+      "expr": "think"
+     }
+    },
+    {
+     "actor": "student",
+     "do": "pose",
+     "at": {
+      "sentence": 2,
+      "word": 2
+     },
+     "dur": 1,
+     "params": {
+      "rx": 118,
+      "ry": 96,
+      "lean": 2,
+      "expr": "smile"
+     }
+    },
+    {
+     "actor": "arm",
+     "do": "flex",
+     "at": {
+      "sentence": 2,
+      "word": 2
+     },
+     "dur": 1,
+     "params": {
+      "amount": 0.12
+     }
+    },
+    {
+     "actor": "student",
+     "do": "pose",
+     "at": {
+      "sentence": 2,
+      "word": 8
+     },
+     "dur": 1,
+     "params": {
+      "rx": 70,
+      "ry": -37,
+      "lean": -3
+     }
+    },
+    {
+     "actor": "arm",
+     "do": "flex",
+     "at": {
+      "sentence": 2,
+      "word": 8
+     },
+     "dur": 1,
+     "params": {
+      "amount": 0.9
+     }
+    }
+   ],
+   "camera": {
+    "start": {
+     "x": 960,
+     "y": 540,
+     "zoom": 1
+    },
+    "moves": [
+     {
+      "at": {
+       "sentence": 1,
+       "word": 3
+      },
+      "dur": 2,
+      "to": {
+       "x": 1060,
+       "y": 520,
+       "zoom": 1.1
+      }
+     },
+     {
+      "at": {
+       "sentence": 2,
+       "word": 8
+      },
+      "dur": 1.4,
+      "to": {
+       "x": 1330,
+       "y": 440,
+       "zoom": 1.5
+      }
+     },
+     {
+      "at": {
+       "sentence": 2,
+       "word": 12
+      },
+      "dur": 1.2,
+      "to": {
+       "x": 1200,
+       "y": 470,
+       "zoom": 1.3
+      }
+     }
+    ]
+   },
+   "background": "#F1E6D2"
+  },
+  {
+   "id": "hot",
+   "narration": {
+    "scene": "s17",
+    "sentences": [
+     1
+    ]
+   },
+   "renderer": "svg",
+   "concepts": [
+    "stimulus",
+    "body response",
+    "nervous tissue"
+   ],
+   "mood": "warm",
+   "transitionIn": {
+    "type": "wipe",
+    "dur": 18
+   },
+   "actors": [
+    {
+     "id": "bg",
+     "asset": "common.env.interior",
+     "props": {
+      "decor": "lab",
+      "wall": "#EDE7DA",
+      "floor": "#B9AE98"
+     },
+     "at": {
+      "x": 0,
+      "y": 0
+     }
+    },
+    {
+     "id": "table",
+     "asset": "common.table",
+     "props": {
+      "width": 700,
+      "legs": 230
+     },
+     "at": {
+      "x": 1050,
+      "y": 700
+     },
+     "layer": 1
+    },
+    {
+     "id": "plate",
+     "asset": "common.hot-plate",
+     "at": {
+      "x": 1030,
+      "y": 666
+     },
+     "layer": 2
+    },
+    {
+     "id": "student",
+     "asset": "common.character",
+     "props": {
+      "role": "student"
+     },
+     "at": {
+      "x": 900,
+      "y": 930,
+      "scale": 1.05
+     },
+     "layer": 4
+    }
+   ],
+   "actions": [
+    {
+     "actor": "plate",
+     "do": "heat",
+     "at": {
+      "sentence": 1,
+      "word": 0
+     },
+     "dur": 1.2,
+     "params": {}
+    },
+    {
+     "actor": "student",
+     "do": "pose",
+     "at": {
+      "sentence": 1,
+      "word": 0
+     },
+     "dur": 0.5,
+     "params": {
+      "rx": 112,
+      "ry": 60,
+      "expr": "neutral"
+     }
+    },
+    {
+     "actor": "student",
+     "do": "pose",
+     "at": {
+      "sentence": 1,
+      "word": 3,
+      "offsetMs": -120
+     },
+     "dur": 0.22,
+     "params": {
+      "rx": 40,
+      "ry": -70,
+      "lean": -10,
+      "expr": "surprised"
+     },
+     "ease": "out"
+    }
+   ],
+   "camera": {
+    "start": {
+     "x": 1000,
+     "y": 560,
+     "zoom": 1.12
+    },
+    "moves": [
+     {
+      "at": {
+       "sentence": 1,
+       "word": 3,
+       "offsetMs": -200
+      },
+      "dur": 0.5,
+      "to": {
+       "zoom": 1.32,
+       "y": 580
+      }
+     }
+    ]
+   },
+   "background": "#EDE7DA"
+  },
+  {
+   "id": "neuron",
+   "narration": {
+    "scene": "s17",
+    "sentences": [
+     2,
+     5
+    ]
+   },
+   "renderer": "r3f",
+   "concepts": [
+    "neuron",
+    "axon",
+    "dendrite",
+    "nervous tissue",
+    "signal"
+   ],
+   "mood": "cool",
+   "transitionIn": {
+    "type": "iris",
+    "dur": 22,
+    "origin": [
+     960,
+     540
+    ]
+   },
+   "actors": [
+    {
+     "id": "bg",
+     "asset": "common.env.void3d",
+     "props": {
+      "color": "#0d2236"
+     },
+     "at": {
+      "x": 0,
+      "y": 0
+     }
+    },
+    {
+     "id": "neuron",
+     "asset": "biology.neuron-3d",
+     "at": {
+      "x": 0,
+      "y": 0,
+      "z": 0
+     },
+     "layer": 1
+    }
+   ],
+   "actions": [
+    {
+     "actor": "neuron",
+     "do": "receive",
+     "at": {
+      "sentence": 2,
+      "word": 9
+     },
+     "dur": 1.6,
+     "params": {}
+    },
+    {
+     "actor": "neuron",
+     "do": "fire",
+     "at": {
+      "sentence": 2,
+      "word": 12
+     },
+     "dur": 2.2,
+     "params": {},
+     "ease": "linear"
+    },
+    {
+     "actor": "neuron",
+     "do": "fire",
+     "at": {
+      "sentence": 5,
+      "word": 3
+     },
+     "dur": 2,
+     "params": {},
+     "ease": "linear"
+    },
+    {
+     "actor": "neuron",
+     "do": "deliver",
+     "at": {
+      "sentence": 5,
+      "word": 7,
+      "offsetMs": 700
+     },
+     "dur": 1.4,
+     "params": {}
+    }
+   ],
+   "camera": {
+    "start": {
+     "az": 0.5,
+     "el": 0.15,
+     "dist": 9,
+     "tx": 0.5,
+     "ty": 0,
+     "tz": 0
+    },
+    "moves": [
+     {
+      "at": {
+       "sentence": 2,
+       "word": 0
+      },
+      "dur": 2.2,
+      "to": {
+       "az": -0.15
+      }
+     },
+     {
+      "at": {
+       "sentence": 2,
+       "word": 8
+      },
+      "dur": 1.4,
+      "to": {
+       "az": 0.55,
+       "dist": 12.5,
+       "tx": 2.2
+      }
+     },
+     {
+      "at": {
+       "sentence": 2,
+       "word": 9
+      },
+      "dur": 1.4,
+      "to": {
+       "az": -0.6,
+       "el": 0.25,
+       "dist": 6.5,
+       "tx": -1.2
+      }
+     },
+     {
+      "at": {
+       "sentence": 2,
+       "word": 12
+      },
+      "dur": 2.2,
+      "to": {
+       "az": 1,
+       "el": 0.12,
+       "dist": 8,
+       "tx": 4
+      }
+     },
+     {
+      "at": {
+       "sentence": 5,
+       "word": 3
+      },
+      "dur": 2,
+      "to": {
+       "az": 1.25,
+       "dist": 8,
+       "tx": 12.5
+      }
+     },
+     {
+      "at": {
+       "sentence": 5,
+       "word": 7
+      },
+      "dur": 1.6,
+      "to": {
+       "az": 0.9,
+       "el": 0.18,
+       "dist": 9.5,
+       "tx": 15.4
+      }
+     }
+    ]
+   },
+   "background": "#0d2236"
+  },
+  {
+   "id": "response",
+   "narration": {
+    "scene": "s17",
+    "sentences": [
+     6
+    ]
+   },
+   "renderer": "svg",
+   "concepts": [
+    "motor neuron",
+    "muscle",
+    "body response",
+    "coordination"
+   ],
+   "mood": "warm",
+   "transitionIn": {
+    "type": "fade",
+    "dur": 16
+   },
+   "actors": [
+    {
+     "id": "bg",
+     "asset": "common.env.interior",
+     "props": {
+      "decor": "lab",
+      "wall": "#EDE7DA",
+      "floor": "#B9AE98"
+     },
+     "at": {
+      "x": 0,
+      "y": 0
+     }
+    },
+    {
+     "id": "table",
+     "asset": "common.table",
+     "props": {
+      "width": 520,
+      "legs": 230
+     },
+     "at": {
+      "x": 880,
+      "y": 700
+     },
+     "layer": 1
+    },
+    {
+     "id": "plate",
+     "asset": "common.hot-plate",
+     "at": {
+      "x": 900,
+      "y": 666
+     },
+     "layer": 2
+    },
+    {
+     "id": "student",
+     "asset": "common.character",
+     "props": {
+      "role": "student"
+     },
+     "at": {
+      "x": 700,
+      "y": 930,
+      "scale": 1.05
+     },
+     "layer": 4
+    },
+    {
+     "id": "diagram",
+     "asset": "biology.motor-pathway-diagram",
+     "props": {
+      "size": 640,
+      "credit": "Picture: DBCLS, CC BY 4.0 (Wikimedia Commons)"
+     },
+     "at": {
+      "x": 1490,
+      "y": 500
+     },
+     "layer": 5
+    }
+   ],
+   "actions": [
+    {
+     "actor": "diagram",
+     "do": "show",
+     "at": {
+      "sentence": 6,
+      "word": 0
+     },
+     "dur": 0.6,
+     "params": {}
+    },
+    {
+     "actor": "student",
+     "do": "pose",
+     "at": {
+      "sentence": 6,
+      "word": 0
+     },
+     "dur": 0.4,
+     "params": {
+      "rx": 150,
+      "ry": 62,
+      "expr": "worried"
+     }
+    },
+    {
+     "actor": "diagram",
+     "do": "signal",
+     "at": {
+      "sentence": 6,
+      "word": 1
+     },
+     "dur": 2.3,
+     "params": {},
+     "ease": "linear"
+    },
+    {
+     "actor": "diagram",
+     "do": "muscle",
+     "at": {
+      "sentence": 6,
+      "word": 8,
+      "offsetMs": 200
+     },
+     "dur": 2,
+     "params": {}
+    },
+    {
+     "actor": "student",
+     "do": "pose",
+     "at": {
+      "sentence": 6,
+      "word": 9
+     },
+     "dur": 0.22,
+     "params": {
+      "rx": 40,
+      "ry": -70,
+      "lean": -10,
+      "expr": "surprised"
+     },
+     "ease": "out"
+    }
+   ],
+   "camera": {
+    "start": {
+     "x": 960,
+     "y": 540,
+     "zoom": 1
+    },
+    "moves": [
+     {
+      "at": {
+       "sentence": 6,
+       "word": 9
+      },
+      "dur": 1.6,
+      "to": {
+       "zoom": 1.08,
+       "x": 1000
+      }
+     }
+    ]
+   },
+   "background": "#EDE7DA"
+  }
+ ]
+}

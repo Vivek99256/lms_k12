@@ -3,6 +3,8 @@ import { randomUUID } from 'node:crypto';
 import type { Authorizer } from './acting-user';
 import { executeTool, type ToolSession } from './executors';
 import { findTool, isKnownModule, rbacModuleKey, validateToolsForModule } from './registry';
+import { fetchPipelineRuns } from './pipeline-history';
+import { PIPELINE_RUN_MODULES } from './pipeline-modules';
 import type { AgentStore } from './store';
 import type { ActingUser, Agent, AgentRun, AgentStatus, CreateAgentInput, RunAgentInput, UpdateAgentInput } from './types';
 
@@ -97,7 +99,31 @@ export async function listAgents(context: EngineContext, filter?: { module?: str
 
 export async function listRuns(context: EngineContext, filter?: { module?: string; agentId?: string; limit?: number }) {
   await requireViewer(context, filter?.module);
-  return context.store.listRuns(context.actor.tenant_id, filter);
+  const stored = await context.store.listRuns(context.actor.tenant_id, filter);
+
+  // A module whose agents are a backend pipeline: its history is the backend's execution record, whoever ran the cycle.
+  const pipelineModules = filter?.module ? (PIPELINE_RUN_MODULES[filter.module] ? [filter.module] : []) : Object.keys(PIPELINE_RUN_MODULES);
+  if (pipelineModules.length === 0) return stored;
+
+  const merged = [...stored];
+  for (const moduleKey of pipelineModules) {
+    try {
+      // The same five (or four) registered agents every other view lists: a run carries the registered agent's name.
+      const registered = new Map((await context.store.listAgents(context.actor.tenant_id, { module: moduleKey })).map((a) => [a.id, a.name]));
+      const fetched = await fetchPipelineRuns(moduleKey, context.toolSession, context.actor.tenant_id);
+      merged.push(...fetched.filter((r) => registered.has(r.agent_id)).map((r) => ({ ...r, agent_name: registered.get(r.agent_id) ?? r.agent_name })));
+    } catch (error) {
+      // Asked for that module's log specifically, a failure must be visible, not an empty list that looks like "no runs".
+      if (filter?.module) throw new AgentEngineError(error instanceof Error ? error.message : 'The run history could not be loaded.', 502);
+    }
+  }
+
+  const limit = filter?.limit && filter.limit > 0 ? filter.limit : 200;
+
+  return merged
+    .filter((run) => !filter?.agentId || run.agent_id === filter.agentId)
+    .sort((a, b) => b.started_at.localeCompare(a.started_at))
+    .slice(0, limit);
 }
 
 export async function createAgent(context: EngineContext, input: CreateAgentInput): Promise<Agent> {

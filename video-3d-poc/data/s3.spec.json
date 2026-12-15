@@ -1,0 +1,377 @@
+{
+  "version": 1,
+  "module": "model_simplification",
+  "params": {
+    "dropHeight": 4.5,
+    "carSpeed": 6
+  },
+  "guidePlacement": {
+    "pos": [
+      -5,
+      0,
+      0.8
+    ],
+    "yaw": 0.9
+  },
+  "camera": [
+    {
+      "at": {
+        "s": 0,
+        "dt": 0
+      },
+      "pos": {
+        "abs": [
+          -1.5,
+          2.6,
+          13
+        ]
+      },
+      "look": [
+        -1.2,
+        3.6,
+        0
+      ],
+      "fov": 46
+    },
+    {
+      "at": {
+        "s": 2,
+        "dt": 0
+      },
+      "pos": {
+        "abs": [
+          2.5,
+          4,
+          9.5
+        ]
+      },
+      "look": [
+        0,
+        4.8,
+        0
+      ],
+      "fov": 40
+    },
+    {
+      "at": {
+        "s": 3,
+        "dt": 0
+      },
+      "pos": {
+        "abs": [
+          -1.2,
+          4.6,
+          9.5
+        ]
+      },
+      "look": [
+        0,
+        4.9,
+        0
+      ],
+      "fov": 38
+    },
+    {
+      "at": {
+        "s": 4,
+        "dt": -0.4
+      },
+      "pos": {
+        "abs": [
+          4.5,
+          3.8,
+          12.5
+        ]
+      },
+      "look": [
+        1,
+        3,
+        0
+      ],
+      "fov": 44
+    },
+    {
+      "at": {
+        "s": 5,
+        "dt": 0
+      },
+      "pos": {
+        "abs": [
+          -1,
+          3.5,
+          13.5
+        ]
+      },
+      "look": [
+        1.5,
+        3,
+        0
+      ],
+      "fov": 44
+    },
+    {
+      "at": {
+        "s": 6,
+        "dt": -0.3
+      },
+      "pos": {
+        "abs": [
+          -8,
+          2.6,
+          14
+        ]
+      },
+      "look": [
+        -4,
+        1.4,
+        0
+      ],
+      "fov": 46
+    },
+    {
+      "at": {
+        "s": 6,
+        "dt": 1.8
+      },
+      "pos": {
+        "rel": "car",
+        "off": [
+          -1.5,
+          2.2,
+          10
+        ]
+      },
+      "look": "car",
+      "fov": 40
+    },
+    {
+      "at": {
+        "s": 6,
+        "dt": 4.9
+      },
+      "pos": {
+        "rel": "car",
+        "off": [
+          3,
+          1.4,
+          7.5
+        ]
+      },
+      "look": "car",
+      "fov": 36
+    },
+    {
+      "at": {
+        "s": 6,
+        "dt": 8
+      },
+      "pos": {
+        "rel": "car",
+        "off": [
+          3,
+          1.4,
+          7.5
+        ]
+      },
+      "look": "car",
+      "fov": 36
+    }
+  ],
+  "guide": [
+    {
+      "at": {
+        "s": 0,
+        "dt": 0
+      },
+      "pose": "idle",
+      "look": "object",
+      "target": [
+        0,
+        5.2,
+        0
+      ],
+      "emote": "wonder"
+    },
+    {
+      "at": {
+        "s": 2,
+        "dt": 0
+      },
+      "pose": "present",
+      "look": "object",
+      "target": [
+        0,
+        5.2,
+        0
+      ],
+      "emote": "neutral"
+    },
+    {
+      "at": {
+        "s": 3,
+        "dt": 0
+      },
+      "pose": "explain",
+      "look": "camera",
+      "emote": "neutral"
+    },
+    {
+      "at": {
+        "s": 3,
+        "dt": 3.8
+      },
+      "pose": "point",
+      "look": "object",
+      "target": [
+        0,
+        5.2,
+        0
+      ],
+      "emote": "happy"
+    },
+    {
+      "at": {
+        "s": 4,
+        "dt": 0
+      },
+      "pose": "idle",
+      "look": "object",
+      "target": [
+        0,
+        3,
+        0
+      ],
+      "emote": "neutral"
+    },
+    {
+      "at": {
+        "s": 4,
+        "dt": 3.7
+      },
+      "pose": "present",
+      "look": "object",
+      "target": [
+        -2.3,
+        2.3,
+        0.4
+      ],
+      "emote": "think"
+    },
+    {
+      "at": {
+        "s": 5,
+        "dt": 0
+      },
+      "pose": "explain",
+      "look": "camera",
+      "emote": "think"
+    },
+    {
+      "at": {
+        "s": 5,
+        "dt": 3
+      },
+      "pose": "cheer",
+      "look": "camera",
+      "emote": "happy"
+    },
+    {
+      "at": {
+        "s": 6,
+        "dt": 0
+      },
+      "pose": "point",
+      "look": "object",
+      "target": [
+        4,
+        1.2,
+        -3
+      ],
+      "emote": "neutral"
+    },
+    {
+      "at": {
+        "s": 6,
+        "dt": 4.4
+      },
+      "pose": "explain",
+      "look": "camera",
+      "emote": "happy"
+    }
+  ],
+  "events": [
+    {
+      "at": {
+        "s": 3,
+        "dt": 1.05
+      },
+      "kind": "strip_texture"
+    },
+    {
+      "at": {
+        "s": 3,
+        "dt": 2.65
+      },
+      "kind": "strip_spin"
+    },
+    {
+      "at": {
+        "s": 3,
+        "dt": 3.9
+      },
+      "kind": "strip_air"
+    },
+    {
+      "at": {
+        "s": 4,
+        "dt": 2.2
+      },
+      "kind": "drop",
+      "value": 2.6
+    },
+    {
+      "at": {
+        "s": 4,
+        "dt": 4.6
+      },
+      "kind": "air_off"
+    },
+    {
+      "at": {
+        "s": 5,
+        "dt": 2.75
+      },
+      "kind": "show_tick"
+    },
+    {
+      "at": {
+        "s": 5,
+        "dt": 2.75
+      },
+      "kind": "drop",
+      "value": 2.2
+    },
+    {
+      "at": {
+        "s": 6,
+        "dt": -0.3
+      },
+      "kind": "ball_out"
+    },
+    {
+      "at": {
+        "s": 6,
+        "dt": -0.1
+      },
+      "kind": "car_in"
+    },
+    {
+      "at": {
+        "s": 6,
+        "dt": 1.7
+      },
+      "kind": "car_to_point",
+      "value": 1.4
+    }
+  ]
+}

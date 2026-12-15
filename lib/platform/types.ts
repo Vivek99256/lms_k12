@@ -251,6 +251,15 @@ export interface WorkflowChain {
   created_by: string | null;
   updated_at: string | null;
   updated_by: string | null;
+  /** The latest Run now on this chain, from the audit trail; null if it was never run. Optional for older servers. */
+  last_run?: WorkflowLastRun | null;
+}
+
+export interface WorkflowLastRun {
+  at: string | null;
+  status: 'ok' | 'failed';
+  message: string;
+  by: string | null;
 }
 
 /**

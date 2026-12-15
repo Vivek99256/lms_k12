@@ -1,0 +1,13 @@
+[
+ {
+  "purpose": "storyboard:try0",
+  "model": "gemini-3.5-flash",
+  "cached": false,
+  "ms": 24225,
+  "attempt": 0,
+  "promptTokens": 3711,
+  "outputTokens": 1715,
+  "thoughtTokens": 2618,
+  "totalTokens": 8044
+ }
+]

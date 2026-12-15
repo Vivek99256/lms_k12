@@ -82,6 +82,9 @@ import {
 } from '@/lib/admissions/admissions-ai-stack';
 
 import { ModuleApprovalQueue } from '@/app/_components/ai-stack/module-approval-queue';
+import { ModuleAgentPipelineCard } from '@/app/_components/ai-stack/module-agent-pipeline-card';
+import { PipelineOutputsPanel } from '@/app/_components/ai-stack/pipeline-outputs-panel';
+import { ModuleToolAgentsSection } from '@/app/_components/ai-stack/automations-screen';
 import { AiStackCard, AiStackCardHeading, AiStackPill, formatWhen } from './admissions-ai-chrome';
 
 /** The manifest this module is bound to in `config/ai.php`. */
@@ -276,70 +279,21 @@ export function AdmissionsAutomationsScreen() {
 
   return (
     <div className="space-y-6">
-      <AdmissionsAgentPanel />
+      <ModuleAgentPipelineCard
+        module="admission"
+        title="Admission automation"
+        description="Six agents run in order over this institute's real Admission data: read the enquiries and registrations; check them against the Knowledge Graph; validate duplicates, contact details, follow-ups and registrations; analyse the enquiry → registration → admission funnel; recommend who to follow up and what to correct; then write the report. Confirming an admission stays with the approval-gated tool — these agents never confirm, edit or message anyone."
+        onRan={refreshAll}
+      />
+      <PipelineOutputsPanel key={`admission-outputs-${consoleKey}`} module="admission" title="Final report, recommendations and agent history" />
 
-      <section className="rounded-lg border border-slate-200 bg-white px-5 py-6 shadow-sm">
-        <div className="flex flex-wrap items-start justify-between gap-4">
-          <div className="min-w-0">
-            <h2 className="text-base font-semibold text-slate-950">Admission tool agents</h2>
-            <p className="mt-1 max-w-3xl text-sm leading-6 text-slate-600">
-              Each one runs on the central Agent Management engine, scoped to Admissions. The two read agents answer
-              from this school&apos;s own enquiry and registration records; the drafter writes text and sends nothing.
-              Every run is recorded against the person who pressed Run.
-            </p>
-          </div>
-
-          <button
-            type="button"
-            onClick={refreshAll}
-            disabled={refreshing}
-            className="flex shrink-0 items-center gap-2 rounded-xl border border-gray-200 bg-white px-3 py-2 text-xs font-bold text-gray-600 hover:border-gray-300 disabled:opacity-60"
-          >
-            <RefreshCw size={14} className={refreshing ? 'animate-spin' : ''} />
-            Refresh
-          </button>
-        </div>
-
-        {agents.error && !agents.data && (
-          <p className="mt-4 rounded-xl border border-red-200 bg-red-50/70 px-3 py-2 text-xs text-red-700">
-            {agents.error}
-          </p>
-        )}
-        {rightsNote && (
-          <p className="mt-4 flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50/70 px-3 py-2 text-xs text-amber-800">
-            <Lock size={14} className="mt-0.5 shrink-0" />
-            {rightsNote}
-          </p>
-        )}
-        {note && (
-          <p className="mt-4 rounded-xl border border-indigo-200 bg-indigo-50/70 px-3 py-2 text-xs text-indigo-900">
-            {note}
-          </p>
-        )}
-
-        <div className="mt-5 grid gap-3 lg:grid-cols-3">
-          {ADMISSIONS_PRESETS.map((preset) => (
-            <PresetCard
-              key={preset.name}
-              preset={preset}
-              agent={configured.get(preset.name) ?? null}
-              runs={runs.data ?? []}
-              // `checking` now covers the rights lookup as well as the agent list. A
-              // button that is disabled because an answer has not arrived is a different
-              // thing from one disabled because the answer was no, and the card says
-              // which rather than looking broken for the seconds in between.
-              checking={(agents.loading && !agents.data) || canCreate === undefined}
-              busy={busy === preset.name}
-              canCreate={canCreate === true}
-              canRun={canRun === true}
-              onEnable={() => void enable(preset)}
-              onToggle={(agent) => void toggle(agent)}
-              onRun={setRunning}
-            />
-          ))}
-        </div>
-      </section>
-
+      <ModuleToolAgentsSection
+        moduleKey={ADMISSIONS_MODULE}
+        label="Admission"
+        records="enquiry and registration records"
+        pipelineModule="admission"
+        onChanged={refreshAll}
+      />
       <div>
         <h3 className="mb-3 text-sm font-semibold tracking-tight text-slate-800">Admission agent management</h3>
         <AgentManagement key={consoleKey} moduleFilter={ADMISSIONS_MODULE} embedded />

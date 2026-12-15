@@ -31,7 +31,7 @@ export async function POST(request: Request) {
     const baseUrl = body.baseUrl && isTrustedBackendUrl(body.baseUrl) ? body.baseUrl : null;
 
     const rawToken = request.headers.get("authorization")?.replace(/^Bearer\s+/i, "").trim();
-    const token = rawToken ? ensureClockSafeMcpToken(rawToken, String(body.meta?.instituteId || '1')) : undefined;
+    const token = rawToken ? ensureClockSafeMcpToken(rawToken) || undefined : undefined;
 
     const payload = await callMcpTool(
       {

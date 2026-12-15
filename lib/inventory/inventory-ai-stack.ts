@@ -75,36 +75,79 @@ export const INVENTORY_AI_STACK: AiStackModule = {
 
   presets: [
     {
-      name: 'Item master reader',
+      name: 'Inventory Data Reader',
       description:
-        'Reads items with the stock figure recorded against each and its reorder level. Changes nothing.',
+        'Step 1 of the Inventory pipeline. Reads the inventory exactly as the Inventory module holds it: the item register, and this year\'s requisitions, purchase orders, quotations and receipts, with the vendors and their status. Changes nothing.',
+      module: INVENTORY_MODULE_KEY,
+      tools_allowed: ['inventory.items', 'inventory.requisitions', 'inventory.purchase_orders'],
+      instructions:
+        'Read only. Hand off: Agent 2 receives every item, requisition and purchase order to check against the Knowledge Graph.',
+      status: 'active',
+    },
+    {
+      name: 'Inventory Knowledge Graph Analyst',
+      description:
+        'Step 2 of the Inventory pipeline. Checks that the Knowledge Graph knows the same items, categories and vendors as the database, and the links between them: which category an item is in, which vendors quoted or supplied it, and who requisitioned it. Changes nothing.',
       module: INVENTORY_MODULE_KEY,
       tools_allowed: ['inventory.items'],
       instructions:
-        'Report `recorded_stock` under that name and never as "stock". This system does not decrease it when stock is issued, so it overstates the shelf: never say an item is in stock, out of stock or low, and never suggest how much to order. Say plainly that the figure is not a shelf count.',
+        'Read only. Hand off: Agent 3 receives the register together with what the graph confirmed and what it lacks.',
       status: 'active',
     },
     {
-      name: 'Requisition reader',
+      name: 'Inventory Validation Agent',
       description:
-        'Reads requisitions with what was requested, what was approved and by whom. Changes nothing.',
+        'Step 3 of the Inventory pipeline. Checks the inventory records for problems a store keeper would otherwise find by hand: items with no category, duplicate items, purchase orders whose amount does not add up, decisions nobody has made, goods received beyond the order. Changes nothing.',
       module: INVENTORY_MODULE_KEY,
-      tools_allowed: ['inventory.requisitions'],
+      tools_allowed: ['inventory.items'],
       instructions:
-        'An approved requisition is a decision, not a handover — nothing records that the item was issued. Report the quantities and the approvals as recorded. The stock figure noted on a requisition form was typed by a person at the time and is not a reading of the shelf.',
+        'Read only. Hand off: Agent 4 receives the register and the problems found.',
       status: 'active',
     },
     {
-      name: 'Purchase order reader',
+      name: 'Inventory Procurement Analyst',
       description:
-        'Reads purchase order lines with the item, vendor name and amount. Changes nothing.',
+        'Step 4 of the Inventory pipeline. Turns the records into the procurement picture a store keeper can read: where requisitions stand, what was bought from whom, how quotations compare, and which approved requests have no purchase order yet. Changes nothing.',
       module: INVENTORY_MODULE_KEY,
-      tools_allowed: ['inventory.purchase_orders'],
+      tools_allowed: ['inventory.items'],
       instructions:
-        'A purchase order is an order and not a delivery: never say anything arrived or was paid for. You are given the vendor’s name only — never ask for or refer to bank, PAN or registration details.',
+        'Read only. Hand off: Agent 5 receives the approvals waiting, the items to order and the cheaper quotations, with Agent 3\'s problems.',
+      status: 'active',
+    },
+    {
+      name: 'Inventory Recommendation Agent',
+      description:
+        'Step 5 of the Inventory pipeline. Turns the inventory problems and findings into a to-do list and separates what needs a person\'s approval from what is only a suggestion. It never changes a record or sends a message. Changes nothing.',
+      module: INVENTORY_MODULE_KEY,
+      tools_allowed: ['inventory.items'],
+      instructions:
+        'Read only. Hand off: Agent 6 receives the recommendations and the approvals still needed.',
+      status: 'active',
+    },
+    {
+      name: 'Inventory Action Agent',
+      description:
+        'Step 6 of the Inventory pipeline. Does the inventory work the agents are permitted to do: queues every recommendation to the person responsible with a due date, drafts the vendor messages, and prepares every purchase decision that needs an administrator\'s approval without bypassing it. Changes no inventory record and sends nothing.',
+      module: INVENTORY_MODULE_KEY,
+      tools_allowed: ['inventory.items'],
+      instructions:
+        'Complete only what needs no authority. Leave approval-gated actions PENDING APPROVAL. Hand off: Agent 7 receives the actions completed, the approvals pending and the actions already decided.',
+      status: 'active',
+    },
+    {
+      name: 'Inventory Summary Agent',
+      description:
+        'Step 7 of the Inventory pipeline. Writes the cycle report in plain language: what was checked, what is fine, what needs attention, and what happens next. Changes nothing.',
+      module: INVENTORY_MODULE_KEY,
+      tools_allowed: ['inventory.items'],
+      instructions:
+        'Read only. Summarise only what the earlier agents returned. Do not estimate a count the run did not report.',
       status: 'active',
     },
   ],
+
+  /** Only the agents of the working sequential pipeline: the tool agents, dashboard, run log and analysis show exactly these. */
+  agentNames: ['Inventory Data Reader', 'Inventory Knowledge Graph Analyst', 'Inventory Validation Agent', 'Inventory Procurement Analyst', 'Inventory Recommendation Agent', 'Inventory Action Agent', 'Inventory Summary Agent'],
 
   boundAgent: null,
   noAgentReason:
