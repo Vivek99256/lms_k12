@@ -55,35 +55,36 @@ export function DocumentSourceTable({ sourceKey }: { sourceKey: string }) {
   /** Same header selection the dashboard reads — one source of truth, not two. */
   const syear = useSelectedAcademicYear();
 
-  const [page, setPage] = useState<DocumentPage | null>(null);
+  const [result, setResult] = useState<{ key: string; page: DocumentPage | null; error: string } | null>(null);
   const [pageNumber, setPageNumber] = useState(1);
   const [searchInput, setSearchInput] = useState('');
   const [appliedSearch, setAppliedSearch] = useState('');
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
 
-  const load = useCallback(async () => {
-    setLoading(true);
-    setError('');
-    setPage(null);
-    try {
-      setPage(await fetchSource({
-        source: sourceKey,
-        search: appliedSearch,
-        page: pageNumber,
-        syear,
-      }));
-    } catch (reason) {
-      setError(reason instanceof Error ? reason.message : "Couldn't load these documents. Try again.");
-      setPage(null);
-    } finally {
-      setLoading(false);
-    }
-  }, [sourceKey, appliedSearch, pageNumber, syear]);
+  // Loading is derived from the request key, so no state is set synchronously inside the effect.
+  const requestKey = JSON.stringify([sourceKey, appliedSearch, pageNumber, syear]);
+  const settled = result?.key === requestKey ? result : null;
+  const page = settled?.page ?? null;
+  const error = settled?.error ?? '';
+  const loading = settled === null;
 
   useEffect(() => {
-    void load();
-  }, [load]);
+    let cancelled = false;
+    fetchSource({ source: sourceKey, search: appliedSearch, page: pageNumber, syear })
+      .then((loaded) => {
+        if (!cancelled) setResult({ key: requestKey, page: loaded, error: '' });
+      })
+      .catch((reason: unknown) => {
+        if (cancelled) return;
+        setResult({
+          key: requestKey,
+          page: null,
+          error: reason instanceof Error ? reason.message : "Couldn't load these documents. Try again.",
+        });
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [requestKey, sourceKey, appliedSearch, pageNumber, syear]);
 
   /*
    * A new year is a different result set, so the offset from the old one is

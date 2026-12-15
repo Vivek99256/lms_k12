@@ -346,6 +346,8 @@ export interface ConceptIntelAssessment {
 }
 
 export interface ConceptIntelEntry {
+  /** Set on entries written by the textbook extraction (document, pages, which sections it wrote). */
+  textbook_source?: Record<string, unknown>;
   concept?: { concept_id?: string; concept_name?: string; [key: string]: unknown };
   knowledge_items?: ConceptIntelKnowledge[];
   abilities?: ConceptIntelAbility[];
@@ -486,8 +488,15 @@ export function getConceptIntelligenceData(
   const entries = asArray<ConceptIntelEntry>(
     concept?.semantic?.full_intelegance_json?.concepts ?? semantic.full_intelegance_json?.concepts
   );
+  // Match by name (trimmed, case-insensitive). The old "first entry" fallback stays only for a single generator-written
+  // entry; a textbook-extracted entry (it carries textbook_source) is never shown under a different concept.
+  const norm = (v: unknown) => String(v ?? '').trim().toLowerCase();
+  const only = entries.length === 1 && !entries[0]?.textbook_source ? entries[0] : undefined;
   const entry =
-    entries.find((item) => item?.concept?.concept_name === conceptTitle) ?? entries[0] ?? {};
+    entries.find((item) => item?.concept?.concept_name === conceptTitle) ??
+    entries.find((item) => norm(item?.concept?.concept_name) === norm(conceptTitle)) ??
+    only ??
+    {};
 
   const knowledgeFromItems = asTextList(entry.knowledge_items, 'knowledge');
   const knowledge =

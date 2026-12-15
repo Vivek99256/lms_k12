@@ -1,10 +1,10 @@
 'use client';
 
-import { use, useEffect, useState } from 'react';
+import { use, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 
 import { DocumentSourceTable } from '@/app/documents/_components/document-source-table';
-import { canAccessDocuments } from '@/app/documents/_lib/document-access';
+import { useDocumentAccess } from '@/app/documents/_lib/use-document-access';
 
 /**
  * One document source, listed.
@@ -20,18 +20,13 @@ export default function DocumentSourcePage({
 }) {
   const { source } = use(params);
   const router = useRouter();
-  const [state, setState] = useState<'checking' | 'allowed' | 'denied'>('checking');
+  const state = useDocumentAccess();
 
   // Same backstop as /documents — a deep link must not bypass the dashboard's
   // guard. Laravel refuses the endpoints regardless.
   useEffect(() => {
-    if (canAccessDocuments()) {
-      setState('allowed');
-    } else {
-      setState('denied');
-      router.replace('/dashboard');
-    }
-  }, [router]);
+    if (state === 'denied') router.replace('/dashboard');
+  }, [state, router]);
 
   if (state !== 'allowed') return null;
 

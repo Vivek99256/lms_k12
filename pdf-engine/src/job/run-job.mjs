@@ -57,6 +57,7 @@ export async function runJob(req, hooks = {}) {
 
     // ---- 1. validate everything before any work -------------------------------------------------------------------------------------------------
     if (!JOB_ID.test(jobId)) throw new JobError('invalid_args', 'The job id may contain letters, digits and . _ : - (1 to 128 characters).');
+    if (req.pageRange !== undefined && req.pageRange !== null) { const { start, end } = req.pageRange; if (!Number.isInteger(start) || !Number.isInteger(end) || start < 1 || end < start) throw new JobError('invalid_args', 'The page range needs whole numbers with 1 <= start <= end.'); }
     const limits = { ...JOB_DEFAULTS.limits, ...(req.limits ?? {}) };
     for (const [k, v] of Object.entries(limits)) if (!Number.isFinite(v) || v <= 0) throw new JobError('invalid_args', `Limit ${k} must be a positive number.`);
     const pageLimitMode = req.pageLimitMode ?? JOB_DEFAULTS.pageLimitMode;
@@ -68,9 +69,20 @@ export async function runJob(req, hooks = {}) {
     const same = [outJson.target, outMd?.target, input.real].filter(Boolean);
     if (new Set(same.map((p) => (process.platform === 'win32' ? p.toLowerCase() : p))).size !== same.length) throw new JobError('output_path_invalid', 'The input and output paths must all be different files.');
 
+    // inputMode 'path' (default): the file is hashed as a stream and pdf.js reads it in ranges, so a large textbook is never held in memory whole.
+    // 'memory' loads it whole (the earlier behaviour) and exists to compare and to fall back.
+    const inputMode = req.inputMode ?? 'path';
+    if (!['path', 'memory'].includes(inputMode)) throw new JobError('invalid_args', 'inputMode must be "path" or "memory".');
     let bytes;
-    try { bytes = fs.readFileSync(input.real); } catch { throw new JobError('input_unreadable', 'The input file cannot be read.'); }
-    if (!bytes.subarray(0, 1024).includes('%PDF-')) throw new JobError('invalid_pdf', 'The file does not start with a PDF header.');
+    try {
+      if (inputMode === 'memory') bytes = fs.readFileSync(input.real);
+      else {
+        const h = crypto.createHash('sha256'); let n = 0, head = Buffer.alloc(0);
+        for await (const chunk of fs.createReadStream(input.real, { highWaterMark: 1 << 20 })) { h.update(chunk); if (head.length < 1024) head = Buffer.concat([head, chunk.subarray(0, 1024)]); n += chunk.length; }
+        bytes = { path: input.real, bytes: n, sha256: h.digest('hex'), head: head.subarray(0, 1024) };
+      }
+    } catch { throw new JobError('input_unreadable', 'The input file cannot be read.'); }
+    if (!(bytes.head ?? bytes.subarray(0, 1024)).includes('%PDF-')) throw new JobError('invalid_pdf', 'The file does not start with a PDF header.');
     if (abortReason) throw new JobError('cancelled', 'The job was cancelled before extraction started.');
 
     // ---- 2. isolated staging folder next to the output (same filesystem, so the final move is atomic) -----------------------------------------
@@ -93,7 +105,7 @@ export async function runJob(req, hooks = {}) {
     const run = extractPdf(bytes, {
       fileName: req.fileName ?? path.basename(input.real), password: req.password, signal: controller.signal,
       limits: { maxBytes: limits.maxBytes, maxPages: pageLimitMode === 'truncate' ? limits.maxPages : Number.MAX_SAFE_INTEGER, pageTimeoutMs: limits.pageTimeoutMs, totalTimeoutMs: limits.docTimeoutMs },
-      ocr,
+      ocr: { ...ocr, ...(req.carryIn?.languageMemory ? { languageMemory: req.carryIn.languageMemory } : {}) }, pageRange: req.pageRange, sizeHistogram: req.carryIn?.sizeHistogram,
       onProgress: (e) => {
         tracker.fromEngine(e);
         if (e.stage === 'opened' && pageLimitMode === 'reject' && e.total > limits.maxPages) { tooMany = e.total; abort('too_many_pages'); }
@@ -118,6 +130,8 @@ export async function runJob(req, hooks = {}) {
     const partial = doc.status === 'partial' || doc.status === 'completed_needs_ocr';
     const outcome = partial ? 'partial' : 'completed';
     const exitCode = partial ? EXIT.PARTIAL : EXIT.OK;
+    // the carry file goes first: the JSON is the completion marker, so a JSON that exists always has its carry
+    if (req.carryOut && doc.batch) writeCarry(req.carryOut, doc);
     const written = await writeOutputs(doc, { jobId, outcome, exitCode });
     tracker.stage('completed');
     emit('result', { outcome, exitCode, technicalStatus: doc.status, contentVerified: written.summary.contentVerified, verification: written.summary.verification, stats: doc.stats, schema: doc.schema, engine: doc.engine, outputs: written.outputs, resources: resources(), retryable: false });
@@ -153,6 +167,15 @@ export async function runJob(req, hooks = {}) {
     hooks.signal?.removeEventListener?.('abort', onExternalAbort);
     if (stageDir) { try { fs.rmSync(stageDir, { recursive: true, force: true }); } catch { log('warn', 'staging folder could not be removed'); } }
   }
+}
+
+/** The small state a page-range run hands to the NEXT range: OCR language memory and the font-size histograms. Written atomically; the next run reads it with --carry-in. */
+function writeCarry(target, doc) {
+  const tmp = `${target}.${process.pid}.tmp`;
+  try {
+    fs.writeFileSync(tmp, JSON.stringify({ v: 1, afterPage: doc.batch.pageEnd, sourceSha256: doc.source?.sha256 ?? null, languageMemory: doc.batch.ocrContext?.languageMemory ?? [], sizeHistogram: doc.batch.sizeHistogram ?? { text: [], ocr: [] } }));
+    commit(tmp, target, true);
+  } catch (e) { try { fs.unlinkSync(tmp); } catch { /* ignore */ } throw new JobError('output_write_failed', 'The carry file could not be written.', e); }
 }
 
 /** Turns the engine's own progress events into job progress: what is really done, never an estimate of time. */
