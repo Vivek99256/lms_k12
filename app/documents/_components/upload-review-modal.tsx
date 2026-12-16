@@ -196,7 +196,6 @@ export function UploadReviewModal({ isOpen, onClose, onFinished, onOpenQuestionP
         });
       }
     },
-    // eslint-disable-next-line react-hooks/exhaustive-deps
     [patch],
   );
 
@@ -258,7 +257,6 @@ export function UploadReviewModal({ isOpen, onClose, onFinished, onOpenQuestionP
         await sleep(POLL_MS);
       }
     },
-    // eslint-disable-next-line react-hooks/exhaustive-deps
     [patch, publish],
   );
 

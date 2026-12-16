@@ -109,6 +109,10 @@ export interface ChapterTopic {
   title: string;
   description: string;
   sortOrder: number;
+  parentId?: string | null;
+  sourceDocumentId?: string | null;
+  sourceChapterKey?: string | null;
+  sourceOrder?: number | null;
 }
 
 export interface ChapterConcept {
@@ -117,6 +121,9 @@ export interface ChapterConcept {
   description: string;
   /** topic_master.id this concept sits under, or null when it predates the topic split. */
   topicId: string | null;
+  sourceDocumentId?: string | null;
+  sourceChapterKey?: string | null;
+  sourceOrder?: number | null;
   learningObjective?: string;
   semantic?: {
     learning_objective?: string;
@@ -169,6 +176,9 @@ interface ApiChapterConceptSource {
   topic_id?: number | string | null;
   concept_name?: string;
   concept_description?: string;
+  textbook_document_id?: number | string | null;
+  textbook_chapter_key?: string | null;
+  textbook_order?: number | string | null;
   semantic?: ChapterConcept['semantic'];
 }
 
@@ -177,6 +187,10 @@ interface ApiChapterTopicSource {
   topic_name?: string;
   topic_description?: string | null;
   topic_sort_order?: number | string | null;
+  main_topic_id?: number | string | null;
+  textbook_document_id?: number | string | null;
+  textbook_chapter_key?: string | null;
+  textbook_order?: number | string | null;
 }
 
 export interface SubjectWithChapters {
@@ -193,10 +207,19 @@ function mapChapterConcepts(concepts: ApiChapterConceptSource[] | undefined): Ch
       title: concept.concept_name ?? `Concept ${index + 1}`,
       description: concept.concept_description ?? '',
       topicId: normaliseTopicId(concept.topic_id),
+      sourceDocumentId: normaliseTopicId(concept.textbook_document_id),
+      sourceChapterKey: concept.textbook_chapter_key ?? null,
+      sourceOrder: normaliseOrder(concept.textbook_order),
       learningObjective: concept.semantic?.learning_objective,
       semantic: concept.semantic,
     }))
     .filter((concept) => concept.title.trim());
+}
+
+function normaliseOrder(value: number | string | null | undefined): number | null {
+  if (value === null || value === undefined || value === '') return null;
+  const order = Number(value);
+  return Number.isInteger(order) && order >= 0 ? order : null;
 }
 
 /** 0 and '' are "no topic" in the payload, so they normalise to null alongside null itself. */
@@ -219,6 +242,10 @@ function mapChapterTopics(topics: ApiChapterTopicSource[] | undefined): ChapterT
       title: topic.topic_name ?? `Topic ${index + 1}`,
       description: topic.topic_description ?? '',
       sortOrder: Number(topic.topic_sort_order) || index + 1,
+      parentId: normaliseTopicId(topic.main_topic_id),
+      sourceDocumentId: normaliseTopicId(topic.textbook_document_id),
+      sourceChapterKey: topic.textbook_chapter_key ?? null,
+      sourceOrder: normaliseOrder(topic.textbook_order),
     }))
     .filter((topic) => topic.title.trim());
 }
@@ -346,6 +373,8 @@ export interface ConceptIntelAssessment {
 }
 
 export interface ConceptIntelEntry {
+  /** Set on entries written by the textbook extraction (document, pages, which sections it wrote). */
+  textbook_source?: Record<string, unknown>;
   concept?: { concept_id?: string; concept_name?: string; [key: string]: unknown };
   knowledge_items?: ConceptIntelKnowledge[];
   abilities?: ConceptIntelAbility[];
@@ -475,10 +504,12 @@ export function extractTeachingMethodologies(
 
 export function getConceptIntelligenceData(
   chapter: Chapter,
-  conceptTitle: string
+  conceptTitle: string,
+  conceptId?: string
 ): ConceptIntelligenceData {
   const semantic = chapter.semantic ?? {};
-  const concept = (chapter.concepts ?? []).find((item) => item.title === conceptTitle);
+  const concept = (chapter.concepts ?? []).find((item) => conceptId && item.id === conceptId)
+    ?? (chapter.concepts ?? []).find((item) => item.title === conceptTitle);
 
   // new_chapter_master now returns the concept list beside the chapter semantic
   // payload. Prefer a legacy concept-level payload when present, then fall back
@@ -486,8 +517,16 @@ export function getConceptIntelligenceData(
   const entries = asArray<ConceptIntelEntry>(
     concept?.semantic?.full_intelegance_json?.concepts ?? semantic.full_intelegance_json?.concepts
   );
+  // Match by name (trimmed, case-insensitive). The old "first entry" fallback stays only for a single generator-written
+  // entry; a textbook-extracted entry (it carries textbook_source) is never shown under a different concept.
+  const norm = (v: unknown) => String(v ?? '').trim().toLowerCase();
+  const only = entries.length === 1 && !entries[0]?.textbook_source ? entries[0] : undefined;
   const entry =
-    entries.find((item) => item?.concept?.concept_name === conceptTitle) ?? entries[0] ?? {};
+    (conceptId ? entries.find((item) => String(item?.concept?.concept_id ?? '') === conceptId) : undefined) ??
+    entries.find((item) => item?.concept?.concept_name === conceptTitle) ??
+    entries.find((item) => norm(item?.concept?.concept_name) === norm(conceptTitle)) ??
+    only ??
+    {};
 
   const knowledgeFromItems = asTextList(entry.knowledge_items, 'knowledge');
   const knowledge =

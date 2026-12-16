@@ -1,7 +1,11 @@
 {
   "compilerOptions": {
     "target": "ES2017",
-    "lib": ["dom", "dom.iterable", "esnext"],
+    "lib": [
+      "dom",
+      "dom.iterable",
+      "esnext"
+    ],
     "allowJs": true,
     "skipLibCheck": true,
     "strict": true,
@@ -19,11 +23,21 @@
       }
     ],
     "paths": {
-      "@/*": ["./*"],
-      "@shared/conversational-ai-core/*": ["./packages/conversational-ai-core/src/*"],
-      "@shared/ai-intelligence-core": ["./packages/ai-intelligence-core/src/index.ts"],
-      "@shared/ai-intelligence-core/*": ["./packages/ai-intelligence-core/src/*"],
-      "@shared/intelligence-client": ["./packages/intelligence-client/src/index.ts"]
+      "@/*": [
+        "./*"
+      ],
+      "@shared/conversational-ai-core/*": [
+        "./packages/conversational-ai-core/src/*"
+      ],
+      "@shared/ai-intelligence-core": [
+        "./packages/ai-intelligence-core/src/index.ts"
+      ],
+      "@shared/ai-intelligence-core/*": [
+        "./packages/ai-intelligence-core/src/*"
+      ],
+      "@shared/intelligence-client": [
+        "./packages/intelligence-client/src/index.ts"
+      ]
     }
   },
   "include": [
@@ -32,7 +46,9 @@
     "**/*.tsx",
     ".next/types/**/*.ts",
     ".next/dev/types/**/*.ts",
-    "**/*.mts"
+    "**/*.mts",
+    ".next-e2e/types/**/*.ts",
+    ".next-e2e/dev/types/**/*.ts"
   ],
   "exclude": [
     "node_modules",
