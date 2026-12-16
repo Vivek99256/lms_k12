@@ -956,6 +956,11 @@ export function submitOrchestration(context: IntelligenceContext, body: Orchestr
   return post<{ queued: OrchestrationQueueItem }>(context, "/orchestration/submit", body);
 }
 
+/** Run an orchestration task immediately and return its completed/paused run state. */
+export function executeOrchestration(context: IntelligenceContext, body: OrchestrationRequest) {
+  return post<{ run: Record<string, unknown> }>(context, "/orchestration/execute", body);
+}
+
 export function listOrchestrationQueue(context: IntelligenceContext, limit = 30) {
   return get<{ counts: Record<string, number>; items: OrchestrationQueueItem[] }>(
     context,
@@ -1262,6 +1267,8 @@ export const testModuleAutomation = (c: IntelligenceContext, id: string) => post
 export const approveModuleAutomation = (c: IntelligenceContext, id: string) => post<ModuleAutomationProposal>(c, `/autonomous-dev/module-automation/${encodeURIComponent(id)}/approve`, {});
 export const activateModuleAutomation = (c: IntelligenceContext, id: string) => post<ModuleAutomationProposal>(c, `/autonomous-dev/module-automation/${encodeURIComponent(id)}/activate`, {});
 export const startModuleAutomation = (c: IntelligenceContext, id: string) => post<{ run: Record<string, unknown> }>(c, `/autonomous-dev/module-automation/${encodeURIComponent(id)}/start`, {});
+export const listModuleAutomationProposals = (c: IntelligenceContext) => get<ModuleAutomationProposal[]>(c, "/autonomous-dev/module-automation/proposals");
+export const getModuleAutomationProposal = (c: IntelligenceContext, id: string) => get<ModuleAutomationProposal>(c, `/autonomous-dev/module-automation/${encodeURIComponent(id)}`);
 /** Approve exactly the draft a generated automation prepared; the waiting run then continues from its checkpoint. */
 export const approveGeneratedDraft = (c: IntelligenceContext, body: { module: string; fingerprint: string; run_reference: string }) =>
   post<{ run: Record<string, unknown> }>(c, "/autonomous-dev/module-automation/draft-approval", body);
