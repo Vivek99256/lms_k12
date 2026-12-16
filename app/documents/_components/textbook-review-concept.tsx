@@ -1,6 +1,7 @@
 'use client';
 
-import type { DraftConcept } from '../_lib/textbook-helpers';
+import { ArrowDown, ArrowUp } from 'lucide-react';
+import { flagLabel, setIntelligenceDecision, type DraftConcept } from '../_lib/textbook-helpers';
 import { sanitizeExtractedText } from '../_lib/extraction-helpers';
 import { TextbookConceptIntelligence } from './textbook-concept-intelligence';
 
@@ -14,6 +15,9 @@ export function TextbookReviewConcept({
   parentHint,
   mergeTargets,
   moveTargets,
+  canMoveUp = false,
+  canMoveDown = false,
+  onMoveOrder,
   onPatch,
 }: {
   concept: DraftConcept;
@@ -23,8 +27,11 @@ export function TextbookReviewConcept({
   parentHint: string | null;
   /** Other concepts of the same chapter this one can be merged into. */
   mergeTargets: Array<{ key: string; name: string }>;
-  /** Topics of the chapter this concept can be moved under. */
+  /** Topics/subtopics of the chapter this concept can be moved under. */
   moveTargets: Array<{ key: string; name: string }>;
+  canMoveUp?: boolean;
+  canMoveDown?: boolean;
+  onMoveOrder?: (dir: -1 | 1) => void;
   onPatch: (patch: Partial<DraftConcept>) => void;
 }) {
   const id = `concept-${concept.key}`;
@@ -34,14 +41,48 @@ export function TextbookReviewConcept({
         <div className="flex flex-wrap items-center gap-1.5">
           <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-medium text-slate-700">{concept.kind === 'heading' ? 'sub heading' : concept.kind === 'term' ? 'term card' : concept.kind.replace(/_/g, ' ')}</span>
           <span className={`rounded px-1.5 py-0.5 text-[10px] font-medium ${concept.match.status === 'matched' ? 'bg-emerald-50 text-emerald-700' : 'bg-indigo-50 text-indigo-700'}`}>
-            {concept.match.status === 'matched' ? 'Matches an existing concept' : 'New concept'}
+            {concept.match.status === 'matched'
+              ? concept.match.existing_name
+                ? `Course Master: ${concept.match.existing_name}`
+                : 'Matches an existing concept'
+              : 'New concept'}
           </span>
+          {concept.stored && (
+            <span className="rounded bg-emerald-100 px-1.5 py-0.5 text-[10px] font-medium text-emerald-800">
+              Stored{concept.stored_id ? ` (#${concept.stored_id})` : ''}
+            </span>
+          )}
+          {concept.dirty_vs_db && (
+            <span className="rounded bg-orange-100 px-1.5 py-0.5 text-[10px] font-medium text-orange-800">Pending update</span>
+          )}
           {concept.needs_review && <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-medium text-amber-800">Needs review</span>}
           {concept.flags.map((f) => (
-            <span key={f} className="rounded bg-amber-50 px-1.5 py-0.5 text-[10px] text-amber-800">{f}</span>
+            <span key={f} className="rounded bg-amber-50 px-1.5 py-0.5 text-[10px] text-amber-800">{flagLabel(f)}</span>
           ))}
         </div>
         <div className="flex items-center gap-3">
+          {!readOnly && onMoveOrder && (
+            <span className="inline-flex items-center gap-0.5">
+              <button
+                type="button"
+                disabled={!canMoveUp}
+                aria-label={`Move concept ${concept.name} up`}
+                onClick={() => onMoveOrder(-1)}
+                className="rounded border border-slate-200 p-0.5 text-slate-600 hover:bg-slate-50 disabled:opacity-30"
+              >
+                <ArrowUp className="size-3" />
+              </button>
+              <button
+                type="button"
+                disabled={!canMoveDown}
+                aria-label={`Move concept ${concept.name} down`}
+                onClick={() => onMoveOrder(1)}
+                className="rounded border border-slate-200 p-0.5 text-slate-600 hover:bg-slate-50 disabled:opacity-30"
+              >
+                <ArrowDown className="size-3" />
+              </button>
+            </span>
+          )}
           <label className="flex items-center gap-1 text-slate-700">
             <input type="checkbox" disabled={readOnly} checked={concept.included} onChange={(e) => onPatch({ included: e.target.checked })} />
             Include
@@ -106,7 +147,12 @@ export function TextbookReviewConcept({
         </details>
       )}
 
-      <TextbookConceptIntelligence intelligence={concept.intelligence} />
+      <TextbookConceptIntelligence
+        intelligence={concept.intelligence}
+        readOnly={readOnly}
+        edits={concept.intelligence_edits}
+        onDecide={(section, ref, patch) => onPatch({ intelligence_edits: setIntelligenceDecision(concept.intelligence_edits, section, ref, patch) })}
+      />
 
       {!readOnly && (
         <div className="mt-2 grid grid-cols-1 gap-2 md:grid-cols-2">

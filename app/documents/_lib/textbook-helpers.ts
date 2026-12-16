@@ -1,5 +1,6 @@
 import { formatBytes } from './expand-upload';
 import type {
+  ChapterStorageStatus,
   Coverage,
   CoverageStatus,
   ReviewChapter,
@@ -13,6 +14,7 @@ import type {
 } from './textbook-schemas';
 
 export type {
+  ChapterStorageStatus,
   Coverage,
   CoverageStatus,
   ReviewChapter,
@@ -40,8 +42,11 @@ export const TEXTBOOK_STAGE_LABEL: Record<TextbookStage, string> = {
   extracting_topics: 'Extracting topics',
   extracting_concepts: 'Extracting concepts',
   ready_for_review: 'Ready for review',
+  partially_stored: 'Partially stored',
+  changes_pending: 'Changes pending',
   storing: 'Storing in database',
-  completed: 'Completed',
+  fully_stored: 'Fully stored',
+  completed: 'Fully stored',
   failed: 'Failed',
 };
 
@@ -57,14 +62,38 @@ export const TEXTBOOK_STAGE_BADGE: Record<TextbookStage, string> = {
   extracting_topics: WORKING,
   extracting_concepts: WORKING,
   ready_for_review: 'bg-indigo-50 text-indigo-700',
+  partially_stored: 'bg-amber-50 text-amber-800',
+  changes_pending: 'bg-orange-50 text-orange-800',
   storing: WORKING,
+  fully_stored: 'bg-emerald-50 text-emerald-700',
   completed: 'bg-emerald-50 text-emerald-700',
   failed: 'bg-red-50 text-red-700',
 };
 
+export const CHAPTER_STORAGE_LABEL: Record<ChapterStorageStatus, string> = {
+  not_stored: 'Not stored',
+  partially_stored: 'Partially stored',
+  stored: 'Stored',
+  skipped: 'Skipped',
+};
+
+export const CHAPTER_STORAGE_BADGE: Record<ChapterStorageStatus, string> = {
+  not_stored: 'bg-slate-100 text-slate-700',
+  partially_stored: 'bg-amber-100 text-amber-800',
+  stored: 'bg-emerald-100 text-emerald-800',
+  skipped: 'bg-slate-100 text-slate-500',
+};
+
 /** Stages in which the server is still working, so the list keeps polling quickly. */
 export function isTextbookBusy(stage: TextbookStage): boolean {
-  return stage !== 'ready_for_review' && stage !== 'completed' && stage !== 'failed';
+  return (
+    stage !== 'ready_for_review' &&
+    stage !== 'partially_stored' &&
+    stage !== 'changes_pending' &&
+    stage !== 'fully_stored' &&
+    stage !== 'completed' &&
+    stage !== 'failed'
+  );
 }
 
 /** The server's flags decide; a flag is ignored while the textbook is busy or in the wrong state. */
@@ -77,7 +106,15 @@ export function canCancelTextbook(row: Pick<TextbookRow, 'stage' | 'can_cancel'>
 }
 
 export function canReviewTextbook(row: Pick<TextbookRow, 'stage' | 'can_review'>): boolean {
-  return row.can_review && (row.stage === 'ready_for_review' || row.stage === 'completed' || row.stage === 'failed');
+  return (
+    row.can_review &&
+    (row.stage === 'ready_for_review' ||
+      row.stage === 'partially_stored' ||
+      row.stage === 'changes_pending' ||
+      row.stage === 'fully_stored' ||
+      row.stage === 'completed' ||
+      row.stage === 'failed')
+  );
 }
 
 /** "about 4 min" / "about 1 h 5 min"; only for an estimate the server chose to send. */
@@ -129,7 +166,7 @@ export function numText(value: number | null | undefined): string {
 export const MAPPING_LABEL: Record<ReviewChapter['mapping']['status'], string> = {
   matched: 'Matched',
   suggested: 'Suggested match',
-  unmatched: 'Not matched',
+  unmatched: 'Not mapped to curriculum',
   skipped: 'Skipped',
   manual: 'Chosen by reviewer',
 };
@@ -229,7 +266,12 @@ export type ConceptEdit = {
   approved?: boolean;
   move_to_topic_key?: string | null;
   merge_into?: string | null;
+  intelligence?: IntelligenceEdits;
 };
+
+/** A teacher's decision on one Concept Intelligence item: section key, then the item's ref. */
+export type IntelligenceDecision = { decision?: 'approve' | 'reject' | 'reset' | 'add'; fields?: Record<string, string> };
+export type IntelligenceEdits = Record<string, Record<string, IntelligenceDecision>>;
 
 export interface TopicEdit {
   key: string;
@@ -237,16 +279,18 @@ export interface TopicEdit {
   included?: boolean;
   approved?: boolean;
   merge_into?: string | null;
+  concept_order?: string[];
+  subtopic_order?: string[];
   concepts?: ConceptEdit[];
-  subtopics?: Array<{ key: string; name?: string; included?: boolean; approved?: boolean; concepts?: ConceptEdit[] }>;
+  subtopics?: Array<{ key: string; name?: string; included?: boolean; approved?: boolean; concept_order?: string[]; concepts?: ConceptEdit[] }>;
 }
 
 export interface TextbookReviewEdits {
-  chapters: Array<{ key: string; chapter_id?: number | null; skip?: boolean; topics?: TopicEdit[] }>;
+  chapters: Array<{ key: string; chapter_id?: number | null; skip?: boolean; topic_order?: string[]; topics?: TopicEdit[] }>;
 }
 
 /** Reviewer-only fields that exist while editing; evidence and page numbers stay as the server sent them. */
-export type DraftConcept = ReviewConcept & { merge_into?: string | null; move_to_topic_key?: string | null };
+export type DraftConcept = ReviewConcept & { merge_into?: string | null; move_to_topic_key?: string | null; intelligence_edits?: IntelligenceEdits };
 export type DraftSubtopic = Omit<ReviewSubtopic, 'concepts'> & { concepts: DraftConcept[] };
 export type DraftTopic = Omit<ReviewTopic, 'concepts' | 'subtopics'> & {
   merge_into?: string | null;
@@ -265,15 +309,21 @@ function conceptEdit(orig: ReviewConcept | undefined, now: DraftConcept): Concep
   if (!orig || now.approved !== orig.approved) { e.approved = now.approved; changed = true; }
   if (now.move_to_topic_key) { e.move_to_topic_key = now.move_to_topic_key; changed = true; }
   if (now.merge_into) { e.merge_into = now.merge_into; changed = true; }
+  // Only this session's decisions; the server already applied the earlier ones and keeps them when it merges a save.
+  if (now.intelligence_edits && Object.keys(now.intelligence_edits).length > 0) { e.intelligence = now.intelligence_edits; changed = true; }
   return changed ? e : null;
 }
 
-function conceptEdits(orig: ReviewConcept[], now: DraftConcept[]): ConceptEdit[] {
-  const byKey = new Map(orig.map((c) => [c.key, c]));
+function conceptEdits(origByKey: Map<string, ReviewConcept>, now: DraftConcept[]): ConceptEdit[] {
   return now.flatMap((c) => {
-    const e = conceptEdit(byKey.get(c.key), c);
+    const e = conceptEdit(origByKey.get(c.key), c);
     return e ? [e] : [];
   });
+}
+
+function sameOrder(a: Array<{ key: string }>, b: Array<{ key: string }>): boolean {
+  if (a.length !== b.length) return false;
+  return a.every((x, idx) => x.key === b[idx]?.key);
 }
 
 /**
@@ -291,6 +341,18 @@ export function buildReviewEdits(original: ReviewChapter[], draft: DraftChapter[
     let changed = false;
     if (ch.mapping.chapter_id !== o.mapping.chapter_id) { entry.chapter_id = ch.mapping.chapter_id; changed = true; }
     if (ch.skip !== o.skip) { entry.skip = ch.skip; changed = true; }
+    if (!sameOrder(ch.topics, o.topics)) {
+      entry.topic_order = ch.topics.map((t) => t.key);
+      changed = true;
+    }
+
+    const origConceptsByKey = new Map<string, ReviewConcept>();
+    for (const ot of o.topics) {
+      for (const oc of ot.concepts) origConceptsByKey.set(oc.key, oc);
+      for (const os of ot.subtopics) {
+        for (const oc of os.concepts) origConceptsByKey.set(oc.key, oc);
+      }
+    }
 
     const topics: TopicEdit[] = [];
     const topicByKey = new Map(o.topics.map((t) => [t.key, t]));
@@ -303,7 +365,9 @@ export function buildReviewEdits(original: ReviewChapter[], draft: DraftChapter[
       if (t.included !== ot.included) { te.included = t.included; tChanged = true; }
       if (t.approved !== ot.approved) { te.approved = t.approved; tChanged = true; }
       if (t.merge_into) { te.merge_into = t.merge_into; tChanged = true; }
-      const ce = conceptEdits(ot.concepts, t.concepts);
+      if (!sameOrder(t.concepts, ot.concepts)) { te.concept_order = t.concepts.map((c) => c.key); tChanged = true; }
+      if (!sameOrder(t.subtopics, ot.subtopics)) { te.subtopic_order = t.subtopics.map((s) => s.key); tChanged = true; }
+      const ce = conceptEdits(origConceptsByKey, t.concepts);
       if (ce.length > 0) { te.concepts = ce; tChanged = true; }
       const subByKey = new Map(ot.subtopics.map((s) => [s.key, s]));
       const subs: NonNullable<TopicEdit['subtopics']> = [];
@@ -315,7 +379,8 @@ export function buildReviewEdits(original: ReviewChapter[], draft: DraftChapter[
         if (s.name !== os.name) { se.name = s.name; sChanged = true; }
         if (s.included !== os.included) { se.included = s.included; sChanged = true; }
         if (s.approved !== os.approved) { se.approved = s.approved; sChanged = true; }
-        const sce = conceptEdits(os.concepts, s.concepts);
+        if (!sameOrder(s.concepts, os.concepts)) { se.concept_order = s.concepts.map((c) => c.key); sChanged = true; }
+        const sce = conceptEdits(origConceptsByKey, s.concepts);
         if (sce.length > 0) { se.concepts = sce; sChanged = true; }
         if (sChanged) subs.push(se);
       }
@@ -332,7 +397,7 @@ export function hasEdits(edits: TextbookReviewEdits): boolean {
   return edits.chapters.length > 0;
 }
 
-/** Chapters that are unmatched, not skipped and not given a chapter by the reviewer: these block "approve all". */
+/** Chapters that are unmatched, not skipped and not given a chapter by the reviewer. They are stored under their own chapter and mapped later. */
 export function unmappedChapters(chapters: Array<Pick<ReviewChapter, 'key' | 'name' | 'skip' | 'mapping'>>): string[] {
   return chapters
     .filter((c) => !c.skip && c.mapping.status === 'unmatched' && c.mapping.chapter_id === null)
@@ -379,4 +444,52 @@ export function stalledMinutes(
   if (Number.isNaN(at)) return null;
   const quiet = (nowMs - at) / 1000;
   return quiet >= afterSeconds ? Math.floor(quiet / 60) : null;
+}
+
+/** Text fields of an intelligence item a teacher may reword across all 18 sections; mirrors the server's list. */
+export const EDITABLE_INTELLIGENCE_FIELDS = [
+  'summary', 'definition', 'misconception', 'statement', 'root_cause', 'correction', 'question', 'competency', 'outcome', 'objective', 'ability', 'skill',
+  'activity', 'strategy', 'why_effective', 'example', 'application', 'knowledge', 'criterion', 'recommended_question', 'text',
+  'level', 'description', 'basis', 'concept_name', 'source_text', 'assessment_type', 'bloom_level', 'dok_level', 'marks', 'difficulty',
+  'source_concept', 'target_concept', 'relation_type', 'area',
+] as const;
+
+/** All 18 Concept Intelligence sections are reviewable and editable. */
+export const NON_REVIEWABLE_SECTIONS = [] as const;
+
+/** Returns the edits with one item's decision or reworded fields laid over them; an empty result drops the entry. */
+export function setIntelligenceDecision(
+  edits: IntelligenceEdits | undefined,
+  section: string,
+  ref: string,
+  patch: IntelligenceDecision | null,
+): IntelligenceEdits {
+  const next: IntelligenceEdits = { ...(edits ?? {}) };
+  const bySection = { ...(next[section] ?? {}) };
+  if (patch === null) {
+    delete bySection[ref];
+  } else {
+    const cur = bySection[ref] ?? {};
+    const merged: IntelligenceDecision = { ...cur, ...patch };
+    if (patch.fields) merged.fields = { ...(cur.fields ?? {}), ...patch.fields };
+    bySection[ref] = merged;
+  }
+  if (Object.keys(bySection).length === 0) delete next[section];
+  else next[section] = bySection;
+  return next;
+}
+
+/** What a review flag from the reader means, in words a teacher can act on. */
+export const FLAG_LABEL: Record<string, string> = {
+  heading_at_body_size: 'The heading is set at body size and the text under it does not start cleanly',
+  heading_looks_like_a_sentence: 'The heading reads like a sentence or question, not a name',
+  subheading_without_parent_topic: 'A sub heading with no topic above it',
+  no_text_under_heading: 'No text under this heading',
+  text_under_heading_unclear: 'The text under this heading starts mid-sentence or the heading is split',
+  engine_marked_page_for_review: 'The page text was read two ways that differ',
+  no_topic_headings_chapter_name_used: 'No topic headings were found; the chapter name is the topic',
+};
+
+export function flagLabel(flag: string): string {
+  return FLAG_LABEL[flag] ?? flag.replace(/_/g, ' ');
 }

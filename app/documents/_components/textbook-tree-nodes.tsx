@@ -9,6 +9,19 @@ import { topicConceptCount, type TreeConcept, type TreeTopic } from '../_lib/tex
 
 const FOCUS = 'focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-600';
 
+const SOURCE_LABEL: Record<string, string> = {
+  curriculum: 'Curriculum',
+  textbook: 'Textbook',
+  ai_content: 'AI content',
+  other: 'Other source',
+};
+
+/** Names where a stored row came from, so a count that mixes sources is never unexplained. */
+function SourceTag({ source }: { source?: string }) {
+  if (!source) return null;
+  return <span className="rounded bg-slate-100 px-1 py-0.5 text-[10px] font-medium text-slate-600">{SOURCE_LABEL[source] ?? SOURCE_LABEL.other}</span>;
+}
+
 function ConceptNode({ concept }: { concept: TreeConcept }) {
   const [open, setOpen] = useState(false);
   const Chevron = open ? ChevronDown : ChevronRight;
@@ -17,6 +30,7 @@ function ConceptNode({ concept }: { concept: TreeConcept }) {
       <button type="button" aria-expanded={open} onClick={() => setOpen((v) => !v)} className={`flex w-full items-center gap-1.5 rounded px-1.5 py-1 text-left text-xs hover:bg-slate-50 ${FOCUS}`}>
         <Chevron className="size-3 text-slate-400" aria-hidden="true" />
         <span className="text-slate-800">{concept.name}</span>
+        <SourceTag source={concept.source} />
         {concept.page !== null && <span className="ml-auto text-[10px] text-slate-500">page {concept.page}</span>}
       </button>
       {open && (
@@ -76,6 +90,7 @@ function TopicNode({ topic }: { topic: TreeTopic }) {
       <button type="button" aria-expanded={open} onClick={() => setOpen((v) => !v)} className={`flex w-full items-center gap-1.5 rounded px-2 py-1.5 text-left text-xs ${FOCUS}`}>
         <Chevron className="size-3.5 text-slate-500" aria-hidden="true" />
         <span className="font-medium text-slate-900">{topic.name}</span>
+        <SourceTag source={topic.source} />
         <span className="ml-auto text-[10px] text-slate-500">
           {topic.subtopics.length > 0 ? `${topic.subtopics.length} subtopics · ` : ''}
           {total} concepts

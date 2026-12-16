@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { ChevronDown, ChevronRight } from 'lucide-react';
+import { ArrowDown, ArrowUp, ChevronDown, ChevronRight } from 'lucide-react';
 
 import { approvalBlockedBy, otherTopics, type DraftChapter, type DraftConcept, type DraftSubtopic, type DraftTopic } from '../_lib/textbook-helpers';
 import { TextbookReviewConcept } from './textbook-review-concept';
@@ -11,19 +11,25 @@ const FIELD =
 
 interface ConceptListProps {
   concepts: DraftConcept[];
+  ownerKey: string;
   chapter: DraftChapter;
   readOnly: boolean;
   badNames: Set<string>;
   /** Why concepts here cannot be stored yet (parent not approved), or null. */
   parentHint: string | null;
+  onMoveConceptOrder: (ownerKey: string, conceptKey: string, dir: -1 | 1) => void;
   onConcept: (conceptKey: string, patch: Partial<DraftConcept>) => void;
 }
 
-function ConceptList({ concepts, chapter, readOnly, badNames, parentHint, onConcept }: ConceptListProps) {
+function ConceptList({ concepts, ownerKey, chapter, readOnly, badNames, parentHint, onMoveConceptOrder, onConcept }: ConceptListProps) {
   const allConcepts = chapter.topics.flatMap((t) => [...t.concepts, ...t.subtopics.flatMap((s) => s.concepts)]);
+  const moveTargets = chapter.topics.flatMap((t) => [
+    { key: t.key, name: t.name },
+    ...t.subtopics.map((s) => ({ key: s.key, name: `${t.name} → ${s.name}` })),
+  ]);
   return (
     <div className="space-y-2">
-      {concepts.map((c) => (
+      {concepts.map((c, idx) => (
         <TextbookReviewConcept
           key={c.key}
           concept={c}
@@ -31,7 +37,10 @@ function ConceptList({ concepts, chapter, readOnly, badNames, parentHint, onConc
           nameError={badNames.has(c.key)}
           parentHint={parentHint}
           mergeTargets={allConcepts.filter((o) => o.key !== c.key)}
-          moveTargets={chapter.topics.map((t) => ({ key: t.key, name: t.name }))}
+          moveTargets={moveTargets}
+          canMoveUp={idx > 0}
+          canMoveDown={idx < concepts.length - 1}
+          onMoveOrder={(dir) => onMoveConceptOrder(ownerKey, c.key, dir)}
           onPatch={(patch) => onConcept(c.key, patch)}
         />
       ))}
@@ -44,6 +53,11 @@ export function TextbookReviewTopic({
   chapter,
   readOnly,
   badNames,
+  canMoveUp = false,
+  canMoveDown = false,
+  onMoveTopicOrder,
+  onMoveSubtopicOrder,
+  onMoveConceptOrder,
   onTopic,
   onSubtopic,
   onConcept,
@@ -52,6 +66,11 @@ export function TextbookReviewTopic({
   chapter: DraftChapter;
   readOnly: boolean;
   badNames: Set<string>;
+  canMoveUp?: boolean;
+  canMoveDown?: boolean;
+  onMoveTopicOrder: (dir: -1 | 1) => void;
+  onMoveSubtopicOrder: (subKey: string, dir: -1 | 1) => void;
+  onMoveConceptOrder: (ownerKey: string, conceptKey: string, dir: -1 | 1) => void;
   onTopic: (patch: Partial<DraftTopic>) => void;
   onSubtopic: (subKey: string, patch: Partial<DraftSubtopic>) => void;
   onConcept: (conceptKey: string, patch: Partial<DraftConcept>) => void;
@@ -85,11 +104,43 @@ export function TextbookReviewTopic({
           {conceptCount} concepts · page {topic.page ?? '–'}
         </span>
         {topic.match.status === 'matched' ? (
-          <span className="rounded bg-emerald-50 px-1.5 py-0.5 text-[10px] font-medium text-emerald-700">Matches an existing topic</span>
+          <span className="rounded bg-emerald-50 px-1.5 py-0.5 text-[10px] font-medium text-emerald-700">
+            {topic.match.existing_name ? `Course Master: ${topic.match.existing_name}` : 'Matches an existing topic'}
+          </span>
         ) : (
           <span className="rounded bg-indigo-50 px-1.5 py-0.5 text-[10px] font-medium text-indigo-700">New topic</span>
         )}
+        {topic.stored && (
+          <span className="rounded bg-emerald-100 px-1.5 py-0.5 text-[10px] font-medium text-emerald-800">
+            Stored{topic.stored_id ? ` (#${topic.stored_id})` : ''}
+          </span>
+        )}
+        {topic.dirty_vs_db && (
+          <span className="rounded bg-orange-100 px-1.5 py-0.5 text-[10px] font-medium text-orange-800">Pending update</span>
+        )}
         {topic.needs_review && <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-medium text-amber-800">Needs review</span>}
+        {!readOnly && (
+          <span className="inline-flex items-center gap-0.5">
+            <button
+              type="button"
+              disabled={!canMoveUp}
+              aria-label={`Move topic ${topic.name} up`}
+              onClick={() => onMoveTopicOrder(-1)}
+              className="rounded border border-slate-200 p-0.5 text-slate-600 hover:bg-slate-50 disabled:opacity-30"
+            >
+              <ArrowUp className="size-3" />
+            </button>
+            <button
+              type="button"
+              disabled={!canMoveDown}
+              aria-label={`Move topic ${topic.name} down`}
+              onClick={() => onMoveTopicOrder(1)}
+              className="rounded border border-slate-200 p-0.5 text-slate-600 hover:bg-slate-50 disabled:opacity-30"
+            >
+              <ArrowDown className="size-3" />
+            </button>
+          </span>
+        )}
         <label className="flex items-center gap-1 text-xs text-slate-700">
           <input type="checkbox" disabled={readOnly} checked={topic.included} onChange={(e) => onTopic({ included: e.target.checked })} />
           Include
@@ -121,9 +172,18 @@ export function TextbookReviewTopic({
         <div className="space-y-3 border-t border-slate-100 px-3 py-3">
           {topic.evidence && <p className="rounded bg-slate-50 p-2 text-[11px] text-slate-600">Evidence, page {topic.page ?? '–'}: “{topic.evidence}”</p>}
           {topic.concepts.length > 0 && (
-            <ConceptList concepts={topic.concepts} chapter={chapter} readOnly={readOnly} badNames={badNames} parentHint={approvalBlockedBy(topic.approved, null)} onConcept={onConcept} />
+            <ConceptList
+              concepts={topic.concepts}
+              ownerKey={topic.key}
+              chapter={chapter}
+              readOnly={readOnly}
+              badNames={badNames}
+              parentHint={approvalBlockedBy(topic.approved, null)}
+              onMoveConceptOrder={onMoveConceptOrder}
+              onConcept={onConcept}
+            />
           )}
-          {topic.subtopics.map((s) => (
+          {topic.subtopics.map((s, sIdx) => (
             <div key={s.key} className="rounded border border-slate-200 p-2.5">
               <div className="flex flex-wrap items-center gap-2">
                 <span className="text-[11px] font-medium text-slate-500">Subtopic</span>
@@ -135,6 +195,41 @@ export function TextbookReviewTopic({
                   disabled={readOnly}
                   onChange={(e) => onSubtopic(s.key, { name: e.target.value })}
                 />
+                {s.stored && (
+                  <span className="rounded bg-emerald-100 px-1.5 py-0.5 text-[10px] font-medium text-emerald-800">
+                    Stored{s.stored_id ? ` (#${s.stored_id})` : ''}
+                  </span>
+                )}
+                {s.dirty_vs_db && (
+                  <span className="rounded bg-orange-100 px-1.5 py-0.5 text-[10px] font-medium text-orange-800">Pending update</span>
+                )}
+                {s.match.status === 'matched' && s.match.existing_name && (
+                  <span className="rounded bg-emerald-50 px-1.5 py-0.5 text-[10px] font-medium text-emerald-700">
+                    Course Master: {s.match.existing_name}
+                  </span>
+                )}
+                {!readOnly && (
+                  <span className="inline-flex items-center gap-0.5">
+                    <button
+                      type="button"
+                      disabled={sIdx === 0}
+                      aria-label={`Move subtopic ${s.name} up`}
+                      onClick={() => onMoveSubtopicOrder(s.key, -1)}
+                      className="rounded border border-slate-200 p-0.5 text-slate-600 hover:bg-slate-50 disabled:opacity-30"
+                    >
+                      <ArrowUp className="size-3" />
+                    </button>
+                    <button
+                      type="button"
+                      disabled={sIdx === topic.subtopics.length - 1}
+                      aria-label={`Move subtopic ${s.name} down`}
+                      onClick={() => onMoveSubtopicOrder(s.key, 1)}
+                      className="rounded border border-slate-200 p-0.5 text-slate-600 hover:bg-slate-50 disabled:opacity-30"
+                    >
+                      <ArrowDown className="size-3" />
+                    </button>
+                  </span>
+                )}
                 <label className="flex items-center gap-1 text-xs text-slate-700">
                   <input type="checkbox" disabled={readOnly} checked={s.included} onChange={(e) => onSubtopic(s.key, { included: e.target.checked })} />
                   Include
@@ -146,7 +241,16 @@ export function TextbookReviewTopic({
               </div>
               {s.concepts.length > 0 && (
                 <div className="mt-2">
-                  <ConceptList concepts={s.concepts} chapter={chapter} readOnly={readOnly} badNames={badNames} parentHint={approvalBlockedBy(topic.approved, s.approved)} onConcept={onConcept} />
+                  <ConceptList
+                    concepts={s.concepts}
+                    ownerKey={s.key}
+                    chapter={chapter}
+                    readOnly={readOnly}
+                    badNames={badNames}
+                    parentHint={approvalBlockedBy(topic.approved, s.approved)}
+                    onMoveConceptOrder={onMoveConceptOrder}
+                    onConcept={onConcept}
+                  />
                 </div>
               )}
             </div>

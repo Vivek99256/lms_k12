@@ -6,7 +6,7 @@ import { ChevronDown, ChevronRight } from 'lucide-react';
 import { InlineMessage } from '@/app/fees/_components/fees-shared';
 import { Skeleton } from '@/components/ui/skeleton';
 import { IdmsApi } from '@/app/documents/_lib/idms-api';
-import { MAPPING_LABEL, treeTotals, type ReviewChapter, type StoredTree, type TextbookReview, type TextbookRow } from '../_lib/textbook-helpers';
+import { CHAPTER_STORAGE_BADGE, CHAPTER_STORAGE_LABEL, MAPPING_LABEL, treeTotals, type ReviewChapter, type StoredTree, type TextbookReview, type TextbookRow } from '../_lib/textbook-helpers';
 import { storedChapterFor, treeFromReviewChapter, treeFromStoredChapter } from '../_lib/textbook-tree';
 import { CoverageCounts, SummaryCounts } from './textbook-coverage';
 import { TopicTree } from './textbook-tree-nodes';
@@ -52,7 +52,10 @@ function ChapterNode({ chapter, stored }: { chapter: ReviewChapter; stored: Stor
   const Chevron = open ? ChevronDown : ChevronRight;
   // The stored hierarchy is shown only for a chapter the database actually has; otherwise it is the extraction.
   const topics = stored ? treeFromStoredChapter(stored) : treeFromReviewChapter(chapter);
-  const isStored = stored !== null;
+  const storageStatus = chapter.skip
+    ? 'skipped'
+    : (chapter.coverage.storage_status ?? (stored !== null ? 'stored' : 'not_stored'));
+  const isStored = stored !== null || storageStatus === 'stored' || storageStatus === 'partially_stored';
   return (
     <li className="rounded-lg border border-slate-200 bg-white">
       <button
@@ -68,17 +71,19 @@ function ChapterNode({ chapter, stored }: { chapter: ReviewChapter; stored: Stor
         </span>
         <span className="ml-auto flex gap-1.5 text-[10px] font-medium">
           <span className="rounded bg-slate-100 px-1.5 py-0.5 text-slate-700">Extraction: {chapter.skip ? MAPPING_LABEL.skipped : MAPPING_LABEL[chapter.mapping.status]}</span>
-          <span className={`rounded px-1.5 py-0.5 ${isStored ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-100 text-slate-700'}`}>
-            Storage: {isStored ? 'Stored' : 'Not stored'}
+          <span className={`rounded px-1.5 py-0.5 ${CHAPTER_STORAGE_BADGE[storageStatus]}`}>
+            Storage: {CHAPTER_STORAGE_LABEL[storageStatus]}
           </span>
         </span>
       </button>
       {open && (
         <div className="space-y-3 border-t border-slate-100 px-3 py-3">
-          <CoverageCounts coverage={chapter.coverage} />
+          <CoverageCounts coverage={chapter.coverage} database={chapter.database} />
           <p className="text-[11px] font-medium text-slate-500">
             {isStored ? 'Stored in the database' : 'Extracted from the textbook, not stored yet'}
-            {stored ? ` · ${stored.topics} topics, ${stored.concepts} concepts` : ''}
+            {stored
+              ? ` · ${stored.topics + stored.subtopics} topics, ${stored.concepts} concepts in the chapter (this textbook stored ${stored.textbook_topics} topics, ${stored.textbook_concepts} concepts)`
+              : ''}
           </p>
           <TopicTree topics={topics} />
           {stored && <OutcomeLinks chapter={stored} />}
@@ -94,13 +99,23 @@ export function TextbookChapters({ textbook }: { textbook: TextbookRow }) {
   const [tree, setTree] = useState<StoredTree | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const ready = textbook.stage === 'ready_for_review' || textbook.stage === 'completed';
-  const completed = textbook.stage === 'completed';
+  const ready =
+    textbook.stage === 'ready_for_review' ||
+    textbook.stage === 'partially_stored' ||
+    textbook.stage === 'changes_pending' ||
+    textbook.stage === 'fully_stored' ||
+    textbook.stage === 'completed';
+  const hasStored =
+    textbook.stage === 'partially_stored' ||
+    textbook.stage === 'changes_pending' ||
+    textbook.stage === 'fully_stored' ||
+    textbook.stage === 'completed';
+  const refreshKey = `${textbook.id}:${textbook.stage}:${textbook.summary?.stored_topics ?? ''}:${textbook.summary?.stored_concepts ?? ''}:${textbook.summary?.approved_topics ?? ''}:${textbook.summary?.approved_concepts ?? ''}:${textbook.summary?.pending_updates ?? ''}:${textbook.extraction?.updated_at ?? ''}`;
 
   useEffect(() => {
     if (!ready) return;
     let alive = true;
-    Promise.all([IdmsApi.getTextbookReview(textbook.id), completed ? IdmsApi.getTextbookTree(textbook.id) : Promise.resolve(null)])
+    Promise.all([IdmsApi.getTextbookReview(textbook.id), hasStored ? IdmsApi.getTextbookTree(textbook.id) : Promise.resolve(null)])
       .then(([r, t]) => {
         if (!alive) return;
         setReview(r.data);
@@ -112,7 +127,7 @@ export function TextbookChapters({ textbook }: { textbook: TextbookRow }) {
     return () => {
       alive = false;
     };
-  }, [textbook.id, ready, completed]);
+  }, [textbook.id, ready, hasStored, refreshKey]);
 
   if (!ready) {
     return <p className="text-xs text-slate-600">Chapters appear here once the textbook has been read and is ready for review.</p>;

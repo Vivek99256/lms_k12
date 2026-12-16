@@ -4,11 +4,13 @@ import { describe, it } from 'node:test';
 import { IdmsApi, type PdfExtractionPreviewPage } from '../app/documents/_lib/idms-api';
 import { NONE_SELECTED_MESSAGE, pageContent, pageContentMessage, toggleExpanded } from '../app/documents/_lib/extraction-pages';
 import {
+  CHAPTER_STORAGE_LABEL,
   COVERAGE_LABEL,
   TEXTBOOK_STAGE_BADGE,
   TEXTBOOK_STAGE_LABEL,
   textbookRetryKind,
   buildReviewEdits,
+  setIntelligenceDecision,
   canCancelTextbook,
   canRetryTextbook,
   canReviewTextbook,
@@ -24,8 +26,8 @@ import {
   type StoredTree,
   type TextbookStage,
 } from '../app/documents/_lib/textbook-helpers';
-import { approveValidated, emptyNameKeys, patchConcept, patchTopic } from '../app/documents/_lib/textbook-draft';
-import { textbookRowSchema, textbookReviewSchema, parseResponse } from '../app/documents/_lib/textbook-schemas';
+import { approveValidated, emptyNameKeys, patchConcept, patchTopic, reorderConcept, reorderTopic } from '../app/documents/_lib/textbook-draft';
+import { reviewConceptSchema, reviewTopicSchema, textbookApprovalPlanSchema, textbookRowSchema, textbookReviewSchema, parseResponse } from '../app/documents/_lib/textbook-schemas';
 import { storedChapterFor, treeFromReviewChapter } from '../app/documents/_lib/textbook-tree';
 
 function page(n: number, patch: Partial<PdfExtractionPreviewPage> = {}): PdfExtractionPreviewPage {
@@ -39,24 +41,24 @@ function concept(key: string, patch: Record<string, unknown> = {}) {
   return {
     key, name: `Concept ${key}`, description: null, definition: null, kind: 'definition', page: 3, pages: [3], content: null, printed_pages: null, intelligence: null,
     evidence: 'a quote', confidence: 0.9, match: { status: 'new' as const, existing_concept_id: null, score: null },
-    included: true, needs_review: false, flags: [], approved: false, ...patch,
+    included: true, needs_review: false, flags: [], approved: false, stored: false, stored_id: null, dirty_vs_db: false, ...patch,
   };
 }
 
 function chapter(): ReviewChapter {
   const coverage = {
     pages: 5, topics: 1, subtopics: 1, concepts: 2, matched_topics: 0, new_topics: 1, matched_concepts: 0, new_concepts: 2,
-    review_items: 1, approved: 0, stored: 0, status: 'partial' as const, flags: [],
+    review_items: 1, ready_concepts: 0, pending_concepts: 1, approved: 0, stored: 0, status: 'partial' as const, flags: [],
   };
   const topicMatch = { status: 'new' as const, existing_topic_id: null, score: null };
   return {
     key: 'c1', printed_number: '1', name: 'Matter', pages: { from: 1, to: 5, count: 5 },
-    mapping: { chapter_id: null, chapter_name: null, status: 'unmatched', score: null, candidates: [] },
-    skip: false, coverage, intelligence_coverage: null, flagged: [],
+    mapping: { chapter_id: null, chapter_name: null, status: 'unmatched', score: null, candidates: [], reason: null },
+    skip: false, own_chapter_id: null, coverage, database: null, intelligence_coverage: null, flagged: [],
     topics: [{
-      key: 't1', name: 'States', page: 1, evidence: 'q', match: topicMatch, included: true, approved: false, needs_review: false, flags: [],
+      key: 't1', name: 'States', page: 1, evidence: 'q', content: null, match: topicMatch, included: true, approved: false, stored: false, stored_id: null, dirty_vs_db: false, needs_review: false, flags: [],
       concepts: [concept('k1')],
-      subtopics: [{ key: 's1', name: 'Solids', page: 2, evidence: 'q', match: topicMatch, included: true, approved: false, needs_review: false, flags: [], concepts: [concept('k2', { needs_review: true })] }],
+      subtopics: [{ key: 's1', name: 'Solids', page: 2, evidence: 'q', content: null, match: topicMatch, included: true, approved: false, stored: false, stored_id: null, dirty_vs_db: false, needs_review: false, flags: [], concepts: [concept('k2', { needs_review: true })] }],
     }],
   };
 }
@@ -95,17 +97,23 @@ describe('textbook stage helpers', () => {
   const stages = Object.keys(TEXTBOOK_STAGE_LABEL) as TextbookStage[];
 
   it('labels every stage and gives it a badge', () => {
-    assert.equal(stages.length, 12);
+    assert.equal(stages.length, 15);
     for (const s of stages) assert.ok(TEXTBOOK_STAGE_LABEL[s] && TEXTBOOK_STAGE_BADGE[s].includes('bg-'));
     assert.equal(TEXTBOOK_STAGE_LABEL.running_ocr, 'Processing OCR');
     assert.equal(TEXTBOOK_STAGE_LABEL.storing, 'Storing in database');
+    assert.equal(TEXTBOOK_STAGE_LABEL.partially_stored, 'Partially stored');
+    assert.equal(TEXTBOOK_STAGE_LABEL.changes_pending, 'Changes pending');
+    assert.equal(TEXTBOOK_STAGE_LABEL.fully_stored, 'Fully stored');
+    assert.equal(CHAPTER_STORAGE_LABEL.partially_stored, 'Partially stored');
   });
 
   it('is busy only while the server is working', () => {
     for (const s of ['upload_pending', 'uploaded', 'queued', 'extracting_text', 'running_ocr', 'matching_chapters', 'extracting_topics', 'extracting_concepts', 'storing'] as const) {
       assert.equal(isTextbookBusy(s), true, s);
     }
-    for (const s of ['ready_for_review', 'completed', 'failed'] as const) assert.equal(isTextbookBusy(s), false, s);
+    for (const s of ['ready_for_review', 'partially_stored', 'changes_pending', 'fully_stored', 'completed', 'failed'] as const) {
+      assert.equal(isTextbookBusy(s), false, s);
+    }
   });
 
   it('allows retry, cancel and review only in the right state', () => {
@@ -115,6 +123,9 @@ describe('textbook stage helpers', () => {
     assert.equal(canCancelTextbook({ stage: 'extracting_text', can_cancel: true }), true);
     assert.equal(canCancelTextbook({ stage: 'completed', can_cancel: true }), false);
     assert.equal(canReviewTextbook({ stage: 'ready_for_review', can_review: true }), true);
+    assert.equal(canReviewTextbook({ stage: 'partially_stored', can_review: true }), true);
+    assert.equal(canReviewTextbook({ stage: 'changes_pending', can_review: true }), true);
+    assert.equal(canReviewTextbook({ stage: 'fully_stored', can_review: true }), true);
     assert.equal(canReviewTextbook({ stage: 'extracting_text', can_review: true }), false);
     assert.equal(canReviewTextbook({ stage: 'ready_for_review', can_review: false }), false);
   });
@@ -230,6 +241,22 @@ describe('review edit diff', () => {
     assert.equal(out[0].topics[0].approved, false);
     assert.equal(out[0].topics[0].concepts[0].approved, false);
   });
+
+  it('emits topic_order and concept_order when topics or concepts are reordered', () => {
+    const base = chapter();
+    const t2 = { ...base.topics[0], key: 't2', name: 'Gases', concepts: [concept('k3'), concept('k4')] };
+    const orig: ReviewChapter = { ...base, topics: [base.topics[0], t2] };
+    let draft: DraftChapter[] = [orig];
+    draft = reorderTopic(draft, 'c1', 't2', -1);
+    draft = reorderConcept(draft, 'c1', 't2', 'k4', -1);
+    assert.deepEqual(buildReviewEdits([orig], draft), {
+      chapters: [{
+        key: 'c1',
+        topic_order: ['t2', 't1'],
+        topics: [{ key: 't2', concept_order: ['k4', 'k3'] }],
+      }],
+    });
+  });
 });
 
 describe('counts and tree', () => {
@@ -243,8 +270,8 @@ describe('counts and tree', () => {
   it('totals the stored tree and pairs it with a review chapter by mapped chapter id', () => {
     const tree: StoredTree = {
       chapters: [
-        { chapter_id: 7, name: 'A', topics: 2, subtopics: 1, concepts: 5, topic_list: [], outcomes: [], outcome_suggestions: [] },
-        { chapter_id: 8, name: 'B', topics: 1, subtopics: 0, concepts: 3, topic_list: [], outcomes: [], outcome_suggestions: [] },
+        { chapter_id: 7, name: 'A', topics: 2, subtopics: 1, concepts: 5, textbook_topics: 2, textbook_concepts: 5, topic_list: [], outcomes: [], outcome_suggestions: [] },
+        { chapter_id: 8, name: 'B', topics: 1, subtopics: 0, concepts: 3, textbook_topics: 1, textbook_concepts: 3, topic_list: [], outcomes: [], outcome_suggestions: [] },
       ],
     };
     assert.deepEqual(treeTotals(tree), { chapters: 2, topics: 3, subtopics: 1, concepts: 8 });
@@ -270,6 +297,41 @@ describe('response validation', () => {
   it('rejects an unknown stage and a malformed review with a safe message', () => {
     assert.throws(() => parseResponse(textbookRowSchema, { id: 1, stage: 'bogus' }, 'the list'), /unexpected answer for the list/);
     assert.throws(() => parseResponse(textbookReviewSchema, { chapters: 'no' }, 'the review'), /Refresh and try again/);
+  });
+
+  it('retains the exact Course Master names matched to extracted topics and concepts', () => {
+    const topic = reviewTopicSchema.parse({
+      key: 't1', name: 'Ocean Relief', page: 26, evidence: null, content: null,
+      match: { status: 'matched', existing_topic_id: 26367, existing_name: 'Introduction to ocean relief, movement of ocean water', score: 0.9 },
+      included: true, approved: false, needs_review: false, flags: [], concepts: [], subtopics: [],
+    });
+    const concept = reviewConceptSchema.parse({
+      key: 'c1', name: 'Waves', description: null, definition: null, kind: 'heading', page: 28, pages: [], evidence: null, content: null,
+      printed_pages: null, intelligence: null, confidence: 0.9,
+      match: { status: 'matched', existing_concept_id: 52389, existing_name: 'Waves', score: 1 },
+      included: true, needs_review: false, flags: [], approved: false,
+    });
+    assert.equal(topic.match.existing_name, 'Introduction to ocean relief, movement of ocean water');
+    assert.equal(concept.match.existing_name, 'Waves');
+  });
+
+  it('validates the proposed textbook hierarchy and item actions before approval', () => {
+    const plan = textbookApprovalPlanSchema.parse({
+      fingerprint: 'a'.repeat(64),
+      summary: {
+        add_topics: 1, update_topics: 0, hide_topics: 0, adopt_topics: 0,
+        add_concepts: 1, update_concepts: 0, hide_concepts: 0, adopt_concepts: 0,
+        unchanged_topics: 0, unchanged_concepts: 0,
+      },
+      chapters: [{
+        key: 'c1', name: 'Oceans and Life', chapter_id: 7,
+        topics: [{ key: 'c1-t1', name: 'Ocean Relief', parent_key: null, order: 0, action: 'add' }],
+        concepts: [{ key: 'c1-t1-k1', name: 'Continental shelf', parent_key: 'c1-t1', order: 0, action: 'add' }],
+      }],
+    });
+    assert.equal(plan.chapters[0].topics[0].name, 'Ocean Relief');
+    assert.equal(plan.chapters[0].concepts[0].parent_key, 'c1-t1');
+    assert.equal(plan.chapters[0].concepts[0].action, 'add');
   });
 });
 
@@ -304,17 +366,23 @@ describe('IdmsApi textbook endpoints', () => {
       assert.equal(calls[3].method, 'PUT');
       assert.equal(calls[3].body, JSON.stringify({ chapters: [] }));
 
-      await IdmsApi.approveTextbook(9, { approve_all_validated: true }).catch(() => undefined);
+      await IdmsApi.previewTextbookApproval(9, { approve_all_validated: true }).catch(() => undefined);
       assert.ok(calls[4].url.endsWith('/api/v1/documents/9/textbook/approve'));
       assert.equal(calls[4].method, 'POST');
-      assert.equal(calls[4].body, JSON.stringify({ approve_all_validated: true }));
+      assert.equal(calls[4].body, JSON.stringify({ approve_all_validated: true, preview: true }));
+
+      const fingerprint = 'a'.repeat(64);
+      await IdmsApi.approveTextbook(9, { approve_all_validated: true, preview_fingerprint: fingerprint }).catch(() => undefined);
+      assert.ok(calls[5].url.endsWith('/api/v1/documents/9/textbook/approve'));
+      assert.equal(calls[5].method, 'POST');
+      assert.equal(calls[5].body, JSON.stringify({ approve_all_validated: true, preview_fingerprint: fingerprint }));
 
       await IdmsApi.getTextbookTree(9).catch(() => undefined);
-      assert.ok(calls[5].url.endsWith('/api/v1/documents/9/textbook/tree'));
+      assert.ok(calls[6].url.endsWith('/api/v1/documents/9/textbook/tree'));
 
       await IdmsApi.rebuildTextbook(9);
-      assert.ok(calls[6].url.endsWith('/api/v1/documents/9/textbook/rebuild'));
-      assert.equal(calls[6].method, 'POST');
+      assert.ok(calls[7].url.endsWith('/api/v1/documents/9/textbook/rebuild'));
+      assert.equal(calls[7].method, 'POST');
     } finally {
       globalThis.fetch = orig;
     }
@@ -407,5 +475,82 @@ describe('concept intelligence in the review payload', () => {
     const { intelligenceItemText } = await import('../app/documents/_components/textbook-concept-intelligence');
     assert.equal(intelligenceItemText({ source_type: 'heading', source_text: 'Waves', page: 28, printed_page: 4 }), 'Waves [heading] [p.28 (printed 4)]');
     assert.equal(intelligenceItemText({ source_concept: 'Waves', target_concept: 'Tides', relation_type: 'mentions' }), 'Waves → mentions → Tides');
+  });
+});
+
+describe('concept intelligence decisions in the review edits', () => {
+  it('sends a teacher decision on one item and nothing else', () => {
+    const orig = chapter();
+    let draft: DraftChapter[] = [orig];
+    const ref = 'abcdef012345';
+    draft = patchConcept(draft, 'c1', 'k1', { intelligence_edits: setIntelligenceDecision(undefined, 'rubrics', ref, { decision: 'approve' }) });
+    assert.deepEqual(buildReviewEdits([orig], draft), { chapters: [{ key: 'c1', topics: [{ key: 't1', concepts: [{ key: 'k1', intelligence: { rubrics: { [ref]: { decision: 'approve' } } } }] }] }] });
+  });
+
+  it('keeps reworded fields beside the decision and drops an undone item', () => {
+    const ref = 'abcdef012345';
+    let e = setIntelligenceDecision(undefined, 'misconceptions', ref, { fields: { correction: 'Use the textbook words.' } });
+    e = setIntelligenceDecision(e, 'misconceptions', ref, { decision: 'reject' });
+    assert.deepEqual(e, { misconceptions: { [ref]: { decision: 'reject', fields: { correction: 'Use the textbook words.' } } } });
+    assert.deepEqual(setIntelligenceDecision(e, 'misconceptions', ref, null), {});
+  });
+
+  it('the panel shows an approved item without the review label and a rejected one struck out', async () => {
+    const { intelligenceItemLabel } = await import('../app/documents/_components/textbook-concept-intelligence');
+    assert.equal(intelligenceItemLabel({ review: true }), 'Requires review');
+    assert.equal(intelligenceItemLabel({ provenance: 'teacher_approved' }), 'Teacher approved');
+  });
+});
+
+import { storedTreeSchema } from '../app/documents/_lib/textbook-schemas';
+import { treeFromStoredChapter } from '../app/documents/_lib/textbook-tree';
+
+describe('stored tree is the whole chapter, not only this textbook', () => {
+  // Shape the server sends for "Oceans and Life": curriculum topics sit beside the textbook's own.
+  const raw = {
+    chapters: [{
+      chapter_id: 46767, name: 'Oceans and Life', topics: 5, subtopics: 0, concepts: 9, textbook_topics: 6, textbook_concepts: 5,
+      topic_list: [
+        { id: 26367, name: 'Introduction to ocean relief', concept_count: 4, source: 'curriculum', from_this_textbook: true, subtopics: [], concepts: [
+          { id: 52389, name: 'Introduction to ocean relief', source: 'ai_content', from_this_textbook: false },
+          { id: 53085, name: 'Waves', source: 'textbook', from_this_textbook: true },
+        ] },
+        { id: 26369, name: 'Cyclones and Tsunamis', concept_count: 1, source: 'curriculum', from_this_textbook: true, subtopics: [], concepts: [
+          { id: 52391, name: 'Cyclones and Tsunamis', source: 'ai_content', from_this_textbook: false },
+        ] },
+      ],
+      outcomes: [], outcome_suggestions: [],
+    }],
+  };
+
+  it('parses source labels and keeps rows the textbook did not store', () => {
+    const tree = parseResponse(storedTreeSchema, raw, 'tree');
+    const ch = tree.chapters[0];
+    assert.equal(ch.textbook_concepts, 5);
+    assert.equal(ch.concepts, 9);
+    const nodes = treeFromStoredChapter(ch);
+    assert.equal(nodes[1].concepts.length, 1, 'a topic with no textbook concept still lists the concept the chapter has');
+    assert.equal(nodes[1].concepts[0].source, 'ai_content');
+    assert.equal(nodes[0].source, 'curriculum');
+  });
+
+  it('defaults a row from an older server to an unlabelled source and not-this-textbook', () => {
+    const old = { chapters: [{ chapter_id: 1, name: 'A', topic_list: [{ id: 1, name: 'T', concepts: [{ id: 2, name: 'C' }] }] }] };
+    const c = parseResponse(storedTreeSchema, old, 'tree').chapters[0].topic_list[0].concepts[0];
+    assert.equal(c.source, 'other');
+    assert.equal(c.from_this_textbook, false);
+  });
+});
+
+import { chapterDatabaseSchema } from '../app/documents/_lib/textbook-schemas';
+
+describe('chapter database counts from the server', () => {
+  it('accepts an empty map sent as [] (found in the browser: a topic with no concepts broke the whole review)', () => {
+    const db = chapterDatabaseSchema.parse({
+      chapter_id: 1, topics: 1, concepts: 0, by_source: { topics: { curriculum: 1 }, concepts: [] },
+      topic_list: [{ id: 5, name: 'T', source: 'curriculum', concepts: 0, concepts_by_source: [] }],
+    });
+    assert.deepEqual(db.by_source.concepts, {});
+    assert.deepEqual(db.topic_list[0].concepts_by_source, {});
   });
 });

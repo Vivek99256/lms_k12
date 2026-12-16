@@ -130,6 +130,34 @@ function RefLine({ label, hint, items }: { label: string; hint: string; items: s
   );
 }
 
+const PROVENANCE_TEXT: Record<string, string> = {
+  extracted: 'taken directly from the textbook',
+  curriculum_mapped: 'mapped from the curriculum',
+  related_mapped: 'mapped from related concepts',
+  rule_derived: 'derived by rules',
+  existing_system: 'from the existing Concept Intelligence record',
+  teacher_approved: 'approved by a teacher after review',
+};
+
+/** Says where the items of a textbook-built tab came from, and that the reasoning tab is not AI. */
+function TextbookSourceNote({ tab, items }: { tab: string; items: unknown[] }) {
+  const counts = new Map<string, number>();
+  for (const it of items) {
+    const p = typeof it === 'object' && it !== null ? (it as Record<string, unknown>).provenance : null;
+    if (typeof p === 'string' && PROVENANCE_TEXT[p]) counts.set(p, (counts.get(p) ?? 0) + 1);
+  }
+  const parts = [...counts.entries()].map(([p, n]) => `${n} ${PROVENANCE_TEXT[p]}`);
+  if (tab !== 'reasoning' && parts.length === 0) return null;
+
+  return (
+    <p className="mb-3 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-[12px] leading-5 text-slate-600">
+      {tab === 'reasoning'
+        ? 'This is not AI reasoning. No model ran: it is the record of the fixed rules that produced this concept\'s derived items.'
+        : `Where these came from: ${parts.join(', ')}.`}
+    </p>
+  );
+}
+
 export function ConceptIntelligenceTabs({
   entry,
   chapterTitle,
@@ -181,6 +209,13 @@ export function ConceptIntelligenceTabs({
   const reasoningSections = reasoning
     ? Object.entries(reasoning).filter(([, val]) => s(val))
     : [];
+
+  // Entries written by the textbook extraction carry a source label on every item (and no AI wrote them).
+  const fromTextbook = Boolean(entry.textbook_source);
+  const itemsByTab: Record<string, unknown[]> = {
+    knowledge, abilities, skills, competencies, blooms, dok, prerequisites, misconceptions, realworld: realWorld, pedagogy,
+    objectives, outcomes, blueprint, rubrics: rubricItems, relationships, evidence,
+  };
 
   const tabs = useMemo<TabDef[]>(() => {
     const all: TabDef[] = [
@@ -708,6 +743,7 @@ export function ConceptIntelligenceTabs({
             {pedagogy.map((p, i) => (
               <div key={i} className={`${CARD} border-slate-200 bg-white`}>
                 <p className="text-[15px] font-semibold text-slate-900">{s(p.strategy)}</p>
+                {s(p.activity) && <p className="mt-1 text-sm leading-6 text-slate-700">{s(p.activity)}</p>}
                 {s(p.why_effective) && (
                   <div className="mt-2">
                     <SectionLabel hint={FIELD_GUIDE['pedagogy.why']}>
@@ -1265,13 +1301,15 @@ export function ConceptIntelligenceTabs({
           label={labelFor(activeTab, DEFAULT_TAB_LABELS[activeTab] ?? activeTab)}
           guide={TAB_GUIDE[activeTab]}
         />
+        {fromTextbook && <TextbookSourceNote tab={activeTab} items={itemsByTab[activeTab] ?? []} />}
         {renderActive()}
       </div>
 
       {/* Footer — pinned card footer */}
       <p className="shrink-0 border-t border-slate-200/80 bg-slate-50/60 px-6 py-3 text-center text-[11px] leading-5 text-slate-400">
-        AI wrote all of this by reading the textbook and syllabus for {chapterTitle}. Please check it
-        on the Evidence tab before you use it for marks.
+        {fromTextbook
+          ? `Built from the textbook for ${chapterTitle} by fixed offline rules. No AI model wrote it; each item says where it came from. Check it on the Evidence tab before you use it for marks.`
+          : `AI wrote all of this by reading the textbook and syllabus for ${chapterTitle}. Please check it on the Evidence tab before you use it for marks.`}
       </p>
     </div>
   );

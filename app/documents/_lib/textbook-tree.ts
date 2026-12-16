@@ -13,12 +13,15 @@ export interface TreeConcept {
   pages?: number[];
   printedPages?: number[] | null;
   intelligence?: ReviewConcept['intelligence'];
+  /** Stored rows only: where the row came from, e.g. 'curriculum', 'textbook', 'ai_content'. */
+  source?: string;
 }
 
 export interface TreeSubtopic {
   key: string;
   name: string;
   concepts: TreeConcept[];
+  source?: string;
 }
 
 export interface TreeTopic {
@@ -26,6 +29,7 @@ export interface TreeTopic {
   name: string;
   concepts: TreeConcept[];
   subtopics: TreeSubtopic[];
+  source?: string;
 }
 
 export type TreeSource = 'stored' | 'extracted';
@@ -39,7 +43,7 @@ function fromReviewConcept(c: ReviewConcept): TreeConcept {
 }
 
 function fromStoredConcept(c: StoredConcept): TreeConcept {
-  return { key: `s${c.id}`, name: c.name, description: c.description, definition: c.definition, evidence: c.source_evidence, page: c.page };
+  return { key: `s${c.id}`, name: c.name, description: c.description, definition: c.definition, evidence: c.source_evidence, page: c.page, source: c.source };
 }
 
 /** Extracted items the reviewer has not excluded; excluded items are not part of what would be stored. */
@@ -60,14 +64,17 @@ export function treeFromStoredChapter(ch: StoredChapter): TreeTopic[] {
   return ch.topic_list.map((t) => ({
     key: `t${t.id}`,
     name: t.name,
+    source: t.source,
     concepts: t.concepts.map(fromStoredConcept),
-    subtopics: t.subtopics.map((s) => ({ key: `st${s.id}`, name: s.name, concepts: s.concepts.map(fromStoredConcept) })),
+    subtopics: t.subtopics.map((s) => ({ key: `st${s.id}`, name: s.name, source: s.source, concepts: s.concepts.map(fromStoredConcept) })),
   }));
 }
 
-/** The stored chapter that belongs to a review chapter, by the curriculum chapter it was mapped to. */
+/** The stored chapter that belongs to a review chapter, by chapter key, curriculum chapter id, or own textbook chapter id. */
 export function storedChapterFor(review: ReviewChapter, stored: StoredChapter[]): StoredChapter | null {
-  const id = review.mapping.chapter_id;
+  const byKey = stored.find((s) => s.chapter_key && s.chapter_key === review.key);
+  if (byKey) return byKey;
+  const id = review.mapping.chapter_id ?? review.own_chapter_id;
   if (id === null) return null;
   return stored.find((s) => s.chapter_id === id) ?? null;
 }

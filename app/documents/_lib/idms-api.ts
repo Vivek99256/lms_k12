@@ -7,6 +7,7 @@ import type { TextbookReviewEdits } from './textbook-helpers';
 import {
   approveResultSchema,
   parseResponse,
+  textbookApprovalPlanSchema,
   textbookLimitsSchema,
   storedTreeSchema,
   textbookReviewSchema,
@@ -588,13 +589,32 @@ export const IdmsApi = {
     return { status: res.status, message: res.message, data: parseResponse(textbookReviewSchema, res.data, 'the saved review') };
   },
 
-  async approveTextbook(textbookId: number, body: { approve_all_validated?: boolean } = {}) {
+  async approveTextbook(textbookId: number, body: { approve_all_validated?: boolean; chapter_keys?: string[]; preview_fingerprint: string }) {
     const res = await requestApi<{ status: number; message?: string; data: unknown }>(`/documents/${textbookId}/textbook/approve`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(body),
     });
     return { status: res.status, message: res.message, data: parseResponse(approveResultSchema, res.data, 'the approval result') };
+  },
+
+  async previewTextbookApproval(textbookId: number, body: { approve_all_validated?: boolean; chapter_keys?: string[] } = {}) {
+    const res = await requestApi<{ status: number; message?: string; data: unknown }>(`/documents/${textbookId}/textbook/approve`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ...body, preview: true }),
+    });
+    return { status: res.status, message: res.message, data: parseResponse(textbookApprovalPlanSchema, res.data, 'the proposed textbook changes') };
+  },
+
+  /** Completes the curriculum mapping of a chapter that was stored before it had a curriculum chapter. */
+  async mapTextbookChapter(textbookId: number, chapterKey: string, curriculumChapterId: number) {
+    const res = await requestApi<{ status: number; message?: string; data: unknown }>(`/documents/${textbookId}/textbook/map-chapter`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ chapter_key: chapterKey, curriculum_chapter_id: curriculumChapterId }),
+    });
+    return { status: res.status, message: res.message, data: parseResponse(textbookReviewSchema, res.data, 'the textbook review') };
   },
 
   /** Stored records only, with counts read back from the database. */

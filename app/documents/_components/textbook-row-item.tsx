@@ -67,7 +67,7 @@ export function TextbookRowItem({
     try {
       if (action === 'rebuild') {
         await IdmsApi.rebuildTextbook(row.id);
-        toast.success('Textbook queued', 'Topics and concepts will be read again in the background.');
+        toast.success('Textbook queued', 'Topics and concepts will be read again from the saved extraction. Nothing is stored until you approve.');
         onChanged();
       } else if (action === 'retry') {
         await IdmsApi.retryExtraction(row.id);
@@ -147,7 +147,7 @@ export function TextbookRowItem({
             variant="outline"
             size="sm"
             disabled={pending !== null}
-            title="Read topics and concepts again with the current rules. Review edits on this textbook are discarded."
+            title="Read topics and concepts again from the saved extraction with the current rules. Your edits and approvals are kept, and nothing in the database changes until you approve again."
             onClick={() => void run('rebuild')}
           >
             {spin('rebuild', <RotateCcw className="size-3.5" />)} Read topics again
@@ -160,7 +160,14 @@ export function TextbookRowItem({
         )}
         {canReviewTextbook(row) && (
           <Button size="sm" onClick={() => onReview(row.id)}>
-            <BookOpenCheck className="size-3.5" /> {row.stage === 'completed' ? 'View stored review' : 'Review and approve'}
+            <BookOpenCheck className="size-3.5" />{' '}
+            {row.stage === 'partially_stored'
+              ? 'Continue review'
+              : row.stage === 'changes_pending'
+                ? 'Review and update'
+                : row.stage === 'fully_stored' || row.stage === 'completed'
+                  ? 'Review and edit'
+                  : 'Review and approve'}
           </Button>
         )}
       </div>

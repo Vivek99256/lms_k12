@@ -14,12 +14,17 @@ export const TEXTBOOK_STAGES = [
   'extracting_topics',
   'extracting_concepts',
   'ready_for_review',
+  'partially_stored',
+  'changes_pending',
   'storing',
+  'fully_stored',
   'completed',
   'failed',
 ] as const;
 
 const count = z.number().nullish().transform((v) => v ?? null);
+/** A map of name to count. An older or PHP-encoded empty map arrives as [], which is an empty map, not an error. */
+const countMap = z.preprocess((v) => (Array.isArray(v) && v.length === 0 ? {} : v), z.record(z.string(), z.number()));
 const text = z.string().nullish().transform((v) => v ?? null);
 
 export const textbookStageSchema = z.enum(TEXTBOOK_STAGES);
@@ -29,6 +34,9 @@ export const textbookSummarySchema = z.object({
   chapters_matched: count,
   chapters_unmatched: count,
   chapters_skipped: count,
+  chapters_stored: count.optional(),
+  chapters_partially_stored: count.optional(),
+  chapters_unstored: count.optional(),
   topics: count,
   subtopics: count,
   concepts: count,
@@ -37,6 +45,14 @@ export const textbookSummarySchema = z.object({
   approved_concepts: count,
   stored_topics: count,
   stored_concepts: count,
+  remaining_unstored_topics: count.optional(),
+  remaining_unstored_concepts: count.optional(),
+  remaining_approved_topics: count.optional(),
+  remaining_approved_concepts: count.optional(),
+  pending_updates: count.optional(),
+  // Whole-chapter totals read from the same tables Course Master reads, whoever stored the rows.
+  db_topics: count,
+  db_concepts: count,
 });
 
 const extractionSchema = z.custom<PdfExtractionSummary>(
@@ -64,19 +80,34 @@ export const textbookRowSchema = z.object({
 });
 
 export const COVERAGE_STATUSES = ['covered', 'partial', 'needs_attention', 'not_extracted'] as const;
+export const CHAPTER_STORAGE_STATUSES = ['not_stored', 'partially_stored', 'stored', 'skipped'] as const;
 
 export const coverageSchema = z.object({
   pages: count,
   topics: count,
   subtopics: count,
   concepts: count,
+  included_topics: count.optional(),
+  included_concepts: count.optional(),
+  approved_topics: count.optional(),
+  approved_concepts: count.optional(),
   matched_topics: count,
   new_topics: count,
   matched_concepts: count,
   new_concepts: count,
   review_items: count,
+  ready_concepts: count,
+  pending_concepts: count,
   approved: count,
   stored: count,
+  stored_topics: count.optional(),
+  stored_concepts: count.optional(),
+  remaining_unstored_topics: count.optional(),
+  remaining_unstored_concepts: count.optional(),
+  remaining_approved_topics: count.optional(),
+  remaining_approved_concepts: count.optional(),
+  pending_updates: count.optional(),
+  storage_status: z.enum(CHAPTER_STORAGE_STATUSES).optional(),
   status: z.enum(COVERAGE_STATUSES),
   flags: z.array(z.string()).default([]),
 });
@@ -84,6 +115,7 @@ export const coverageSchema = z.object({
 const conceptMatchSchema = z.object({
   status: z.enum(['matched', 'new']),
   existing_concept_id: z.number().nullish().transform((v) => v ?? null),
+  existing_name: z.string().nullish(),
   score: count,
 });
 
@@ -142,11 +174,15 @@ export const reviewConceptSchema = z.object({
   needs_review: z.boolean(),
   flags: z.array(z.string()).default([]),
   approved: z.boolean(),
+  stored: z.boolean().optional().default(false),
+  stored_id: z.number().nullish().transform((v) => v ?? null),
+  dirty_vs_db: z.boolean().optional().default(false),
 });
 
 const topicMatchSchema = z.object({
   status: z.enum(['matched', 'new']),
   existing_topic_id: z.number().nullish().transform((v) => v ?? null),
+  existing_name: z.string().nullish(),
   score: count,
 });
 
@@ -155,10 +191,14 @@ const topicBase = {
   name: z.string(),
   page: count,
   evidence: text,
+  content: text,
   match: topicMatchSchema,
   included: z.boolean(),
   // Only included AND approved items are stored; the server defaults this to false.
   approved: z.boolean().default(false),
+  stored: z.boolean().optional().default(false),
+  stored_id: z.number().nullish().transform((v) => v ?? null),
+  dirty_vs_db: z.boolean().optional().default(false),
   needs_review: z.boolean(),
   flags: z.array(z.string()).default([]),
   concepts: z.array(reviewConceptSchema).default([]),
@@ -169,8 +209,36 @@ export const reviewTopicSchema = z.object({ ...topicBase, subtopics: z.array(rev
 
 export const MAPPING_STATUSES = ['matched', 'suggested', 'unmatched', 'skipped', 'manual'] as const;
 
+/** What the chapter holds in the database now (the rows Course Master lists), with where each topic came from. */
+export const chapterDatabaseSchema = z.object({
+  chapter_id: z.number(),
+  topics: z.number(),
+  main_topics: z.number().default(0),
+  concepts: z.number(),
+  unassigned_concepts: z.number().default(0),
+  by_source: z
+    .object({
+      topics: countMap.default({}),
+      concepts: countMap.default({}),
+    })
+    .default({ topics: {}, concepts: {} }),
+  topic_list: z
+    .array(
+      z.object({
+        id: z.number(),
+        name: z.string(),
+        main_topic_id: z.number().default(0),
+        source: z.string(),
+        concepts: z.number(),
+        concepts_by_source: countMap.default({}),
+      }),
+    )
+    .default([]),
+});
+
 export const reviewChapterSchema = z.object({
   key: z.string(),
+  chapter_order: z.number().optional(),
   printed_number: text,
   name: z.string(),
   pages: z.object({ from: z.number(), to: z.number(), count: z.number() }),
@@ -179,10 +247,14 @@ export const reviewChapterSchema = z.object({
     chapter_name: text,
     status: z.enum(MAPPING_STATUSES),
     score: count,
-    candidates: z.array(z.object({ id: z.number(), name: z.string(), score: z.number() })).default([]),
+    candidates: z.array(z.object({ id: z.number(), name: z.string(), score: z.number(), content: z.number().optional(), outcomes: z.number().optional() })).default([]),
+    reason: text,
   }),
   skip: z.boolean(),
+  /** The chapter row a not yet mapped chapter was stored under; null when it is mapped or was never stored. */
+  own_chapter_id: z.number().nullish().transform((v) => v ?? null),
   coverage: coverageSchema,
+  database: chapterDatabaseSchema.nullish().transform((v) => v ?? null),
   intelligence_coverage: intelligenceCoverageSchema.nullish().transform((v) => v ?? null),
   topics: z.array(reviewTopicSchema).default([]),
   flagged: z.array(z.object({ page: z.number(), text: z.string(), reason: z.string() })).default([]),
@@ -199,10 +271,24 @@ export const textbookReviewSchema = z.object({
     syear: count,
   }),
   chapters: z.array(reviewChapterSchema),
+  /** What the last "Read topics again" changed; null for a textbook that was only read once. */
+  rebuild: z
+    .object({
+      concepts_before: count,
+      concepts_after: count,
+      added: z.array(z.string()).default([]),
+      removed: z.array(z.string()).default([]),
+      edits_carried: count,
+      edits_dropped: count,
+    })
+    .nullish()
+    .transform((v) => v ?? null),
   chapter_options: z
     .array(z.object({ id: z.number(), name: z.string(), sort_order: count, has_topics: z.boolean() }))
     .default([]),
   totals: textbookSummarySchema,
+  textbook_status: z.string().optional(),
+  stage: textbookStageSchema.optional(),
   read_only: z.boolean(),
 });
 
@@ -214,6 +300,9 @@ const storedConceptSchema = z.object({
   source_evidence: text,
   page: count,
   textbook_ids: z.array(z.number()).default([]),
+  // Where the row came from (curriculum, textbook, ai_content, other) and whether this textbook stored it.
+  source: z.string().default('other'),
+  from_this_textbook: z.boolean().default(false),
 });
 
 const storedSubtopicSchema = z.object({
@@ -221,6 +310,8 @@ const storedSubtopicSchema = z.object({
   name: z.string(),
   concept_count: z.number().default(0),
   concepts: z.array(storedConceptSchema).default([]),
+  source: z.string().default('other'),
+  from_this_textbook: z.boolean().default(false),
 });
 
 const outcomeLinkSchema = z.object({
@@ -244,12 +335,16 @@ export const storedTreeSchema = z.object({
   chapters: z.array(
     z.object({
       chapter_id: z.number(),
+      chapter_key: z.string().optional(),
       name: z.string(),
       outcomes: z.array(outcomeLinkSchema).default([]),
       outcome_suggestions: z.array(outcomeSuggestionSchema).default([]),
       topics: z.number().default(0),
       subtopics: z.number().default(0),
       concepts: z.number().default(0),
+      // The share of the totals above that this textbook stored; the totals are the whole chapter, as Course Master counts it.
+      textbook_topics: z.number().default(0),
+      textbook_concepts: z.number().default(0),
       topic_list: z
         .array(
           z.object({
@@ -258,6 +353,8 @@ export const storedTreeSchema = z.object({
             concept_count: z.number().default(0),
             subtopics: z.array(storedSubtopicSchema).default([]),
             concepts: z.array(storedConceptSchema).default([]),
+            source: z.string().default('other'),
+            from_this_textbook: z.boolean().default(false),
           }),
         )
         .default([]),
@@ -287,9 +384,43 @@ export type TextbookLimits = z.infer<typeof textbookLimitsSchema>;
 export const approveResultSchema = z.object({
   summary: textbookSummarySchema,
   chapters: z.array(chapterStoreResultSchema).default([]),
+  textbook_status: z.string().optional(),
+});
+
+const approvalPlanItemSchema = z.object({
+  id: z.number().nullish().transform((value) => value ?? null),
+  key: z.string(),
+  name: z.string(),
+  parent_key: z.string().nullish().transform((value) => value ?? null),
+  order: z.number().nullish().transform((value) => value ?? null),
+  action: z.enum(['add', 'adopt', 'update', 'unchanged', 'hide']),
+});
+
+export const textbookApprovalPlanSchema = z.object({
+  fingerprint: z.string().length(64),
+  summary: z.object({
+    add_topics: z.number(),
+    update_topics: z.number(),
+    hide_topics: z.number(),
+    adopt_topics: z.number(),
+    add_concepts: z.number(),
+    update_concepts: z.number(),
+    hide_concepts: z.number(),
+    adopt_concepts: z.number(),
+    unchanged_topics: z.number(),
+    unchanged_concepts: z.number(),
+  }),
+  chapters: z.array(z.object({
+    key: z.string(),
+    name: z.string(),
+    chapter_id: z.number(),
+    topics: z.array(approvalPlanItemSchema).default([]),
+    concepts: z.array(approvalPlanItemSchema).default([]),
+  })),
 });
 
 export type TextbookStage = z.infer<typeof textbookStageSchema>;
+export type ChapterStorageStatus = (typeof CHAPTER_STORAGE_STATUSES)[number];
 export type TextbookSummary = z.infer<typeof textbookSummarySchema>;
 export type TextbookRow = z.infer<typeof textbookRowSchema>;
 export type Coverage = z.infer<typeof coverageSchema>;
@@ -298,12 +429,14 @@ export type ReviewConcept = z.infer<typeof reviewConceptSchema>;
 export type ReviewSubtopic = z.infer<typeof reviewSubtopicSchema>;
 export type ReviewTopic = z.infer<typeof reviewTopicSchema>;
 export type ReviewChapter = z.infer<typeof reviewChapterSchema>;
+export type ChapterDatabase = z.infer<typeof chapterDatabaseSchema>;
 export type TextbookReview = z.infer<typeof textbookReviewSchema>;
 export type StoredTree = z.infer<typeof storedTreeSchema>;
 export type StoredChapter = StoredTree['chapters'][number];
 export type StoredTopic = StoredChapter['topic_list'][number];
 export type StoredConcept = z.infer<typeof storedConceptSchema>;
 export type TextbookApproveResult = z.infer<typeof approveResultSchema>;
+export type TextbookApprovalPlan = z.infer<typeof textbookApprovalPlanSchema>;
 
 /** Throws a safe message (never the raw validation error) when the server answer has the wrong shape. */
 export function parseResponse<T>(schema: z.ZodType<T, unknown>, data: unknown, what: string): T {
