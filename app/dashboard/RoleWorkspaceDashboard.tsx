@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowUpRight, BookOpen, BookOpenCheck, BrainCircuit, Briefcase, CalendarCheck, CalendarClock, Cake, ClipboardCheck, ClipboardList, DoorOpen, Download, FileText, Filter, GraduationCap,
   Compass, Flame, Gauge, History, Inbox, LineChart, ListChecks, Megaphone, MessageCircleWarning, MessageSquareText, Package, PenLine, Phone, PieChart, Printer,
@@ -12,9 +12,11 @@ import {
   type CustomWidget, type RoleWorkspaceSummary, type RoleWorkspaceWidgets, type WorkspaceFees, type WorkspaceListItem, type WorkspacePeriod,
 } from '@/app/dashboard/_lib/dashboard-api';
 import {
-  AreaChart, BarList, Delta, Donut, EmptyNote, Funnel, Hero, HeroStat, Legend, Panel, Pill, PremiumSkeleton, RateBars, RowList,
+  AreaChart, BarList, Delta, Donut, EmptyNote, Funnel, Hero, HeroStat, Legend, Panel, PanelsSkeleton, Pill, PremiumSkeleton, RateBars, RowList,
   Segmented, StatStrip, SURFACE, type Row, type Tone,
 } from '@/app/dashboard/_components/PremiumKit';
+import { LazyGroup, LazyMount } from '@/app/dashboard/_components/LazyGroup';
+import { LAZY_GROUPS, WORKSPACE_GROUPS, type LazyGroup as LazyGroupName, type WidgetGroup } from '@/app/dashboard/_lib/workspace-groups';
 import {
   AskBar, HistoryEmpty, historyRows, InsightCard, LoopStrip, NextStepCard, PrioritiesCard, ProgressCard, SectionBlock, SignalCard, TopInsightCard, TopSignalCard,
   type PriorityItem,
@@ -1118,14 +1120,22 @@ const PERIOD_OPTIONS: Array<{ id: WorkspacePeriod; label: string }> = [
   { id: 'today', label: 'Today' }, { id: 'week', label: 'Week' }, { id: 'month', label: 'Month' }, { id: 'year', label: 'Year' },
 ];
 
+type GroupStatus = 'idle' | 'loading' | 'done' | 'error';
+type GroupStatuses = Record<WidgetGroup, GroupStatus>;
+const IDLE_GROUPS: GroupStatuses = { top: 'idle', focus: 'idle', work: 'idle', performance: 'idle', history: 'idle' };
+
+/** What each lazily loaded part is called in a "couldn't load …" message. */
+const LAZY_LABEL: Record<LazyGroupName, string> = { work: 'your lists', performance: 'the charts', history: 'your history' };
+
 /**
  * Mounted only once the server has named the role, so the user's saved show/hide choices are read
  * under the right key (`home.<role>`) — never under a placeholder that would flash hidden widgets.
  */
 function RoleWorkspaceView({
-  data, loadedAt, refreshing, onRefresh, onPeriod, onFilter, extra,
+  data, groups, onNeed, onNeedAll, loadedAt, refreshing, onRefresh, onPeriod, onFilter, extra,
 }: {
-  data: RoleWorkspaceSummary; loadedAt: Date | null; refreshing: boolean; onRefresh: () => void; onPeriod: (p: WorkspacePeriod) => void; onFilter: (standardId: number) => void; extra?: React.ReactNode;
+  data: RoleWorkspaceSummary; groups: GroupStatuses; onNeed: (group: WidgetGroup) => void; onNeedAll: () => Promise<RoleWorkspaceWidgets>;
+  loadedAt: Date | null; refreshing: boolean; onRefresh: () => void; onPeriod: (p: WorkspacePeriod) => void; onFilter: (standardId: number) => void; extra?: React.ReactNode;
 }) {
   const { user } = useAuth();
   const drill = useDrill();
@@ -1209,13 +1219,8 @@ function RoleWorkspaceView({
     return topic ? () => toggleExplore(anchor, topic, open) : open;
   };
 
-  // Warm the related figures of the headline subjects once the page has settled, so a click opens them straight away.
-  const warmTopics = [...new Set([...primaryFigs, ...glanceFigs].map((f) => exploreTopicOf(f.key)).filter((t): t is string => Boolean(t)))].slice(0, 4).join(',');
-  useEffect(() => {
-    if (!warmTopics) return;
-    const timer = setTimeout(() => warmTopics.split(',').forEach((t) => void prefetchRelated(t).catch(() => undefined)), 2500);
-    return () => clearTimeout(timer);
-  }, [warmTopics]);
+  // "More like this" is fetched when the pointer reaches a figure (see `explorable`), not for every headline subject at load:
+  // those extra calls competed with the dashboard's own for the first seconds after sign-in.
 
   const hero = primaryFigs.map(({ key, def, fig, label }) => (
     <HeroStat
@@ -1313,10 +1318,13 @@ function RoleWorkspaceView({
   const [detailOpen, setDetailOpen] = useState(false);
   // A printed board pack should carry the detail too, not just the summary.
   useEffect(() => {
-    const open = () => setDetailOpen(true);
+    const open = () => {
+      setDetailOpen(true);
+      void onNeedAll(); // best effort: the Print button below waits for it, Ctrl+P cannot
+    };
     window.addEventListener('beforeprint', open);
     return () => window.removeEventListener('beforeprint', open);
-  }, []);
+  }, [onNeedAll]);
   const insights = w.support_students ?? w.my_insights ?? null;
   const topInsight = insights?.items[0] ?? null;
   const highInsights = insights?.items.filter((i) => i.severity === 'high').length ?? 0;
@@ -1358,7 +1366,11 @@ function RoleWorkspaceView({
   ) : null;
 
   const showIntel = Boolean(signals || insights) && prefs.isVisible('panel.signals');
-  const nothing = hero.length === 0 && glanceItems.length === 0 && keyed.length === 0 && !showIntel && !historyNode;
+  const settled = (g: WidgetGroup) => groups[g] === 'done' || groups[g] === 'error';
+  const focusReady = settled('focus');
+  // Only say "nothing to show" once every part of the page has had its turn, or a part still on its way would be reported as empty.
+  const nothing = hero.length === 0 && glanceItems.length === 0 && keyed.length === 0 && !showIntel && !historyNode
+    && focusReady && LAZY_GROUPS.every(settled);
 
   // Tell the assistant what is on screen, so "why is attendance low?" can be answered from these figures.
   const selectedClass = data.standards.find((c) => c.id === data.standard_id)?.name;
@@ -1373,19 +1385,28 @@ function RoleWorkspaceView({
     availableActions: ['Explain a signal', 'Investigate a signal', 'Decide what to do', 'Draft an instruction', 'Change period', 'Filter by class', 'Download CSV', 'Print'],
   });
 
-  const exportCsv = () => {
+  const exportCsv = async () => {
+    // The file should hold the whole dashboard, including the parts the user has not scrolled to yet.
+    const all = await onNeedAll();
     const rows: string[][] = [['Section', 'Item', 'Value', 'Detail']];
     for (const f of [...primaryFigs, ...glanceFigs]) rows.push(['Figures', f.label, f.fig.value, [f.fig.delta?.text, f.fig.context].filter(Boolean).join(' — ')]);
     for (const a of attentionList) rows.push(['Needs attention', a.text, a.display ?? String(a.count), '']);
-    for (const x of signals?.items ?? []) rows.push(['Signals', x.title, x.severity, [x.why, x.recommendation?.title].filter(Boolean).join(' — ')]);
-    for (const x of w.progress ?? []) rows.push(['Progress', x.label, `${x.value}%`, x.detail]);
+    for (const x of all.signals?.items ?? []) rows.push(['Signals', x.title, x.severity, [x.why, x.recommendation?.title].filter(Boolean).join(' — ')]);
+    for (const x of all.progress ?? []) rows.push(['Progress', x.label, `${x.value}%`, x.detail]);
     for (const key of layout.lists) {
       const def = LISTS[key];
-      for (const r of def.rows(w) ?? []) rows.push([def.title, r.title, r.badge?.text ?? '', r.detail ?? '']);
+      for (const r of def.rows(all) ?? []) rows.push([def.title, r.title, r.badge?.text ?? '', r.detail ?? '']);
     }
-    if (w.attendance_trend) for (const r of w.attendance_trend) rows.push(['Attendance trend', r.date, r.rate == null ? '' : `${r.rate}%`, `${r.present} present, ${r.absent} absent`]);
-    if (w.fee_trend) for (const r of w.fee_trend) rows.push(['Fee trend', r.date, String(r.amount), '']);
+    if (all.attendance_trend) for (const r of all.attendance_trend) rows.push(['Attendance trend', r.date, r.rate == null ? '' : `${r.rate}%`, `${r.present} present, ${r.absent} absent`]);
+    if (all.fee_trend) for (const r of all.fee_trend) rows.push(['Fee trend', r.date, String(r.amount), '']);
     downloadCsv(`${data.role}-dashboard-${new Date().toISOString().slice(0, 10)}.csv`, rows);
+  };
+
+  const printAll = async () => {
+    await onNeedAll();
+    // Let React draw what just arrived before the browser takes its snapshot.
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    window.print();
   };
 
   const tools = (
@@ -1407,8 +1428,8 @@ function RoleWorkspaceView({
       {hasPeriod && <Segmented label="Period" value={period} onChange={onPeriod} options={PERIOD_OPTIONS} />}
       {w.attendance_today && <AlertLimit value={target} onChange={changeTarget} />}
       {order.custom && <button type="button" onClick={order.reset} className={HERO_BTN} title="Put the panels back in their original order"><RotateCcw size={15} aria-hidden /> <span className="hidden md:inline">Reset layout</span></button>}
-      <button type="button" onClick={exportCsv} className={HERO_BTN} title="Download these figures as a CSV file"><Download size={15} aria-hidden /> <span className="hidden md:inline">CSV</span></button>
-      <button type="button" onClick={() => window.print()} className={HERO_BTN} title="Print, or save as PDF"><Printer size={15} aria-hidden /> <span className="hidden md:inline">Print</span></button>
+      <button type="button" onClick={() => void exportCsv()} className={HERO_BTN} title="Download these figures as a CSV file"><Download size={15} aria-hidden /> <span className="hidden md:inline">CSV</span></button>
+      <button type="button" onClick={() => void printAll()} className={HERO_BTN} title="Print, or save as PDF"><Printer size={15} aria-hidden /> <span className="hidden md:inline">Print</span></button>
     </>
   );
 
@@ -1477,6 +1498,18 @@ function RoleWorkspaceView({
   // With something urgent, intelligence leads. Otherwise the day's work and performance come first.
   const sequence: Array<keyof typeof sections> = urgent.length > 0 ? ['intelligence', 'work', 'performance', 'history'] : ['work', 'performance', 'intelligence', 'history'];
 
+  // Lists, charts and history are fetched when the user scrolls near them. Where a role has no lists or no charts at all,
+  // or for history (which many roles do not have), the placeholder stays invisible so no empty box is left behind.
+  const show = (name: keyof typeof sections) => {
+    if (name === 'intelligence') return sections.intelligence;
+    const quiet = name === 'history' || (name === 'work' && layout.lists.length === 0 && !layout.module) || (name === 'performance' && layout.charts.length === 0);
+    return (
+      <LazyGroup key={name} status={groups[name]} onNear={() => onNeed(name)} label={LAZY_LABEL[name]} quiet={quiet}>
+        {sections[name]}
+      </LazyGroup>
+    );
+  };
+
   return (
     <div className="mx-auto w-full max-w-[2200px] flex-1 px-1 pb-8 sm:px-2">
       <HeroFrame
@@ -1500,7 +1533,12 @@ function RoleWorkspaceView({
             placeholder={audience === 'student' ? 'Ask about your learning, homework or progress…' : audience === 'teacher' ? 'Ask about your classes, students or pending work…' : undefined}
           />
 
-          {!isBoard && prefs.isVisible('panel.focus') && (
+          {/* Priorities and intelligence need a second request; until it lands, a placeholder stops "nothing urgent" being claimed too early. */}
+          {!focusReady && <div aria-busy="true" aria-label="Loading priorities"><PanelsSkeleton height="h-44" /></div>}
+          {groups.top === 'error' && <DashboardError message="We couldn't load the headline figures." onRetry={() => onNeed('top')} />}
+          {groups.focus === 'error' && <DashboardError message="We couldn't load your priorities and insights." onRetry={() => onNeed('focus')} />}
+
+          {focusReady && !isBoard && prefs.isVisible('panel.focus') && (
             <div className="grid items-stretch gap-4 [grid-template-columns:repeat(auto-fit,minmax(min(100%,22rem),1fr))]">
               <PrioritiesCard urgent={urgent} action={action} />
               {w.progress && <ProgressCard items={w.progress} attendanceTarget={target} />}
@@ -1539,22 +1577,23 @@ function RoleWorkspaceView({
               {detailOpen && (
                 <div className="mt-4 space-y-5">
                   {glanceItems.length > 0 && <>{<StatStrip items={glanceItems} />}{stackFor('glance')}</>}
-                  {sections.work}
-                  {sections.performance}
-                  {sections.history}
+                  {show('work')}
+                  {show('performance')}
+                  {show('history')}
                 </div>
               )}
             </section>
           ) : (
             <>
               {glanceItems.length > 0 && <>{<StatStrip items={glanceItems} />}{stackFor('glance')}</>}
-              {sequence.map((name) => sections[name])}
+              {focusReady && sequence.map((name) => show(name))}
             </>
           )}
 
           {extra && (
             <SectionBlock id="my-learning" icon={Compass} title="My learning path" subtitle="Your adaptive learning, chapter by chapter">
-              {extra}
+              {/* The learning path fetches its own data, so it starts only when the user gets near it. */}
+              <LazyMount>{extra}</LazyMount>
             </SectionBlock>
           )}
 
@@ -1568,60 +1607,120 @@ function RoleWorkspaceView({
 export default function RoleWorkspaceDashboard({ renderExtra }: { renderExtra?: (role: string) => React.ReactNode } = {}) {
   const { user, logout } = useAuth();
   const [data, setData] = useState<RoleWorkspaceSummary | null>(null);
+  const [groups, setGroups] = useState<GroupStatuses>(IDLE_GROUPS);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [loadedAt, setLoadedAt] = useState<Date | null>(null);
-  const [period, setPeriod] = useState<WorkspacePeriod>('today');
-  const [standardId, setStandardId] = useState(0);
 
-  const load = useCallback(
-    (mode: 'initial' | 'refresh' = 'initial', nextPeriod: WorkspacePeriod = period, nextStandard: number = standardId) => {
-      if (mode === 'initial') setLoading(true);
-      else setRefreshing(true);
-      setError(null);
-      fetchRoleWorkspace(getDashboardSession(), undefined, nextPeriod, nextStandard)
-        .then((payload) => {
-          setData(payload);
-          setLoadedAt(new Date());
-        })
-        .catch((err: Error) => {
-          // The stored session is gone/invalid — "Try again" would hit the same empty session.
-          if (err instanceof DashboardAuthError) {
-            setError('Your session has expired. Signing you out...');
-            logout();
-            return;
-          }
-          setError(friendlyError(err, "We couldn't load the dashboard. Please try again."));
-        })
-        .finally(() => {
-          setLoading(false);
-          setRefreshing(false);
-        });
-    },
-    [logout, period, standardId],
-  );
+  // Staged loading (see workspace-groups.ts). These are read inside event handlers and replies, never during render.
+  const query = useRef<{ period: WorkspacePeriod; standardId: number }>({ period: 'today', standardId: 0 });
+  /** Bumped whenever the question changes (new period, class, refresh) or the page goes away, so a late reply to an old question is dropped. */
+  const generation = useRef(0);
+  const controller = useRef<AbortController | null>(null);
+  const inflight = useRef<Partial<Record<WidgetGroup, Promise<void>>>>({});
+  /** Lazy parts the user has scrolled to; they are fetched again on refresh. */
+  const asked = useRef<Set<WidgetGroup>>(new Set());
+  const widgets = useRef<RoleWorkspaceWidgets>({});
+
+  const fetchGroup = useCallback((group: WidgetGroup): Promise<void> => {
+    const mine = generation.current;
+    const { period, standardId } = query.current;
+    // A part already on screen keeps showing while it is fetched again, instead of dropping back to a placeholder.
+    setGroups((g) => (g[group] === 'done' ? g : { ...g, [group]: 'loading' }));
+    return fetchRoleWorkspace(getDashboardSession(), controller.current?.signal, period, standardId, WORKSPACE_GROUPS[group])
+      .then((payload) => {
+        if (mine !== generation.current) return;
+        widgets.current = { ...widgets.current, ...payload.widgets };
+        setData({ ...payload, widgets: widgets.current });
+        if (group === 'top') setLoadedAt(new Date());
+        setLoading(false);
+        setGroups((g) => ({ ...g, [group]: 'done' }));
+      })
+      .catch((err: Error) => {
+        if (mine !== generation.current) return;
+        delete inflight.current[group]; // so asking for it again tries again
+        setLoading(false);
+        // The stored session is gone/invalid — "Try again" would hit the same empty session.
+        if (err instanceof DashboardAuthError) {
+          setError('Your session has expired. Signing you out...');
+          logout();
+          return;
+        }
+        setError(friendlyError(err, "We couldn't load the dashboard. Please try again."));
+        setGroups((g) => ({ ...g, [group]: 'error' }));
+      });
+  }, [logout]);
+
+  /** Fetch one part of the page, once; asking again while it is running or done returns the same job. */
+  const requestGroup = useCallback((group: WidgetGroup): Promise<void> => {
+    const running = inflight.current[group];
+    if (running) return running;
+    asked.current.add(group);
+    const job = fetchGroup(group);
+    inflight.current[group] = job;
+    return job;
+  }, [fetchGroup]);
+
+  /** Every lazy part, for CSV and print. Resolves with all the figures gathered so far. */
+  const requestAll = useCallback(async () => {
+    await Promise.all(LAZY_GROUPS.map((g) => requestGroup(g)));
+    return widgets.current;
+  }, [requestGroup]);
+
+  const load = useCallback((mode: 'initial' | 'refresh' = 'initial', nextPeriod: WorkspacePeriod = query.current.period, nextStandard: number = query.current.standardId) => {
+    generation.current += 1;
+    const mine = generation.current;
+    controller.current?.abort();
+    controller.current = new AbortController();
+    query.current = { period: nextPeriod, standardId: nextStandard };
+    if (mode === 'initial') {
+      setLoading(true);
+      asked.current = new Set();
+      widgets.current = {};
+      setGroups(IDLE_GROUPS);
+    } else {
+      setRefreshing(true);
+    }
+    setError(null);
+    inflight.current = {};
+    // The headline figures and the priorities are fetched at once, in parallel, so the first does not wait for the second.
+    // Parts the user has already scrolled to are fetched again too, so everything on screen follows the new period or class.
+    const wanted: WidgetGroup[] = ['top', 'focus', ...LAZY_GROUPS.filter((g) => asked.current.has(g))];
+    const jobs = wanted.map((g) => {
+      const job = fetchGroup(g);
+      inflight.current[g] = job;
+      return job;
+    });
+    void Promise.all(jobs).finally(() => {
+      if (mine === generation.current) setRefreshing(false);
+    });
+  }, [fetchGroup]);
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
     load('initial', 'today', 0);
+    const live = controller;
+    const stamp = generation;
+    return () => {
+      stamp.current += 1; // anything still on its way is for a page that is gone
+      live.current?.abort();
+    };
     // Only on mount; later changes go through changePeriod / the refresh button.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const changePeriod = (p: WorkspacePeriod) => {
-    setPeriod(p);
-    load('refresh', p, standardId);
-  };
-
-  const changeFilter = (id: number) => {
-    setStandardId(id);
-    load('refresh', period, id);
-  };
+  const changePeriod = (p: WorkspacePeriod) => load('refresh', p, query.current.standardId);
+  const changeFilter = (id: number) => load('refresh', query.current.period, id);
 
   if (data) {
     // key=role: a different role (e.g. after switching profile) remounts and re-reads its own saved layout.
-    return <RoleWorkspaceView key={data.role} data={data} loadedAt={loadedAt} refreshing={refreshing} onRefresh={() => load('refresh')} onPeriod={changePeriod} onFilter={changeFilter} extra={renderExtra?.(data.role)} />;
+    return (
+      <RoleWorkspaceView
+        key={data.role} data={data} groups={groups} onNeed={requestGroup} onNeedAll={requestAll}
+        loadedAt={loadedAt} refreshing={refreshing} onRefresh={() => load('refresh')} onPeriod={changePeriod} onFilter={changeFilter} extra={renderExtra?.(data.role)}
+      />
+    );
   }
 
   const firstName = (user?.name || '').trim().split(/\s+/)[0];

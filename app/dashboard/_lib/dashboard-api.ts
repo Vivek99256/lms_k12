@@ -370,8 +370,14 @@ export type RoleWorkspaceSummary = ApiStatusPayload & {
 
 export type WorkspacePeriod = 'today' | 'week' | 'month' | 'year';
 
-export function fetchRoleWorkspace(session: DashboardSession, signal?: AbortSignal, period: WorkspacePeriod = 'today', standardId = 0) {
-  return postDashboardDirect<RoleWorkspaceSummary>('/api/role-workspace/summary', session, signal, { period, standard_id: String(standardId) });
+/**
+ * `only` asks for a subset of widgets (the server narrows it to what the role may have); leave it out for all of them.
+ * Role, flags and the class list come back every time, so any one reply is enough to draw the page.
+ */
+export function fetchRoleWorkspace(session: DashboardSession, signal?: AbortSignal, period: WorkspacePeriod = 'today', standardId = 0, only?: readonly string[]) {
+  return postDashboardDirect<RoleWorkspaceSummary>('/api/role-workspace/summary', session, signal, {
+    period, standard_id: String(standardId), ...(only && only.length > 0 ? { only: [...only] } : {}),
+  });
 }
 
 /** Collected vs outstanding and payment modes. Refused by the server for roles without fee access. */
