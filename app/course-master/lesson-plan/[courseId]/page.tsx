@@ -57,7 +57,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Textarea } from '@/components/ui/textarea';
 import { API_BASE_URL } from '@/app/components/utils/api_url';
 import { cn } from '@/lib/utils';
-import { getRequestContext, getSyear } from '../../page';
+import { getRequestContext, getSyear } from '../../request-context';
 import {
   extractTeachingMethodologies,
   fetchSemanticIntelligenceResult,

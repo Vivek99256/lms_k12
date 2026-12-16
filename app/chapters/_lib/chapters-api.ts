@@ -6,7 +6,7 @@ import {
   type Chapter,
   type ChapterContentAsset,
 } from '@/app/course-master/data/chapters';
-import { getRequestContext } from '@/app/course-master/page';
+import { getRequestContext } from '@/app/course-master/request-context';
 
 export type { Chapter };
 

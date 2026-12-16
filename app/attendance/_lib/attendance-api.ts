@@ -25,7 +25,7 @@ import {
   readString,
   type SessionContext,
 } from '@/lib/erp-client';
-import { getRequestContext } from '@/app/course-master/page';
+import { getRequestContext } from '@/app/course-master/request-context';
 
 export { buildSessionContext };
 export type { SessionContext };
