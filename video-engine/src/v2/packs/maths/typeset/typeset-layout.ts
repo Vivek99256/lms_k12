@@ -221,7 +221,7 @@ class Setter {
         const l = this.node(n.left, S), r = this.node(n.right, S);
         const leftSlot = n.left.type === 'var' && this.slots[n.left.name]?.kind === 'currency';
         const rightSlot = n.right.type === 'var' ? this.slots[n.right.name] : undefined;
-        const gap = leftSlot ? 0.02 * S : rightSlot ? (rightSlot.text === '°' ? 0 : 0.2 * S) : n.right.type === 'group' ? 0.05 * S : n.right.type === 'var' ? 0.03 * S : 0.06 * S;
+        const gap = leftSlot ? 0.02 * S : rightSlot ? (rightSlot.text === '°' ? 0 : rightSlot.kind === 'tuple' ? 0.03 * S : 0.2 * S) : n.right.type === 'group' ? 0.05 * S : n.right.type === 'var' ? 0.03 * S : 0.06 * S;
         return cat([l, gap, r]);
       }
       case 'add': case 'sub': case 'rel': case 'chain': return this.ops(this.flatten(n), S, false);

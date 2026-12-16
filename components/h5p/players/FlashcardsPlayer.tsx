@@ -2,7 +2,7 @@
 
 import { useMemo } from 'react';
 
-import { FlashcardsPlayer as FlashcardDeck } from '@/app/h5p/h5p_flashacard/[id]/page';
+import { FlashcardsPlayer as FlashcardDeck } from '@/app/h5p/h5p_flashacard/[id]/player';
 import type { H5pFlashcard } from '@/app/h5p/data/h5p';
 import { buildFor, NotPlayable, scopeOfQuestion } from './shared';
 import type { PlayerProps } from './types';

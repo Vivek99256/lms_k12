@@ -7,7 +7,11 @@
  * (type a name, pick the real node), since there is no other way to name a
  * specific Neo4j record from the UI. `findKnowledgeGraphPath` always derives
  * tenant scope server-side; this component only ever sends the two nodes'
- * label+id and the optional depth/relationship-type filters.
+ * label+id. The underlying API also accepts `maxDepth`/`relationshipTypes`
+ * filters (see `findKnowledgeGraphPath` in `lib/intelligence/client.ts`),
+ * but this component has no UI state or controls for them and does not pass
+ * them through — depth/relationship-type filtering is not currently
+ * available from this path-finder.
  */
 
 import { useState } from 'react';

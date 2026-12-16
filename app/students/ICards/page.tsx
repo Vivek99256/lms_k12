@@ -33,7 +33,7 @@ const EMPTY_STUDENT: StudentPreview = {
   initials: "",
 };
 
-export const IdCardsContent: React.FC<IdCardsContentProps> = ({
+const IdCardsContent: React.FC<IdCardsContentProps> = ({
   onGenerateStudentCards,
   onGenerateStaffCards,
   onBulkPrintCards,
@@ -305,4 +305,6 @@ export const IdCardsContent: React.FC<IdCardsContentProps> = ({
   );
 };
 
-export default IdCardsContent;
+export default function IdCardsPage() {
+  return <IdCardsContent />;
+}

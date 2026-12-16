@@ -51,6 +51,7 @@ export type ConceptCardData = {
   dependents: CoherenceEdge[];
   labelOf: (id: string) => string;
   busy: boolean;
+  /** Re-centre the map on `id`, making it the new root. */
   onMapConcept: (id: string) => void;
   onCollapse: () => void;
   onApprove: (edge: CoherenceEdge) => void;
@@ -294,11 +295,11 @@ export function ExpandedBody({ data: d }: { data: ConceptCardData }) {
     <div className="flex h-full min-h-0 flex-1 flex-col">
       <div className="nowheel nodrag min-h-0 flex-1 overflow-y-auto">
         {/* Header with Title and Action buttons */}
-        <div className="grid grid-cols-[1fr_auto] items-start gap-3 border-b border-slate-100 bg-slate-50/50 px-5 py-4">
+        <div className="grid grid-cols-[1fr_auto] items-start gap-2 border-b border-slate-100 bg-slate-50/50 px-3.5 py-2.5">
           <div className="min-w-0">
             {node.isRoot ? (
-              <span className="inline-flex items-center gap-1 rounded-full bg-emerald-600 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-white shadow-2xs mb-1.5">
-                <Sparkles size={10} strokeWidth={2.4} aria-hidden />
+              <span className="inline-flex items-center gap-1 rounded-full bg-emerald-600 px-2 py-0.5 text-[9px] font-bold uppercase tracking-wider text-white shadow-2xs mb-1">
+                <Sparkles size={9} strokeWidth={2.4} aria-hidden />
                 <span>Current Focus</span>
               </span>
             ) : ancestry ? (
@@ -307,12 +308,12 @@ export function ExpandedBody({ data: d }: { data: ConceptCardData }) {
               </Badge>
             ) : null}
 
-            <h3 className="mt-1 text-[20px] font-bold leading-snug tracking-tight text-slate-900">
+            <h3 className="mt-0.5 text-[15px] font-bold leading-snug tracking-tight text-slate-900 line-clamp-2">
               {node.label}
             </h3>
           </div>
 
-          <div className="col-start-2 flex shrink-0 items-center gap-2 self-start justify-self-end">
+          <div className="col-start-2 flex shrink-0 items-center gap-1.5 self-start justify-self-end">
             {!node.isRoot && (
               <button
                 type="button"
@@ -320,11 +321,11 @@ export function ExpandedBody({ data: d }: { data: ConceptCardData }) {
                   event.stopPropagation();
                   d.onMapConcept(node.id);
                 }}
-                className="nodrag nopan inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-[12px] font-semibold text-white shadow-sm transition-all duration-150 hover:brightness-110 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2"
+                className="nodrag nopan inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] font-semibold text-white shadow-sm transition-all duration-150 hover:brightness-110 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2"
                 style={{ backgroundColor: ACCENT }}
               >
-                <Network size={13} strokeWidth={2.2} aria-hidden />
-                <span>Map this concept</span>
+                <Network size={12} strokeWidth={2.2} aria-hidden />
+                <span>Map this</span>
               </button>
             )}
 
@@ -334,25 +335,25 @@ export function ExpandedBody({ data: d }: { data: ConceptCardData }) {
                 event.stopPropagation();
                 d.onCollapse();
               }}
-              className="nodrag nopan flex h-8 w-8 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-500 shadow-sm transition-colors hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400"
+              className="nodrag nopan flex h-7 w-7 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-500 shadow-sm transition-colors hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400"
               aria-label="Close this concept"
               title="Close"
             >
-              <Minimize2 size={15} strokeWidth={2.2} />
+              <Minimize2 size={13} strokeWidth={2.2} />
             </button>
           </div>
         </div>
 
         {/* Status flags */}
         {(node.off_map || node.on_cycle || node.onBothSides) && (
-          <div className="flex flex-wrap items-center gap-1.5 px-5 pt-3">
+          <div className="flex flex-wrap items-center gap-1.5 px-3.5 pt-2">
             {node.off_map && <OtherGradeChip />}
             {(node.on_cycle || node.onBothSides) && <LoopChip />}
           </div>
         )}
 
         {description && (
-          <p className="px-5 pt-3 text-[13.5px] leading-relaxed text-slate-600">{description}</p>
+          <p className="px-3.5 pt-2 text-[12px] leading-snug text-slate-600 line-clamp-3">{description}</p>
         )}
 
         {/* Concept Intelligence */}
@@ -377,9 +378,9 @@ export function ExpandedBody({ data: d }: { data: ConceptCardData }) {
         />
       </div>
 
-      <div className="shrink-0 border-t border-slate-100 bg-slate-50/80 px-5 py-2.5 text-[11px] text-slate-500 flex items-center justify-between">
-        <span>Drag right handle onto another card to link as prerequisite.</span>
-        <span className="font-semibold text-emerald-700">Click &apos;Map this concept&apos; to re-center</span>
+      <div className="shrink-0 border-t border-slate-100 bg-slate-50/80 px-3.5 py-1.5 text-[10px] text-slate-500 flex items-center justify-between gap-2">
+        <span className="truncate">Drag the right handle onto another card to link it.</span>
+        <span className="shrink-0 font-semibold text-emerald-700">Click &apos;Map this&apos; to re-center</span>
       </div>
     </div>
   );
@@ -403,18 +404,18 @@ export function EdgeGroup({
   data: ConceptCardData;
 }) {
   return (
-    <section className="border-t border-slate-100 px-5 py-3.5">
-      <h4 className="text-[11.5px] font-bold uppercase tracking-wider text-slate-600 flex items-center gap-1.5">
+    <section className="border-t border-slate-100 px-3.5 py-2.5">
+      <h4 className="text-[10.5px] font-bold uppercase tracking-wider text-slate-600 flex items-center gap-1.5">
         <span>{heading}</span>
-        <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-semibold text-slate-600">
+        <span className="rounded-full bg-slate-100 px-1.5 py-0.5 text-[9.5px] font-semibold text-slate-600">
           {edges.length}
         </span>
       </h4>
 
       {edges.length === 0 ? (
-        <p className="mt-2 text-[12.5px] text-slate-400 italic">{empty}</p>
+        <p className="mt-1.5 text-[11.5px] text-slate-400 italic">{empty}</p>
       ) : (
-        <ul className="mt-2.5 space-y-2">
+        <ul className="mt-2 space-y-1.5">
           {edges.map((edge) => {
             const other = otherEnd(edge);
             const suggested = edge.status !== 'approved';
@@ -423,7 +424,7 @@ export function EdgeGroup({
             return (
               <li
                 key={edge.id}
-                className="rounded-xl border border-slate-200/90 bg-slate-50/70 p-2.5 transition-all duration-150 hover:bg-white hover:border-slate-300 hover:shadow-xs"
+                className="rounded-lg border border-slate-200/90 bg-slate-50/70 p-2 transition-all duration-150 hover:bg-white hover:border-slate-300 hover:shadow-xs"
               >
                 <div className="flex items-center justify-between gap-2">
                   <button
@@ -432,7 +433,7 @@ export function EdgeGroup({
                       event.stopPropagation();
                       d.onMapConcept(other);
                     }}
-                    className="nodrag nopan text-left text-[13px] font-bold leading-snug text-slate-800 transition-colors hover:text-[#059669] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400"
+                    className="nodrag nopan text-left text-[12px] font-bold leading-snug text-slate-800 transition-colors hover:text-[#059669] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400"
                   >
                     {d.labelOf(other)}
                   </button>
@@ -443,14 +444,14 @@ export function EdgeGroup({
                       event.stopPropagation();
                       d.onMapConcept(other);
                     }}
-                    className="nodrag nopan inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2 py-0.5 text-[10.5px] font-medium text-slate-600 shadow-2xs hover:bg-slate-50 hover:text-emerald-700"
+                    className="nodrag nopan inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-1.5 py-0.5 text-[10px] font-medium text-slate-600 shadow-2xs hover:bg-slate-50 hover:text-emerald-700"
                   >
                     <span>Jump</span>
-                    <ArrowRight size={10} />
+                    <ArrowRight size={9} />
                   </button>
                 </div>
 
-                <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+                <div className="mt-1 flex flex-wrap items-center gap-1">
                   <Badge tone={suggested ? 'amber' : edge.source_table === 'expert' ? 'neutral' : 'emerald'}>
                     {suggested
                       ? `Suggested by ${edge.tagged_by}`
@@ -464,13 +465,13 @@ export function EdgeGroup({
                 </div>
 
                 {edge.note && (
-                  <p className="mt-1.5 text-[11.5px] leading-snug text-slate-500 bg-white/70 p-1.5 rounded-lg border border-slate-100">
+                  <p className="mt-1 text-[11px] leading-snug text-slate-500 bg-white/70 p-1.5 rounded-lg border border-slate-100">
                     {edge.note}
                   </p>
                 )}
 
                 {reviewable && (
-                  <div className="mt-2 flex items-center gap-1.5 pt-1.5 border-t border-slate-200/60">
+                  <div className="mt-1.5 flex items-center gap-1.5 pt-1.5 border-t border-slate-200/60">
                     {suggested && (
                       <ActionButton onClick={() => d.onApprove(edge)} disabled={d.busy} tone="approve">
                         <Check size={12} strokeWidth={2.4} aria-hidden />

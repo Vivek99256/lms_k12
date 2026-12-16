@@ -54,6 +54,12 @@ export default function ConditionalApp({ children }: { children: React.ReactNode
     return <>{children}</>;
   }
 
+  // Creating an institute happens before any account exists, so sign-up is reachable signed out. An already
+  // signed-in user falls through to the shell, so they never see it.
+  if (!isAuthenticated && pathname === '/signup') {
+    return <>{children}</>;
+  }
+
   if (!isAuthenticated) {
     return <LoginPage />;
   }

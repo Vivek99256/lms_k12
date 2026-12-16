@@ -24,6 +24,7 @@ import { sanitizeHtml } from '@/lib/security/sanitize-html';
 
 type Row = {
   studentName: string;
+  pendingFees: string;
   enrollmentNo: string;
   mobile: string;
   standardDivision: string;
@@ -43,6 +44,7 @@ function parseRows(payload: Record<string, unknown>): Row[] {
     const record = asRecord(item);
     return {
       studentName: readString(record.student_name),
+      pendingFees: readString(record.pending_fees),
       enrollmentNo: readString(record.enrollment_no),
       mobile: readString(record.mobile),
       standardDivision: [readString(record.standard), readString(record.division)].filter(Boolean).join(' / '),
@@ -211,7 +213,7 @@ export default function IssueOverdueReportPage() {
               <TableHeader>
                 <TableRow className="bg-slate-100 hover:bg-slate-100">
                   <TableHead>No.</TableHead>
-                  <TableHead>Student name</TableHead>
+                  <TableHead>Student name (Pending Fees)</TableHead>
                   <TableHead>GR no.</TableHead>
                   <TableHead>Mobile</TableHead>
                   <TableHead>Std / Div</TableHead>
@@ -227,7 +229,7 @@ export default function IssueOverdueReportPage() {
                   filteredRows.map((row, index) => (
                     <TableRow key={`${row.itemCode}-${index}`} className="odd:bg-white even:bg-slate-50/60">
                       <TableCell>{index + 1}</TableCell>
-                      <TableCell>{row.studentName || '-'}</TableCell>
+                      <TableCell>{row.studentName || '-'} {row.pendingFees ? `(${row.pendingFees})` : ''}</TableCell>
                       <TableCell>{row.enrollmentNo || '-'}</TableCell>
                       <TableCell>{row.mobile || '-'}</TableCell>
                       <TableCell>{row.standardDivision || '-'}</TableCell>

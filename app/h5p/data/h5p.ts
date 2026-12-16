@@ -2,7 +2,7 @@ import { API_BASE_URL } from '@/app/components/utils/api_url';
 import type { DragDropImageFit } from '@/lib/h5p/drag-drop-canvas';
 import type { TextActivityType } from '@/lib/h5p/text-activity-markup';
 import type { ScenarioBlockData, WirePoint } from '@/lib/h5p/scenario-hotspots';
-import { getRequestContext, getSyear } from '@/app/course-master/page';
+import { getRequestContext, getSyear } from '@/app/course-master/request-context';
 
 /**
  * H5P content module data layer.

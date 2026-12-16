@@ -1,4 +1,4 @@
-import { resolveAiBaseUrl } from "@/app/components/utils/api_url";
+import { API_BASE_URL, resolveAiBaseUrl } from "@/app/components/utils/api_url";
 import type { AiEnvelope, GenerationOutcome, GraphNodeRecord } from "./types";
 
 /**
@@ -263,6 +263,33 @@ export interface WorkspaceReport {
 
 function normalizeBaseUrl(baseUrl?: string | null) {
   return resolveAiBaseUrl(baseUrl);
+}
+
+/**
+ * Where a plain PAL REST call (`/api/pal/*`) should go — deliberately NOT
+ * `resolveAiBaseUrl()`. That resolver's `NEXT_PUBLIC_AI_BASE_URL` override
+ * exists only for the AI/MCP/twelve-stage-lifecycle surface under
+ * `/api/ai/*` (see its own docblock: "those can legitimately be two
+ * different hosts"), which `/api/pal/shared-context` is not part of — it is
+ * served by the same Laravel app as the rest of the ERP. Routing it through
+ * the AI-specific override in a split deployment would send it to a host
+ * that does not serve `/api/pal/*` at all. This mirrors the same
+ * local-dev-detection / session-host / fixed-fallback shape, minus that one
+ * AI-specific override.
+ */
+function normalizePalBaseUrl(sessionBaseUrl?: string | null): string {
+  const trimmed = (sessionBaseUrl || "").trim().replace(/\/$/, "");
+
+  if (typeof window !== "undefined") {
+    const isLocal =
+      window.location.hostname === "localhost" || window.location.hostname === "127.0.0.1";
+
+    if (isLocal) {
+      return trimmed || API_BASE_URL || "http://127.0.0.1:8000";
+    }
+  }
+
+  return trimmed || API_BASE_URL;
 }
 
 async function post<T>(
@@ -575,4 +602,121 @@ export function fetchFlowState(
   input: { route: string; entity_type?: string | null; entity_id?: string | number | null }
 ) {
   return post<{ flow: FlowState }>(session, '/flow', input);
+}
+
+// ---- Shared Context (K-12 production-integration gate, Phase 4) -----------
+
+/**
+ * Per-reference knowledge-graph provenance, per
+ * docs/context-graph/SHARED_CONTEXT_CONTRACT_V1.md §2 — never a single
+ * aggregate field pretending every reference shares one provenance.
+ */
+export interface SharedContextKnowledgeRef {
+  entity_type: string;
+  id: number | string;
+  tenant_id: number;
+  source: 'neo4j_live' | 'sql_projection' | 'not_synced' | 'graph_unavailable';
+  verified: boolean;
+}
+
+/**
+ * The backend's own server-resolved Shared Context Object, for DISPLAY ONLY
+ * (see the trust-boundary note on `fetchSharedContext` below). Field names
+ * and nullability mirror `docs/context-graph/SHARED_CONTEXT_CONTRACT_V1.md`
+ * (K-12's snake_case wire shape) exactly.
+ */
+export interface SharedContextPayload {
+  context_schema_version: number;
+  tenant_id: number;
+  user_id: number;
+  session_id: string | null;
+  task_id: string | null;
+  intent_hint: string | null;
+  role: string;
+  role_category: string | null;
+  module: string | null;
+  authorization_scope: string[];
+  entity_type: string | null;
+  entity_id: number | string | null;
+  knowledge_refs: SharedContextKnowledgeRef[];
+  /** Aggregate, advisory only — see SHARED_CONTEXT_CONTRACT_V1.md §2. Never a verification signal. */
+  knowledge_graph_source: 'neo4j_live' | 'sql_projection' | 'not_synced' | 'graph_unavailable' | 'mixed' | null;
+  relevant_concepts: Array<{ id: number | string; name: string | null }> | null;
+  prerequisites: Array<{ id: number | string; name: string | null }> | null;
+  situation: string | null;
+  decision_id: string | null;
+  decision_type: string | null;
+  evidence_refs: Array<Record<string, unknown>>;
+  confidence: number | null;
+  explanation: string | null;
+  trace_id: string;
+  assembly_timestamp: string;
+  access_control_result: string;
+}
+
+/**
+ * `GET /api/pal/shared-context/{entityType?}/{entityId?}`.
+ *
+ * TRUST BOUNDARY — critical: the object this returns is for DISPLAY ONLY
+ * (e.g. a role badge, a "N of M knowledge references verified" indicator) in
+ * whatever UI already renders workspace-context-derived info. It must NEVER
+ * be sent back to any backend endpoint as a parameter — no code here, and no
+ * code consuming this function's result, should add a request parameter
+ * that would let a frontend-supplied role/tenant/permission value be read as
+ * trusted by any backend endpoint. The real PAL/agent/chat requests continue
+ * to resolve their OWN context server-side, independently, exactly as
+ * today — this fetch does not feed into them.
+ *
+ * Deliberately does NOT throw on failure, unlike `fetchWorkspaceContext`
+ * above: a rejection (`unauthorized`/`ambiguous_scope`/`not_found` — all
+ * normal, expected outcomes for a display-only, often-entity-less read) or a
+ * transport error resolves to `null` instead, so a caller sharing the
+ * workspace hook's own loading/error state machine (see
+ * `hooks/use-ai-workspace.ts`) can never have THIS call's failure blank out
+ * the real workspace context that already loaded successfully.
+ */
+export async function fetchSharedContext(
+  session: WorkspaceSession,
+  entityType?: string | null,
+  entityId?: string | number | null
+): Promise<SharedContextPayload | null> {
+  try {
+    const baseUrl = normalizePalBaseUrl(session.baseUrl);
+
+    if (!baseUrl) {
+      return null;
+    }
+
+    const segments = [baseUrl, "api", "pal", "shared-context"];
+    const hasEntityType = entityType != null && `${entityType}`.trim() !== "";
+    const hasEntityId = entityId != null && `${entityId}`.trim() !== "";
+
+    if (hasEntityType) {
+      segments.push(encodeURIComponent(String(entityType)));
+
+      if (hasEntityId) {
+        segments.push(encodeURIComponent(String(entityId)));
+      }
+    }
+
+    const response = await fetch(segments.join("/"), {
+      method: "GET",
+      cache: "no-store",
+      headers: {
+        Accept: "application/json",
+        ...(session.token ? { Authorization: `Bearer ${session.token}` } : {}),
+      },
+    });
+
+    const text = await response.text();
+    const payload = (text.trim() ? JSON.parse(text) : {}) as AiEnvelope<SharedContextPayload>;
+
+    if (!response.ok || payload.success === false) {
+      return null;
+    }
+
+    return (payload.data as SharedContextPayload | undefined) ?? null;
+  } catch {
+    return null;
+  }
 }

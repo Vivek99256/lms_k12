@@ -12,7 +12,9 @@ const box = (o) => [r1(o.x0), r1(o.y0), r1(o.x1), r1(o.y1)];
 const overlapX = (a, b) => Math.max(0, Math.min(a[2], b[2]) - Math.max(a[0], b[0])) / Math.max(1, Math.min(a[2] - a[0], b[2] - b[0]));
 
 export class SizeStats {
-  constructor() { this.hist = new Map(); }
+  constructor(seed) { this.hist = new Map(seed || []); }
+  /** the histogram as [size, characters] pairs, to carry into the next page-range run */
+  export() { return [...this.hist.entries()]; }
   add(items) { for (const i of items) if (!i.space) { const k = Math.round(i.size * 2) / 2; this.hist.set(k, (this.hist.get(k) || 0) + i.text.length); } }
   body() {
     let total = 0; for (const v of this.hist.values()) total += v;

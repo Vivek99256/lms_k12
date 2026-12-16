@@ -1,4 +1,4 @@
-import { DiagnosticScoreSummary } from '@/app/pal/diagnostic/chapter/[chapterId]/page';
+import { DiagnosticScoreSummary } from '@/app/pal/diagnostic/chapter/[chapterId]/chapter-content';
 import type { ChapterDiagnosticResult, DiagnosticConceptBreakdown } from '@/app/pal/data/pal-diagnostic';
 
 /**

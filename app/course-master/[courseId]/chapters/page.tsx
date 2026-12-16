@@ -220,7 +220,7 @@ import {
   type StreamPhase,
 } from './GenerationPipeline';
 import { FormatMultiSelect } from './FormatMultiSelect';
-import { getRequestContext, getSyear } from '../../page';
+import { getRequestContext, getSyear } from '../../request-context';
 import { DocumentViewer, type DocumentViewerItem } from '@/components/study-document/DocumentViewer';
 import { pdfFileNameFromTitle } from '@/lib/study-deck/pdf';
 import { documentTarget } from '@/lib/documentUrl';
@@ -228,7 +228,7 @@ import { groupVideos } from '@/lib/videoGroups';
 import { getChapterKeyConcepts } from '../../data/chapterKeyConcepts';
 import type { ChapterKeyConceptGroup } from '../../data/chapterKeyConcepts';
 import { useCurriculumMeta } from '../../data/curriculum';
-import type { Chapter } from '../../data/chapters';
+import type { Chapter, ChapterConcept } from '../../data/chapters';
 import type { LmsSubject } from '../../data/lmsCourses';
 import { GeneratePresentationDrawer } from './sideDrawer';
 import { persistPalConceptContext } from '@/app/pal/_components/PalContextBootstrap';
@@ -475,8 +475,8 @@ function asOptionalNumber(value: unknown): number | undefined {
   return Number.isFinite(numeric) ? numeric : undefined;
 }
 
-function getConceptIntelligence(chapter: Chapter, conceptTitle: string): ConceptIntelligenceDetails {
-  const intel = getConceptIntelligenceData(chapter, conceptTitle);
+function getConceptIntelligence(chapter: Chapter, conceptTitle: string, conceptId?: string): ConceptIntelligenceDetails {
+  const intel = getConceptIntelligenceData(chapter, conceptTitle, conceptId);
 
   const abilitiesForConcept = intel.abilities.filter(
     (ability) => !ability.concept_name || ability.concept_name === conceptTitle
@@ -489,9 +489,10 @@ function getConceptIntelligence(chapter: Chapter, conceptTitle: string): Concept
     ? `DOK ${asText(dokEntry.level)} â€” Skills & concepts`
     : 'DOK 2 â€” Skills & concepts';
 
-  const conceptDescription = (chapter.concepts ?? []).find(
-    (item) => item.title === conceptTitle
-  )?.description;
+  const conceptDescription = (conceptId
+    ? (chapter.concepts ?? []).find((item) => item.id === conceptId)
+    : undefined)?.description
+    ?? (chapter.concepts ?? []).find((item) => item.title === conceptTitle)?.description;
   const knowledge = Array.from(
     new Set([conceptDescription, ...intel.knowledge].map(asText).filter(Boolean))
   );
@@ -600,24 +601,23 @@ function resolveChapterKeyConcepts(
  * Concept Intelligence and question generation keep addressing a concept exactly
  * the way they did before the topic level was inserted.
  */
-type ChapterTopicRow = TopicGroup<{ title: string; conceptIndex: number }>;
+type ChapterTopicRow = TopicGroup<{ title: string; conceptIndex: number; conceptId: string }>;
 
 /**
  * Split a chapter's concepts across its topics. The rule for when the topic level
  * appears is shared with the student chapter list, so both sections group the same
  * chapter the same way.
  */
-function buildChapterTopicRows(chapter: Chapter, conceptRows: string[]): ChapterTopicRow[] {
-  // The list renders concept titles, so the topic lookup is keyed by title.
-  const topicIdByConcept = new Map<string, string>();
-  for (const concept of chapter.concepts ?? []) {
-    if (concept.topicId) topicIdByConcept.set(concept.title, concept.topicId);
-  }
-
+function buildChapterTopicRows(chapter: Chapter, conceptRows: ChapterConcept[]): ChapterTopicRow[] {
   return groupConceptsByTopic(
     chapter.topics,
-    conceptRows.map((title, conceptIndex) => ({ title, conceptIndex })),
-    (concept) => topicIdByConcept.get(concept.title) ?? null
+    conceptRows.map((concept, conceptIndex) => ({
+      title: concept.title,
+      conceptIndex,
+      conceptId: concept.id,
+      topicId: concept.topicId,
+    })),
+    (concept) => concept.topicId
   );
 }
 
@@ -1094,6 +1094,7 @@ export default function ChapterListPage() {
     chapter: Chapter;
     conceptTitle: string;
     conceptIndex: number;
+    conceptId?: string;
   } | null>(null);
   // The catalogue codes of the formats the teacher picked, in the order picked (empty
   // until they pick). Several formats can be selected at once.
@@ -1791,14 +1792,16 @@ export default function ChapterListPage() {
 
     const details = getConceptIntelligence(
       questionModalChapter,
-      questionModalConcept.conceptTitle
+      questionModalConcept.conceptTitle,
+      questionModalConcept.conceptId
     );
     // getConceptIntelligence() defaults the DOK label to "DOK 2" when nothing was
     // extracted, so read the raw rows instead - an absent ladder has to read as
     // absent here, not as a level the extraction never produced.
     const rawIntel = getConceptIntelligenceData(
       questionModalChapter,
-      questionModalConcept.conceptTitle
+      questionModalConcept.conceptTitle,
+      questionModalConcept.conceptId
     );
     const dokItems = Array.from(
       new Set(
@@ -2666,7 +2669,7 @@ export default function ChapterListPage() {
     setBloomPoints({ ...DEFAULT_BLOOM_POINTS });
   };
 
-  const openGenerateQuestionsModal = (chapter: Chapter, conceptTitle: string, conceptIndex: number) => {
+  const openGenerateQuestionsModal = (chapter: Chapter, conceptTitle: string, conceptIndex: number, conceptId?: string) => {
     // Same lazy fetch Concept Intelligence uses. The generator's grounding panel
     // reads the identical blob the server slices for the prompt, so without this
     // the panel would report "not extracted" for a chapter that simply had not
@@ -2681,6 +2684,7 @@ export default function ChapterListPage() {
       chapter,
       conceptTitle,
       conceptIndex,
+      conceptId,
     });
     setSelectedFormatCodes([]);
     setTotalQuestions('');
@@ -2702,10 +2706,11 @@ export default function ChapterListPage() {
     chapter: Chapter,
     conceptTitle: string,
     conceptIndex: number,
-    displayNumber: number
+    displayNumber: number,
+    conceptId?: string
   ) => (
     <div
-      key={conceptTitle}
+      key={`${conceptIndex}:${conceptTitle}`}
       className="flex flex-col gap-3 py-3.5 lg:flex-row lg:items-center lg:justify-between"
     >
       <div className="flex min-w-0 items-center gap-3">
@@ -2727,7 +2732,7 @@ export default function ChapterListPage() {
         </Button>
         <Button
           type="button"
-          onClick={() => openGenerateQuestionsModal(chapter, conceptTitle, conceptIndex)}
+          onClick={() => openGenerateQuestionsModal(chapter, conceptTitle, conceptIndex, conceptId)}
           title={contentCreationDenied ? CONTENT_CREATE_DENIED_HINT : undefined}
           className="h-9 rounded-xl bg-[#4f46e5] px-4 text-sm font-semibold text-white shadow-[0_8px_18px_rgba(79,70,229,0.2)] hover:bg-[#4338ca] disabled:cursor-not-allowed disabled:opacity-50 disabled:shadow-none"
         >
@@ -2737,6 +2742,46 @@ export default function ChapterListPage() {
       </div>
     </div>
   );
+
+  const renderTopicGroup = (chapter: Chapter, topic: ChapterTopicRow, index: number, depth = 0): React.ReactNode => {
+    const expanded = expandedTopicId === topic.id;
+    return (
+      <div key={topic.id} className={depth > 0 ? 'ml-6 border-l border-slate-200 pl-3' : undefined}>
+        <button
+          type="button"
+          onClick={() => updateExpandedTopic(chapter.id, expanded ? null : topic.id)}
+          className="flex w-full items-center gap-3 py-3.5 text-left"
+        >
+          <ChevronDown
+            size={16}
+            className={cn(
+              'shrink-0 text-slate-500 transition-transform duration-200',
+              !expanded && '-rotate-90'
+            )}
+          />
+          <span className="min-w-0 flex-1">
+            <span className="block truncate text-[15px] font-semibold text-slate-950">
+              {`${index + 1}. ${topic.title}`}
+            </span>
+          </span>
+          <span className="shrink-0 rounded-full bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-600">
+            {topic.totalConcepts} concept{topic.totalConcepts === 1 ? '' : 's'}
+          </span>
+        </button>
+        {expanded && (
+          <div className="divide-y divide-slate-200/60 border-t border-slate-200/60 pl-7">
+            {topic.concepts.map((concept, conceptIndex) =>
+              renderConceptRow(chapter, concept.title, concept.conceptIndex, conceptIndex + 1, concept.conceptId)
+            )}
+            {topic.totalConcepts === 0 && (
+              <p className="py-3.5 text-sm text-slate-500">No concepts are mapped to this topic yet.</p>
+            )}
+            {topic.children.map((child, childIndex) => renderTopicGroup(chapter, child, childIndex, depth + 1))}
+          </div>
+        )}
+      </div>
+    );
+  };
 
   const handleDownloadPdf = (item: ChapterContentItem) => {
     const requestContext = getRequestContext();
@@ -5716,9 +5761,11 @@ export default function ChapterListPage() {
   if (view === 'concept-intelligence') {
     const gradeLabel = getCourseClassroomLabel(course.id, course.classGrade);
     const intelChapter = allChapters.find((chapter) => chapter.id === activeChapterId) ?? null;
-    const conceptRows = intelChapter
-      ? Object.keys(intelChapter.content_categories ?? {}).filter((concept) => concept.trim())
-      : [];
+    const conceptRows = intelChapter?.concepts?.length
+      ? intelChapter.concepts.map((concept) => concept.title)
+      : intelChapter
+        ? Object.keys(intelChapter.content_categories ?? {}).filter((concept) => concept.trim())
+        : [];
     const requestedConceptIndex = Number(searchParams?.get('concept') ?? '0');
     const conceptIndex =
       conceptRows.length > 0
@@ -5731,6 +5778,7 @@ export default function ChapterListPage() {
           )
         : 0;
     const conceptTitle = conceptRows[conceptIndex] ?? '';
+    const conceptId = intelChapter?.concepts?.[conceptIndex]?.id;
 
     const fetchedSemantic = intelChapter ? chapterIntelligence[intelChapter.id] : undefined;
     const chapterForIntel =
@@ -5743,13 +5791,23 @@ export default function ChapterListPage() {
 
     const conceptsList = (fetchedSemantic?.full_intelegance_json?.concepts ??
       []) as ConceptIntelEntry[];
+    // An entry belongs to the concept whose name it carries. The position fallback is only for older generator output whose
+    // names differ slightly, and it never lends another listed concept's entry (or a textbook entry) to this one: a concept
+    // with no intelligence must show none, not its neighbour's.
+    const normName = (v: unknown) => String(v ?? '').trim().toLowerCase();
+    const listedNames = new Set(conceptRows.map(normName));
+    const positional = conceptsList[conceptIndex];
+    const positionalIsFree =
+      positional && !positional.textbook_source && !listedNames.has(normName(positional.concept?.concept_name));
     const rawEntry =
+      conceptsList.find((item) => conceptId && String(item?.concept?.concept_id ?? '') === conceptId) ??
       conceptsList.find((item) => (item?.concept?.concept_name ?? '') === conceptTitle) ??
-      conceptsList[conceptIndex] ??
+      conceptsList.find((item) => normName(item?.concept?.concept_name) === normName(conceptTitle)) ??
+      (positionalIsFree ? positional : null) ??
       null;
 
     const details =
-      chapterForIntel && conceptTitle ? getConceptIntelligence(chapterForIntel, conceptTitle) : null;
+      chapterForIntel && conceptTitle ? getConceptIntelligence(chapterForIntel, conceptTitle, conceptId) : null;
     const detailSections = details
       ? [
           { title: 'Knowledge', icon: BookOpen, items: details.knowledge, kind: 'cards' as const },
@@ -6731,9 +6789,16 @@ export default function ChapterListPage() {
           <div className="space-y-4">
             {filteredChapters.map((chapter) => {
               const isExpanded = expandedChapterId === chapter.id;
-              const chapterConceptRows = Object.keys(chapter.content_categories ?? {}).filter((concept) =>
-                concept.trim()
-              );
+              const chapterConceptRows = chapter.concepts?.length
+                ? chapter.concepts
+                : Object.keys(chapter.content_categories ?? {})
+                    .filter((concept) => concept.trim())
+                    .map((title, index) => ({
+                      id: `legacy-${index}`,
+                      title,
+                      description: '',
+                      topicId: null,
+                    }));
               // Chapter -> topic -> concept. Chapters with no topic_master rows come
               // back with no topic rows and keep listing their concepts directly.
               const chapterTopicRows = buildChapterTopicRows(chapter, chapterConceptRows);
@@ -6845,63 +6910,13 @@ export default function ChapterListPage() {
                     </div>
                   </div>
 
-                  {isExpanded && chapterConceptRows.length > 0 && (
+                  {isExpanded && (chapterConceptRows.length > 0 || chapterTopicRows.length > 0) && (
                     <div className="border-t border-slate-200/80 bg-white px-6">
                       <div className="divide-y divide-slate-200/80">
                         {chapterTopicRows.length > 0
-                          ? chapterTopicRows.map((topic, topicIndex) => {
-                              const isTopicExpanded = expandedTopicId === topic.id;
-
-                              return (
-                                <div key={topic.id}>
-                                  <button
-                                    type="button"
-                                    onClick={() =>
-                                      updateExpandedTopic(chapter.id, isTopicExpanded ? null : topic.id)
-                                    }
-                                    className="flex w-full items-center gap-3 py-3.5 text-left"
-                                  >
-                                    <ChevronDown
-                                      size={16}
-                                      className={cn(
-                                        'shrink-0 text-slate-500 transition-transform duration-200',
-                                        !isTopicExpanded && '-rotate-90'
-                                      )}
-                                    />
-                                    <span className="min-w-0 flex-1">
-                                      <span className="block truncate text-[15px] font-semibold text-slate-950">
-                                        {`${topicIndex + 1}. ${topic.title}`}
-                                      </span>
-                                      
-                                    </span>
-                                    <span className="shrink-0 rounded-full bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-600">
-                                      {topic.concepts.length} concept
-                                      {topic.concepts.length === 1 ? '' : 's'}
-                                    </span>
-                                  </button>
-
-                                  {isTopicExpanded &&
-                                    (topic.concepts.length === 0 ? (
-                                      <p className="border-t border-slate-200/60 py-3.5 pl-7 text-sm text-slate-500">
-                                        No concepts are mapped to this topic yet.
-                                      </p>
-                                    ) : (
-                                      <div className="divide-y divide-slate-200/60 border-t border-slate-200/60 pl-7">
-                                        {topic.concepts.map((concept, index) =>
-                                          renderConceptRow(
-                                            chapter,
-                                            concept.title,
-                                            concept.conceptIndex,
-                                            index + 1
-                                          )
-                                        )}
-                                      </div>
-                                    ))}
-                                </div>
-                              );
-                            })
+                          ? chapterTopicRows.map((topic, topicIndex) => renderTopicGroup(chapter, topic, topicIndex))
                           : chapterConceptRows.map((concept, index) =>
-                              renderConceptRow(chapter, concept, index, index + 1)
+                              renderConceptRow(chapter, concept.title, index, index + 1, concept.id)
                             )}
                       </div>
                     </div>

@@ -102,6 +102,20 @@ export async function digest({modes = MODES, script = 'latin', maxCost = 3, exam
 // ------------------------------------------------------------------------------------------------ check
 
 /**
+ * The narration's sentences exactly as the voice counts them (edu-core's language-aware splitter, the one the voice path uses when it speaks maths), or null
+ * when edu-core is not available next to this engine. EDU_CORE_DIR overrides the sibling folder.
+ */
+let eduCore;
+async function spokenSentences(narration) {
+  try {
+    eduCore ??= await import(pathToFileURL(path.join(process.env.EDU_CORE_DIR || path.resolve(ROOT, '..', 'edu-core'), 'narration', 'prepare.mjs')).href);
+    return eduCore.prepareNarration(narration, {lang: 'en-IN'}).sentences.map((s) => s.display);
+  } catch {
+    return null;
+  }
+}
+
+/**
  * Validate planned scenes.
  * items: [{id, sentences: string[], scene}]. opts: {modes?: allowed modes, maxPanels?: number, script?: string}.
  * Returns [{id, issues: [{path, message, level}]}] in the same order. A scene is renderable when none of its issues has level "error".
@@ -111,11 +125,13 @@ export async function checkScenes(items, opts = {}) {
   const reg = await load('src/v2/registry.ts');
   const allow = new Set(opts.modes ?? MODES);
   const maxPanels = opts.maxPanels ?? 4;
-  return items.map((item) => {
+  return Promise.all(items.map(async (item) => {
     const issues = [];
     const add = (p, message, level = 'error') => issues.push({path: p, message, level});
     const scene = JSON.parse(JSON.stringify(item.scene ?? null));
-    const sentences = Array.isArray(item.sentences) ? item.sentences : [];
+    // The voice splits narration with edu-core ("Quadrant I. To" and "sign of y. Next" stay ONE spoken sentence), so a cue is judged against that count when the narration is given;
+    // the plan's own sentence list is only the fallback when edu-core is not next to this engine.
+    const sentences = (typeof item.narration === 'string' ? await spokenSentences(item.narration) : null) ?? (Array.isArray(item.sentences) ? item.sentences : []);
     if (!isObj(scene)) return {id: item.id, issues: [{path: '(scene)', message: 'must be an object', level: 'error'}]};
     // `say` references: the phrase must really be in the sentence it points at; the engine itself is given the plain sentence reference.
     eachSay(scene, (at, p) => {
@@ -138,7 +154,7 @@ export async function checkScenes(items, opts = {}) {
     });
     if (heavy > 1) add('panels', 'has more than one 3D panel; keep one 3D panel per scene so it stays large and the render stays fast');
     return {id: item.id, issues};
-  });
+  }));
 }
 
 // ------------------------------------------------------------------------------------------------ bind

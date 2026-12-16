@@ -1,26 +1,29 @@
 'use client';
 
 /**
- * AI Orchestration: the central console over every LMS K12 agent. Module-first: overview of modules, a
- * module's agents, then one agent's responsibility, status, dependencies, history and recovery.
+ * Agents by module and Queue & runs are now tabs of the AI system workspace. This address is kept so old links still work, and
+ * carries every query value across (?module, ?agent, ?run, ?view, ?product), turning ?view=queue into the Queue tab.
  */
 
-import { Suspense } from 'react';
+import { Suspense, useEffect } from 'react';
+import { useRouter, useSearchParams } from 'next/navigation';
 
-import { OrchestrationConsole } from './_components/OrchestrationConsole';
+function Forward() {
+  const params = useSearchParams();
+  const router = useRouter();
+  useEffect(() => {
+    const next = new URLSearchParams(params.toString());
+    next.set('tab', next.get('view') === 'queue' ? 'queue' : 'agents');
+    if (next.get('view') === 'queue') next.delete('view');
+    router.replace(`/ai/system?${next.toString()}`);
+  }, [params, router]);
+  return <p className="p-6 text-sm text-muted-foreground">Opening the AI system workspace…</p>;
+}
 
 export default function AiOrchestrationPage() {
   return (
-    <main className="mx-auto w-full max-w-7xl space-y-4 p-4 md:p-6">
-      <header>
-        <h1 className="text-xl font-semibold text-foreground">AI Orchestration</h1>
-        <p className="mt-1 text-sm text-muted-foreground">
-          One console for every AI agent: what each module’s agents are doing, what they depend on, and how the orchestrator keeps them running.
-        </p>
-      </header>
-      <Suspense fallback={<p className="text-sm text-muted-foreground">Loading…</p>}>
-        <OrchestrationConsole />
-      </Suspense>
-    </main>
+    <Suspense fallback={null}>
+      <Forward />
+    </Suspense>
   );
 }

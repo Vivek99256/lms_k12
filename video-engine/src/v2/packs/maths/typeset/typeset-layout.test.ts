@@ -183,3 +183,34 @@ test('a signed fraction keeps its plus or minus outside the stacked fraction', (
   assert.equal(t[0].text, '+');
   assert.deepEqual(t.slice(1).map((x) => x.text), ['3', '4']);
 });
+
+import {checkExpressions, statementsOf} from './typeset.meta.ts';
+test('statementsOf splits only comma/semicolon-joined statements, never numbers or tuples', () => {
+  assert.deepEqual(statementsOf('dx = 6, dy = 8'), ['dx = 6', 'dy = 8']);
+  assert.deepEqual(statementsOf('x = 1; y = 2'), ['x = 1', 'y = 2']);
+  assert.deepEqual(statementsOf('1,00,000 = 100000'), ['1,00,000 = 100000']);
+  assert.deepEqual(statementsOf('(3, -2) = P'), ['(3, -2) = P']);
+  assert.deepEqual(statementsOf('3/4 + 1/2'), ['3/4 + 1/2']);
+});
+test('an unreadable line of several statements is still an error, with the fix named', () => {
+  const [issue] = checkExpressions(['dx = 6, dy = 8'], 'panels[1].params.lines[0].math');
+  assert.equal(issue.level, 'error');
+  assert.match(issue.message, /2 separate statements; give each its own line/);
+  assert.deepEqual(checkExpressions(['dx = 6'], 'p'), []);
+});
+
+test('ordered pairs, intervals, sets and calls read as maths and typeset as one group', () => {
+  for (const t of ['P = (4, 3)', 'Q = (-5, 2)', 'M = ((1+4)/2, (2+6)/2)', 'I = [2, 5)', 'A = {1, 2, 3}', 'f(2, 3) = 5', 'M = (2.5, 4)']) {
+    assert.deepEqual(checkExpressions([t], 'p'), [], t);
+    assert.ok(layoutExpression(t, {size: 60}).width > 0, t);
+  }
+  assert.ok(checkExpressions(['(4, +)'], 'p').some((i) => /in the group "4, \+"/.test(i.message)), 'every element must still be maths');
+});
+test('two groups written equal are compared element by element, exactly', () => {
+  assert.deepEqual(checkExpressions(['M = ((1+4)/2, (2+6)/2) = (2.5, 4)'], 'p'), []);
+  const bad = checkExpressions(['M = ((1+4)/2, (2+6)/2) = (2.5, 5)'], 'p');
+  assert.equal(bad.length, 1);
+  assert.match(bad[0].message, /is false: value 2 is 4 on one side and 5 on the other/);
+  assert.match(checkExpressions(['(1, 2) = (1, 2, 3)'], 'p')[0].message, /2 and 3 values/);
+  assert.deepEqual(checkExpressions(['(x, 2) = (3, 2)'], 'p'), [], 'a group with a variable is never judged');
+});

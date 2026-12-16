@@ -1,5 +1,5 @@
 import { API_BASE_URL } from '@/app/components/utils/api_url';
-import { getRequestContext } from '@/app/course-master/page';
+import { getRequestContext } from '@/app/course-master/request-context';
 import { readApiJson } from '@/app/h5p/data/h5p';
 import { parseClassroomActivity, type ClassroomActivity } from './activity';
 

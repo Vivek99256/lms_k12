@@ -879,7 +879,7 @@ function QuestionPaperView({ paper, onBack }: QuestionPaperViewProps) {
  * Worksheet and Project are the same question_paper rows this screen lists,
  * restricted to one exam_type — see ExamOperationsScreen's `scopedExamType`.
  */
-export type ExamOperationsScope = 'worksheet' | 'project';
+type ExamOperationsScope = 'worksheet' | 'project';
 
 interface ExamOperationsScreenProps {
   scopedExamType?: ExamOperationsScope;
@@ -893,7 +893,7 @@ interface ExamOperationsScreenProps {
  * scoped by exam_type and would otherwise mix worksheet/project results in
  * with everything else).
  */
-export function ExamOperationsScreen({ scopedExamType }: ExamOperationsScreenProps = {}) {
+function ExamOperationsScreen({ scopedExamType }: ExamOperationsScreenProps = {}) {
   const isScopedToOneType = Boolean(scopedExamType);
   const scopedNoun =
     scopedExamType === 'worksheet' ? 'worksheets' : scopedExamType === 'project' ? 'projects' : 'exams';
