@@ -14,7 +14,7 @@ import Link from 'next/link';
 import { ArrowRight, CheckCircle2, Loader2, PlayCircle, ShieldCheck, XCircle } from 'lucide-react';
 
 import {
-  activateModuleAutomation, adviseModuleAutomation, analyzeModuleForAutomation, approveModuleAutomation, startModuleAutomation, testModuleAutomation,
+  activateModuleAutomation, adviseModuleAutomation, analyzeModuleForAutomation, approveModuleAutomation, listModuleAutomationProposals, startModuleAutomation, testModuleAutomation,
   type ModuleAdvice, type ModuleAutomationProposal,
 } from '@/lib/intelligence/client';
 import type { ModuleCard } from '@/lib/intelligence/orchestrator-view';
@@ -60,6 +60,20 @@ export function WizardStepper({ done }: { done: boolean[] }) {
 }
 
 const EXAMPLE = 'Analyze this module’s existing manual workflow and implement the same functionality through sequential automation agents. The agents must read and process the actual module data and produce the same expected outputs as the manual workflow.';
+const STARTED_KEY = 'modauto:started';
+function startedIds(): Record<string, string> {
+  try {
+    const v = JSON.parse(window.localStorage.getItem(STARTED_KEY) ?? '{}');
+    return v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, string>) : {};
+  } catch { return {}; }
+}
+function markStarted(id: string, status: string) {
+  try {
+    const cur = startedIds();
+    cur[id] = status;
+    window.localStorage.setItem(STARTED_KEY, JSON.stringify(cur));
+  } catch { /* storage may be unavailable */ }
+}
 
 export function ModuleAutomationWizard({ preselect, menu, cards }: { preselect?: string | null; menu?: MenuModule[]; cards?: ModuleCard[] } = {}) {
   const context = readModuleWorkspaceSession();
@@ -67,11 +81,19 @@ export function ModuleAutomationWizard({ preselect, menu, cards }: { preselect?:
   const [module, setModule] = useState('');
   const [instruction, setInstruction] = useState('');
   const [proposal, setProposal] = useState<ModuleAutomationProposal | null>(null);
+  const [recent, setRecent] = useState<ModuleAutomationProposal[]>([]);
   const [busy, setBusy] = useState<string | null>(null);
   const [localError, setError] = useState('');
   const error = localError || moduleError;
   const [started, setStarted] = useState<string | null>(null);
   const [advice, setAdvice] = useState<ModuleAdvice | null>(null);
+  const [completedNotice, setCompletedNotice] = useState<{ id: string; label: string } | null>(null);
+
+  const loadRecent = useCallback(async () => {
+    const list = await listModuleAutomationProposals(readModuleWorkspaceSession()).catch(() => []);
+    setRecent(Array.isArray(list) ? list : []);
+  }, []);
+  useEffect(() => { void loadRecent(); }, [loadRecent]);
 
   // Arriving from a module card: pick that module once the choices are known.
   useEffect(() => {
@@ -106,8 +128,28 @@ export function ModuleAutomationWizard({ preselect, menu, cards }: { preselect?:
     setProposal(null);
     setStarted(null);
     setAdvice(null);
+    setCompletedNotice(null);
     const m = modules.find((x) => x.module === value);
     if (value && m && !m.has_agents) study(value);
+  }
+
+  function viewProposal(p: ModuleAutomationProposal) {
+    const modOption = modules.find((m) => sameModule(m.label, p.module) || sameModule(m.module, p.module));
+    setCompletedNotice(null);
+    setError('');
+    setAdvice(null);
+    setModule(modOption?.module ?? p.module);
+    setInstruction(p.blueprint?.instruction ?? '');
+    setProposal(p);
+    setStarted(startedIds()[p.id] ?? (p.status === 'active' ? 'active' : null));
+  }
+
+  function closeProposal() {
+    setProposal(null);
+    setStarted(null);
+    setAdvice(null);
+    setModule('');
+    setInstruction('');
   }
 
   return (
@@ -144,19 +186,83 @@ export function ModuleAutomationWizard({ preselect, menu, cards }: { preselect?:
         <button
           type="button"
           disabled={!module || instruction.trim().length < 10 || busy !== null}
-          onClick={() => void act('analyze', async () => { setStarted(null); setProposal(await analyzeModuleForAutomation(context, { module, instruction: instruction.trim() })) })}
+          onClick={() => void act('analyze', async () => {
+            setStarted(null); setCompletedNotice(null);
+            const created = await analyzeModuleForAutomation(context, { module, instruction: instruction.trim() });
+            setProposal(created);
+            void loadRecent();
+          })}
           className="inline-flex h-9 items-center gap-2 rounded bg-primary px-4 text-sm text-primary-foreground disabled:opacity-50"
         >
           {busy === 'analyze' ? <Loader2 className="size-4 animate-spin" /> : <ArrowRight className="size-4" />} 3 · Analyze the module
         </button>
         {error && <Notice>{error}</Notice>}
 
+        {completedNotice && (
+          <div role="status" className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-emerald-500/40 bg-emerald-500/10 p-3 text-sm text-emerald-900">
+            <p className="flex items-center gap-2 font-medium">
+              <CheckCircle2 className="size-4 shrink-0 text-emerald-600" aria-hidden />
+              <span><b>{completedNotice.id}</b> ({completedNotice.label}) completed successfully! Agents are registered, active, and ran cleanly. You can view it anytime from Recent automations below.</span>
+            </p>
+            <button type="button" className="rounded border border-emerald-600/30 bg-white px-2.5 py-1 text-xs font-medium text-emerald-900 hover:bg-emerald-50" onClick={() => setCompletedNotice(null)}>Dismiss</button>
+          </div>
+        )}
+
+        {recent.length > 0 && (() => {
+          const runMap = startedIds();
+          return (
+            <section aria-label="Recent automations" className="space-y-2 rounded-lg border border-border p-3 text-sm">
+              <p className="font-medium text-foreground">Recent automations</p>
+              <ul className="space-y-1.5">
+                {recent.slice(0, 8).map((p) => {
+                  const ranStatus = runMap[p.id];
+                  const isDone = p.status === 'active';
+                  const isCurrent = proposal?.id === p.id;
+                  const modLabel = modules.find((m) => sameModule(m.label, p.module) || sameModule(m.module, p.module))?.label ?? p.module.replace(/_/g, ' ');
+                  return (
+                    <li key={p.id} className={`flex flex-wrap items-center gap-2 rounded-md px-2.5 py-1.5 text-xs ${isDone ? 'border border-emerald-500/30 bg-emerald-500/10' : 'hover:bg-muted/40'}`}>
+                      {isDone && <CheckCircle2 className="size-3.5 shrink-0 text-emerald-600" aria-hidden />}
+                      <b className={isDone ? 'text-emerald-950' : undefined}>{p.id}</b>
+                      <span className="rounded border border-border bg-background px-1.5 py-0.5 text-[11px] font-medium capitalize">{modLabel}</span>
+                      <span className={`min-w-0 flex-1 truncate ${isDone ? 'text-emerald-900/80' : 'text-muted-foreground'}`}>{p.blueprint?.instruction ?? ''}</span>
+                      <span className={`rounded px-1.5 py-0.5 font-medium ${isDone ? 'bg-emerald-500/20 text-emerald-800' : 'bg-muted text-muted-foreground'}`}>
+                        {isDone ? (ranStatus ? `active · ${ranStatus}` : 'active') : STATUS_LABEL[p.status]}
+                      </span>
+                      <button
+                        type="button"
+                        disabled={busy !== null}
+                        onClick={() => viewProposal(p)}
+                        className="inline-flex h-7 items-center rounded border border-border bg-background px-2.5 text-xs font-medium hover:bg-muted disabled:opacity-50"
+                      >
+                        {isCurrent ? 'Viewing' : (isDone ? 'View' : 'Open')}
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            </section>
+          );
+        })()}
+
         {proposal && (
           <ProposalView proposal={proposal} busy={busy} started={started}
-            onTest={() => void act('test', async () => setProposal(await testModuleAutomation(context, proposal.id)))}
-            onApprove={() => void act('approve', async () => setProposal(await approveModuleAutomation(context, proposal.id)))}
-            onActivate={() => void act('activate', async () => setProposal(await activateModuleAutomation(context, proposal.id)))}
-            onStart={() => void act('start', async () => { const r = await startModuleAutomation(context, proposal.id); setStarted(String(r.run?.status ?? 'finished')); })}
+            onClose={closeProposal}
+            onTest={() => void act('test', async () => { const u = await testModuleAutomation(context, proposal.id); setProposal(u); void loadRecent(); })}
+            onApprove={() => void act('approve', async () => { const u = await approveModuleAutomation(context, proposal.id); setProposal(u); void loadRecent(); })}
+            onActivate={() => void act('activate', async () => { const u = await activateModuleAutomation(context, proposal.id); setProposal(u); void loadRecent(); })}
+            onStart={() => void act('start', async () => {
+              const r = await startModuleAutomation(context, proposal.id);
+              const runStatus = String(r.run?.status ?? 'completed');
+              markStarted(proposal.id, runStatus);
+              if (runStatus === 'completed') {
+                const modLabel = selected?.label ?? proposal.module.replace(/_/g, ' ');
+                setCompletedNotice({ id: proposal.id, label: modLabel });
+                closeProposal();
+              } else {
+                setStarted(runStatus);
+              }
+              void loadRecent();
+            })}
           />
         )}
       </div>
@@ -165,10 +271,11 @@ export function ModuleAutomationWizard({ preselect, menu, cards }: { preselect?:
 }
 
 /** The proposal exactly as the server returned it. Presentational only: it decides nothing and marks nothing active by itself. */
-export function ProposalView({ proposal, busy, started, onTest, onApprove, onActivate, onStart }: {
+export function ProposalView({ proposal, busy, started, onClose, onTest, onApprove, onActivate, onStart }: {
   proposal: ModuleAutomationProposal;
   busy: string | null;
   started: string | null;
+  onClose?: () => void;
   onTest: () => void;
   onApprove: () => void;
   onActivate: () => void;
@@ -178,10 +285,17 @@ export function ProposalView({ proposal, busy, started, onTest, onApprove, onAct
   const canTest = proposal.validation.valid && bp.mode === 'generate' && proposal.status !== 'active';
   return (
     <div className="space-y-4 border-t border-border pt-4" aria-label="Proposed automation">
-      <div className="flex flex-wrap items-center gap-2">
-        <h3 className="text-sm font-semibold">Proposal for {proposal.module}</h3>
-        <span className={`rounded border px-1.5 py-0.5 text-xs font-medium ${STATUS_CLASS[proposal.status]}`}>{STATUS_LABEL[proposal.status]}</span>
-        <span className="text-xs text-muted-foreground">{proposal.id}</span>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <h3 className="text-sm font-semibold">Proposal for {proposal.module}</h3>
+          <span className={`rounded border px-1.5 py-0.5 text-xs font-medium ${STATUS_CLASS[proposal.status]}`}>{STATUS_LABEL[proposal.status]}</span>
+          <span className="text-xs text-muted-foreground">{proposal.id}</span>
+        </div>
+        {onClose && (
+          <button type="button" onClick={onClose} className="inline-flex h-7 items-center rounded border border-border bg-background px-2.5 text-xs font-medium hover:bg-muted">
+            Close
+          </button>
+        )}
       </div>
 
       <div className="rounded border border-border bg-muted/30 p-3 text-xs">

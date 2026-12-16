@@ -35,7 +35,7 @@ const ICON: Record<StageState, ReactElement> = {
 };
 
 const REMEMBER_KEY = 'dev-requirement:current';
-/** Requirements already pushed live: they leave the "Recent requirements" list for good (remembered in this browser). */
+/** Requirements already pushed live: highlighted in green in "Recent requirements" and opened in view mode. */
 const LIVE_KEY = 'dev-requirement:live';
 /** Fresh-test cutoff: requirements with an id up to this one (earlier trial runs) are not listed. Nothing is deleted. */
 const HIDE_UP_TO_NUMBER = 0;
@@ -71,6 +71,8 @@ export function DevelopmentRequirementTab({ menu, cards, preselect }: { menu?: M
   const [approved, setApproved] = useState(false);
   const [sourceKey, setSourceKey] = useState('');
   const [confirming, setConfirming] = useState<{ sourceKey: string } | null>(null);
+  const [justPushed, setJustPushed] = useState(false);
+  const [completedNotice, setCompletedNotice] = useState<{ reference: string; label: string } | null>(null);
 
   const selected = modules.find((m) => m.module === moduleKey) ?? modules.find((m) => preselect && m.label === preselect && !moduleKey) ?? null;
   const source = modules.find((m) => m.module === sourceKey && m.module !== selected?.module) ?? null;
@@ -107,25 +109,41 @@ export function DevelopmentRequirementTab({ menu, cards, preselect }: { menu?: M
   }, [reqId, submitted]);
 
   const loadRecent = useCallback(async () => {
-    const page = await api.listRequirements(ctx, { per_page: 8 + liveIds().length + HIDE_UP_TO_NUMBER }).catch(() => null);
-    const live = liveIds();
-    setRecent((page?.items ?? []).filter((r) => referenceNumber(r) > HIDE_UP_TO_NUMBER && !live.includes(r.id)).slice(0, 8));
+    const page = await api.listRequirements(ctx, { per_page: 10 + HIDE_UP_TO_NUMBER }).catch(() => null);
+    setRecent((page?.items ?? []).filter((r) => referenceNumber(r) > HIDE_UP_TO_NUMBER).slice(0, 8));
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { void loadRecent(); }, [loadRecent, reqId, progress?.phase]);
 
   // The page to open for this requirement: the screen that was changed, else the module's own link when it is a real path.
   const openPath = previewPathFor(live?.files ?? [], submitted?.href);
 
-  // Every changed repository is already pushed (even if an earlier attempt failed and a retry worked): it is live, so leave the list.
+  // Every changed repository is already pushed (even if an earlier attempt failed and a retry worked): record it, show success, and clear the active run panel after finishing the final push.
   const changedRepos = (git?.repositories ?? []).filter((r) => r.files.length > 0);
   const allSent = changedRepos.length > 0 && changedRepos.every((r) => r.done);
-  useEffect(() => { if (allSent && reqId) { markLive(reqId); void loadRecent(); } }, [allSent, reqId, loadRecent]);
+  const resetActive = useCallback(() => {
+    setReqId(null); setProgress(null); setTasks([]); setAnswers([]); setSubmitted(null);
+    setLive(null); setPicked([]); setMig(null); setMigPicked([]); setMigRan(null);
+    setApplied(null); setGit(null); setPushed(null); setApproved(false); setJustPushed(false);
+    try { window.localStorage.removeItem(REMEMBER_KEY); } catch { /* storage may be unavailable */ }
+  }, []);
+  useEffect(() => {
+    if (!allSent || !reqId) return;
+    markLive(reqId);
+    if (justPushed) {
+      setCompletedNotice({ reference: String(progress?.requirement.reference ?? `#${reqId}`), label: submitted?.label ?? 'module' });
+      setModuleKey(''); setSourceKey(''); setText('');
+      resetActive();
+    }
+    void loadRecent();
+  }, [allSent, reqId, justPushed, progress?.requirement.reference, submitted?.label, resetActive, loadRecent]);
 
-  /** Reopen an earlier requirement (for example to apply it or commit it to git after the page was left). */
+  /** Reopen an earlier requirement (for example to apply it, commit it, or view a completed run). */
   function reopen(row: DevRow) {
     const title = String(row.title ?? '');
     const label = /^\[([^\]←]+?)\s*(?:←[^\]]*)?\]/.exec(title)?.[1]?.trim() ?? 'module';
     const mod = modules.find((m) => m.label === label);
+    setCompletedNotice(null);
+    setJustPushed(false);
     setLive(null); setMig(null); setGit(null); setApplied(null); setMigRan(null); setPushed(null); setApproved(false);
     setReqId(row.id); setSubmitted({ label, href: mod?.href });
     void act('open', async () => { await load(row.id); });
@@ -147,6 +165,8 @@ export function DevelopmentRequirementTab({ menu, cards, preselect }: { menu?: M
   function create(src: typeof source) {
     if (!selected) return;
     setConfirming(null);
+    setCompletedNotice(null);
+    setJustPushed(false);
     void act('submit', async () => {
       // The server builds the seed from the module's real files and files the requirement under its own project and repository.
       const row = await api.createModuleRequirement(ctx, {
@@ -225,28 +245,63 @@ export function DevelopmentRequirementTab({ menu, cards, preselect }: { menu?: M
           );
         })()}
 
-        {recent.length > 0 && (
-          <section aria-label="Recent requirements" className="space-y-2 rounded-lg border border-border p-3 text-sm">
-            <p className="font-medium text-foreground">Recent requirements</p>
-            <ul className="space-y-1">
-              {recent.map((r) => (
-                <li key={r.id} className="flex flex-wrap items-center gap-2 text-xs">
-                  <b>{String(r.reference ?? r.id)}</b>
-                  <span className="min-w-0 flex-1 truncate text-muted-foreground">{String(r.title ?? '').slice(0, 90)}</span>
-                  <span className="rounded bg-muted px-1.5 py-0.5">{String(r.status ?? '')}</span>
-                  <button type="button" className={btn} disabled={!!busy} onClick={() => reopen(r)}>{r.id === reqId ? 'Refresh' : 'Open'}</button>
-                </li>
-              ))}
-            </ul>
-          </section>
+        {completedNotice && (
+          <div role="status" className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-emerald-500/40 bg-emerald-500/10 p-3 text-sm text-emerald-900">
+            <p className="flex items-center gap-2 font-medium">
+              <CheckCircle2 className="size-4 shrink-0 text-emerald-600" aria-hidden />
+              <span><b>{completedNotice.reference}</b> ({completedNotice.label}) completed successfully! All changes are tested, applied, and pushed to git. You can view it anytime from Recent requirements.</span>
+            </p>
+            <button type="button" className={btn} onClick={() => setCompletedNotice(null)}>Dismiss</button>
+          </div>
         )}
+
+        {recent.length > 0 && (() => {
+          const pushedIds = liveIds();
+          return (
+            <section aria-label="Recent requirements" className="space-y-2 rounded-lg border border-border p-3 text-sm">
+              <p className="font-medium text-foreground">Recent requirements</p>
+              <ul className="space-y-1.5">
+                {recent.map((r) => {
+                  const status = String(r.status ?? '');
+                  const isCompleted = status === 'done' || pushedIds.includes(r.id);
+                  const isPushed = pushedIds.includes(r.id);
+                  return (
+                    <li key={r.id} className={`flex flex-wrap items-center gap-2 rounded-md px-2.5 py-1.5 text-xs ${isCompleted ? 'border border-emerald-500/30 bg-emerald-500/10' : 'hover:bg-muted/40'}`}>
+                      {isCompleted && <CheckCircle2 className="size-3.5 shrink-0 text-emerald-600" aria-hidden />}
+                      <b className={isCompleted ? 'text-emerald-950' : undefined}>{String(r.reference ?? r.id)}</b>
+                      <span className={`min-w-0 flex-1 truncate ${isCompleted ? 'text-emerald-900/80' : 'text-muted-foreground'}`}>{String(r.title ?? '').slice(0, 90)}</span>
+                      <span className={`rounded px-1.5 py-0.5 font-medium ${isCompleted ? 'bg-emerald-500/20 text-emerald-800' : 'bg-muted'}`}>
+                        {isPushed ? 'completed & pushed' : status}
+                      </span>
+                      <button type="button" className={btn} disabled={!!busy} onClick={() => reopen(r)}>
+                        {r.id === reqId ? 'Refresh' : (isCompleted ? 'View' : 'Open')}
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            </section>
+          );
+        })()}
 
         {reqId && progress && (
           <section aria-label="Implementation progress" className="space-y-3 rounded-lg border border-border p-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h3 className="text-sm font-semibold text-foreground">{progress.requirement.reference} · {submitted?.label}</h3>
-              <button type="button" className={btn} disabled={!!busy} onClick={() => run('refresh', async () => undefined)}>Refresh</button>
+              <div className="flex items-center gap-2">
+                <button type="button" className={btn} disabled={!!busy} onClick={() => run('refresh', async () => undefined)}>Refresh</button>
+                {(allSent || isFinished(progress.phase)) && (
+                  <button type="button" className={btn} disabled={!!busy} onClick={resetActive}>Close</button>
+                )}
+              </div>
             </div>
+
+            {allSent && (
+              <div role="status" className="flex items-center gap-2 rounded border border-emerald-500/40 bg-emerald-500/10 p-3 text-sm font-medium text-emerald-900">
+                <CheckCircle2 className="size-4 shrink-0 text-emerald-600" aria-hidden />
+                <span>All steps completed successfully! Changes are tested, applied, and pushed to your git branch(es).</span>
+              </div>
+            )}
 
             <ol className="space-y-2">
               {stages.map((s) => (
@@ -375,6 +430,7 @@ export function DevelopmentRequirementTab({ menu, cards, preselect }: { menu?: M
                     if (!reqId || !window.confirm(`Commit these files and push them to ${name?.name ?? kind}: ${name?.branch ?? 'your branch'}? Nothing else is committed.`)) return;
                     void act(`publish-${kind}`, async () => {
                       try {
+                        setJustPushed(true);
                         const res = await api.publishToGit(ctx, reqId, kind);
                         setPushed((prev) => ({ repositories: [...(prev?.repositories ?? []).filter((x) => !res.repositories.some((y) => y.name === x.name)), ...res.repositories] }));
                       } finally { setGit(await api.publishPreview(ctx, reqId).catch(() => null)); }

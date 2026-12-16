@@ -81,6 +81,7 @@ import { aiStackRbacKey, type AiStackBoundAgent, type AiStackModule } from './ai
 import { CatalogueAgentControlCard } from './catalogue-agent-control-card';
 import { ModuleAgentPipelineCard } from './module-agent-pipeline-card';
 import { ExamAssessmentWorkflow } from './exam-assessment-workflow';
+import { GeneratedModuleAutomationsCard } from './generated-module-automations-card';
 import { PipelineOutputsPanel } from './pipeline-outputs-panel';
 
 import { EngagementAgentControlCard } from './engagement-agent-control-card';
@@ -1698,6 +1699,7 @@ export function AiStackAutomationsScreen({ module }: { module: AiStackModule }) 
   };
   // Remounts the scoped console after a preset action so its own lists refresh.
   const [consoleKey, setConsoleKey] = useState(0);
+  const [hasGenerated, setHasGenerated] = useState(false);
 
   /** The agent each preset resolves to in this tenant, matched by name. */
   const configured = useMemo(() => {
@@ -1895,9 +1897,16 @@ export function AiStackAutomationsScreen({ module }: { module: AiStackModule }) 
         </div>
       ) : module.boundAgent ? (
         <BoundAgentPanel module={module} agent={module.boundAgent} />
-      ) : (
+      ) : !hasGenerated ? (
         <NoBoundAgentPanel module={module} />
-      )}
+      ) : null}
+
+      <GeneratedModuleAutomationsCard
+        module={module}
+        refreshToken={consoleKey}
+        onPresenceChange={setHasGenerated}
+        onRan={refreshAll}
+      />
 
       {/* Every registered agent for this module, not only the presets. */}
       {(
