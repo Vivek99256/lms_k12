@@ -20,6 +20,7 @@ import type { MenuSearchEntry } from '@/app/data/menuSearch';
 import { AI_CAPABILITIES, capabilityHref } from '@shared/ai-intelligence-core';
 import { canAccessDocuments } from '@/app/documents/_lib/document-access';
 import { canManageRoleAccess } from '@/app/general/role_access/access';
+import { LATEST_VERSION } from '@/lib/docs/docs-types';
 
 const platformServicesItems = [
   'RBAC',
@@ -303,7 +304,8 @@ export default function Header({
     // an event bus: this product has none, and the standing decision is not to
     // build a second one beside the working outbox.
     'Event Bus': '/platform-services/event-bus',
-    'Version Docs': '/docs/1.0.0',
+    // Follows whichever docs version is marked latest, so a new release needs no edit here.
+    'Version Docs': `/docs/${LATEST_VERSION.version}`,
   };
 
   // A capability with a working screen keeps its own route; the rest resolve to

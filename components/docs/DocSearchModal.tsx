@@ -26,12 +26,11 @@ export function DocSearchModal({ version, isOpen, onClose }: DocSearchModalProps
   const router = useRouter();
   const inputRef = useRef<HTMLInputElement>(null);
 
+  // The header mounts this modal only while it is open, so query/results reset on close without an effect.
   useEffect(() => {
     if (isOpen) {
-      setTimeout(() => inputRef.current?.focus(), 50);
-    } else {
-      setQuery("");
-      setResults([]);
+      const t = setTimeout(() => inputRef.current?.focus(), 50);
+      return () => clearTimeout(t);
     }
   }, [isOpen]);
 
@@ -50,10 +49,7 @@ export function DocSearchModal({ version, isOpen, onClose }: DocSearchModalProps
   }, [isOpen, onClose]);
 
   useEffect(() => {
-    if (!query.trim() || query.trim().length < 2) {
-      setResults([]);
-      return;
-    }
+    if (query.trim().length < 2) return;
 
     const timer = setTimeout(async () => {
       setLoading(true);
@@ -70,6 +66,9 @@ export function DocSearchModal({ version, isOpen, onClose }: DocSearchModalProps
 
     return () => clearTimeout(timer);
   }, [query, version]);
+
+  // Results from an older, longer query are hidden once the query drops below the search threshold.
+  const shownResults = query.trim().length >= 2 ? results : [];
 
   if (!isOpen) return null;
 
@@ -118,9 +117,9 @@ export function DocSearchModal({ version, isOpen, onClose }: DocSearchModalProps
             </div>
           )}
 
-          {!loading && results.length === 0 && query.trim().length >= 2 && (
+          {!loading && shownResults.length === 0 && query.trim().length >= 2 && (
             <div className="text-center py-12 text-slate-400 dark:text-slate-500 text-sm">
-              No documentation pages found for <span className="font-semibold text-slate-600 dark:text-slate-300">"{query}"</span> in release v{version}.
+              No documentation pages found for <span className="font-semibold text-slate-600 dark:text-slate-300">&ldquo;{query}&rdquo;</span> in release v{version}.
             </div>
           )}
 
@@ -132,12 +131,12 @@ export function DocSearchModal({ version, isOpen, onClose }: DocSearchModalProps
             </div>
           )}
 
-          {!loading && results.length > 0 && (
+          {!loading && shownResults.length > 0 && (
             <div className="space-y-1">
               <div className="text-xs font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500 px-3 py-1">
-                {results.length} Results in Release v{version}
+                {shownResults.length} Results in Release v{version}
               </div>
-              {results.map((res, idx) => (
+              {shownResults.map((res, idx) => (
                 <button
                   key={`${res.href}-${idx}`}
                   onClick={() => {

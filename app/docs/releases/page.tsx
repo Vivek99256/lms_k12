@@ -77,8 +77,8 @@ export default function ReleasesPage() {
               <ShieldCheck className="w-5 h-5" />
             </div>
             <div>
-              <h3 className="text-sm font-bold text-slate-900 dark:text-white">Version 1.0.0 (v1)</h3>
-              <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">All documentation mapped 1:1 to the <code>/docs/v1/</code> directory.</p>
+              <h3 className="text-sm font-bold text-slate-900 dark:text-white">Independent versions</h3>
+              <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">Each release lives in its own folder under <code>/docs/</code>; older releases stay readable unchanged.</p>
             </div>
           </div>
 
@@ -103,7 +103,11 @@ export default function ReleasesPage() {
             {AVAILABLE_VERSIONS.map((v) => (
               <div
                 key={v.version}
-                className="p-6 rounded-2xl border transition-all flex flex-col justify-between bg-white dark:bg-slate-900 border-indigo-300 dark:border-indigo-600/70 shadow-lg shadow-indigo-100 dark:shadow-none ring-1 ring-indigo-500/20"
+                className={`p-6 rounded-2xl border transition-all flex flex-col justify-between bg-white dark:bg-slate-900 ${
+                  v.isLatest
+                    ? "border-indigo-300 dark:border-indigo-600/70 shadow-lg shadow-indigo-100 dark:shadow-none ring-1 ring-indigo-500/20"
+                    : "border-slate-200 dark:border-slate-800 shadow-sm"
+                }`}
               >
                 <div>
                   <div className="flex items-center justify-between mb-3">
@@ -111,10 +115,16 @@ export default function ReleasesPage() {
                       <span className="text-lg font-bold text-slate-900 dark:text-white">
                         Version {v.version}
                       </span>
-                      <span className="inline-flex items-center gap-1 text-[11px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-800">
-                        <CheckCircle2 className="w-3 h-3 text-emerald-600 dark:text-emerald-400" />
-                        Current Stable (v1)
-                      </span>
+                      {v.isLatest ? (
+                        <span className="inline-flex items-center gap-1 text-[11px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-800">
+                          <CheckCircle2 className="w-3 h-3 text-emerald-600 dark:text-emerald-400" />
+                          Latest
+                        </span>
+                      ) : (
+                        <span className="inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700">
+                          Previous release
+                        </span>
+                      )}
                     </div>
                     <span className="text-xs text-slate-400 dark:text-slate-500 flex items-center gap-1">
                       <Calendar className="w-3.5 h-3.5" />
@@ -151,12 +161,22 @@ export default function ReleasesPage() {
                     <ArrowRight className="w-3.5 h-3.5" />
                   </Link>
 
-                  <Link
-                    href={`/docs/${v.version}/core`}
-                    className="text-xs text-slate-500 hover:text-indigo-600 dark:hover:text-indigo-400 font-medium"
-                  >
-                    Core Specs →
-                  </Link>
+                  <div className="flex items-center gap-3">
+                    {v.version !== "1.0.0" && (
+                      <Link
+                        href={`/docs/${v.version}/release-notes`}
+                        className="text-xs text-slate-500 hover:text-indigo-600 dark:hover:text-indigo-400 font-medium"
+                      >
+                        Release notes →
+                      </Link>
+                    )}
+                    <Link
+                      href={`/docs/${v.version}/core`}
+                      className="text-xs text-slate-500 hover:text-indigo-600 dark:hover:text-indigo-400 font-medium"
+                    >
+                      Core Specs →
+                    </Link>
+                  </div>
                 </div>
               </div>
             ))}

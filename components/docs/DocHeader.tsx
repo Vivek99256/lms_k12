@@ -126,11 +126,13 @@ export function DocHeader({
       </header>
 
       {/* Global search modal */}
-      <DocSearchModal
-        version={version}
-        isOpen={isSearchOpen}
-        onClose={() => setIsSearchOpen(false)}
-      />
+      {isSearchOpen && (
+        <DocSearchModal
+          version={version}
+          isOpen={isSearchOpen}
+          onClose={() => setIsSearchOpen(false)}
+        />
+      )}
     </>
   );
 }
