@@ -1318,7 +1318,7 @@ export type DevProgress = {
 };
 export type DevLiveFile = { path: string; repo?: 'backend' | 'frontend'; status: 'new' | 'modified'; bytes: number; blocked: boolean; reason: string | null; diff: string };
 export type DevLiveChanges = { requirement: { id: number; reference: string }; live_apply_enabled: boolean; files: DevLiveFile[] };
-export type DevLiveApplied = { applied: string[]; backup: string; restore_hint: string };
+export type DevLiveApplied = { applied: string[]; backup: string; restore_hint: string; type_check?: { status: 'passed' | 'failed' | 'skipped' | 'none'; reason: string | null; problems: Array<{ file: string; line: number; message: string }> } };
 export type DevGitRepo = { name: string; kind: 'backend' | 'frontend'; branch: string | null; remote: string | null; blocked: string | null; note?: string | null; push_only?: boolean; done?: boolean; files: Array<{ path: string; state: 'new' | 'modified' | 'already committed' | 'committed, not pushed' }> };
 export type DevGitPlan = { enabled: boolean; repositories: DevGitRepo[] };
 export type DevGitPublished = { repositories: Array<{ name: string; branch: string | null; files: string[]; commit: string | null; pushed: boolean; error: string | null }> };
@@ -1371,7 +1371,7 @@ export const autonomousDev = {
   liveChanges: (c: IntelligenceContext, id: number) => get<DevLiveChanges>(c, dev(`/requirements/${id}/live-changes`)),
   applyLive: (c: IntelligenceContext, id: number, files: string[]) => postDev<DevLiveApplied>(c, dev(`/requirements/${id}/apply-live`), { files }),
   publishPreview: (c: IntelligenceContext, id: number) => get<DevGitPlan>(c, dev(`/requirements/${id}/publish-preview`)),
-  publishToGit: (c: IntelligenceContext, id: number) => postDev<DevGitPublished>(c, dev(`/requirements/${id}/publish`), { confirm: true }),
+  publishToGit: (c: IntelligenceContext, id: number, repo?: 'backend' | 'frontend') => postDev<DevGitPublished>(c, dev(`/requirements/${id}/publish`), repo ? { confirm: true, repo } : { confirm: true }),
   cancelRequirement: (c: IntelligenceContext, id: number) => postDev<DevRow>(c, dev(`/requirements/${id}/cancel`)),
   requirementTasks: (c: IntelligenceContext, id: number) => get<DevRow[]>(c, dev(`/requirements/${id}/tasks`)),
   // Tasks, dependencies, assignments and executions (8; POST /requirements/{id}/tasks included)
