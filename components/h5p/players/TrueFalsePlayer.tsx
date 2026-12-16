@@ -1,6 +1,6 @@
 'use client';
 
-import { TrueFalsePlayer as H5pTrueFalsePlayer } from '@/app/h5p/h5p_true_false/[id]/page';
+import { TrueFalsePlayer as H5pTrueFalsePlayer } from '@/app/h5p/h5p_true_false/[id]/player';
 import type { H5pTrueFalse } from '@/app/h5p/data/h5p-content-types';
 import { buildFor, NotPlayable, scopeOfQuestion } from './shared';
 import type { PlayerProps } from './types';

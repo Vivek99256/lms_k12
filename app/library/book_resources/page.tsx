@@ -770,7 +770,7 @@ export default function BookResourcesPage() {
           </div>
         </SectionPanel>
 
-        <SectionPanel title="Books">
+        <SectionPanel title="Books" description={`Total books: ${recordsFiltered}`}>
           <div className="space-y-4">
             <div className="overflow-x-auto rounded-lg border border-slate-200">
               <Table className="min-w-[1100px]">

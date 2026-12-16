@@ -570,6 +570,15 @@ export function StatStrip({ items }: { items: Array<{ key: string; label: string
   );
 }
 
+/** Holds the place of a row of panels whose data is still on its way. */
+export function PanelsSkeleton({ height = 'h-64' }: { height?: string }) {
+  return (
+    <div className="grid gap-4 [grid-template-columns:repeat(auto-fit,minmax(min(100%,22rem),1fr))]" aria-hidden>
+      {[0, 1, 2].map((i) => <div key={i} className={`animate-pulse rounded-xl bg-slate-200/60 ${height}`} />)}
+    </div>
+  );
+}
+
 export function PremiumSkeleton() {
   const block = 'animate-pulse rounded-xl bg-slate-200/60';
   return (

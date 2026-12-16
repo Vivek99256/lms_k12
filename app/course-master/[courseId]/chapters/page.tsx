@@ -220,7 +220,7 @@ import {
   type StreamPhase,
 } from './GenerationPipeline';
 import { FormatMultiSelect } from './FormatMultiSelect';
-import { getRequestContext, getSyear } from '../../page';
+import { getRequestContext, getSyear } from '../../request-context';
 import { DocumentViewer, type DocumentViewerItem } from '@/components/study-document/DocumentViewer';
 import { pdfFileNameFromTitle } from '@/lib/study-deck/pdf';
 import { documentTarget } from '@/lib/documentUrl';

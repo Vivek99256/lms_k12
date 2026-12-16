@@ -1,6 +1,6 @@
 'use client';
 
-import { CoursePresentationPlayer as H5pCoursePresentationPlayer } from '@/app/h5p/h5p_course_presentation/[id]/page';
+import { CoursePresentationPlayer as H5pCoursePresentationPlayer } from '@/app/h5p/h5p_course_presentation/[id]/player';
 import type { H5pCoursePresentation } from '@/app/h5p/data/h5p-content-types';
 import { buildFor, NotPlayable, scopeOfQuestion } from './shared';
 import type { PlayerProps } from './types';

@@ -61,6 +61,11 @@ import {
 } from '@/app/_components/graph/graph-query-mapper';
 import type { KgEdgeInput, KgHop, KgNodeInput } from '@/app/_components/graph/graph-model';
 
+/** The API answers 503 with this wording when Neo4j cannot be reached. */
+function isGraphUnavailable(cause: unknown): boolean {
+  return cause instanceof Error && /knowledge graph is temporarily unavailable/i.test(cause.message);
+}
+
 type GraphState = 'idle' | 'loading' | 'ready' | 'not-mapped' | 'error';
 /** How many real sample entities a freshly-selected submodule starts with — shown directly as canvas nodes, nothing pre-expanded. */
 const ROOT_SAMPLE_LIMIT = 18;
@@ -303,7 +308,9 @@ export default function CentralizedKnowledgeGraphExplorer({
           setGraphState('ready');
           return;
         }
-      } catch {
+      } catch (moduleErr) {
+        // A graph outage is an error the user must see, not a reason to try the next path.
+        if (isGraphUnavailable(moduleErr)) throw moduleErr;
         // Module graph endpoint not available or empty; fall through to first submodule
       }
 
@@ -354,6 +361,7 @@ export default function CentralizedKnowledgeGraphExplorer({
             return;
           }
         } catch (subErr) {
+          if (isGraphUnavailable(subErr)) throw subErr;
           console.warn('Submodule graph fetch failed, falling back to search:', subErr);
         }
       }
@@ -373,6 +381,7 @@ export default function CentralizedKnowledgeGraphExplorer({
           return;
         }
       } catch (searchErr) {
+        if (isGraphUnavailable(searchErr)) throw searchErr;
         console.warn('Search fallback failed:', searchErr);
       }
 

@@ -2,7 +2,7 @@
 
 import { API_BASE_URL } from '@/app/components/utils/api_url';
 import { readApiJson, type H5pContext } from './h5p';
-import { getRequestContext } from '@/app/course-master/page';
+import { getRequestContext } from '@/app/course-master/request-context';
 import type { H5pCoursePresentation, H5pImageHotspots, H5pMemoryGame, H5pSingleChoiceSet, H5pTrueFalse } from './h5p-content-types';
 import type { H5pTextActivity } from './h5p';
 import {

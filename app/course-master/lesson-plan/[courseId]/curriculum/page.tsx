@@ -11,7 +11,7 @@ import {
 } from 'lucide-react';
 import { ConceptIntelligenceTabs } from '@/components/intelligence/ConceptIntelligenceTabs';
 import { useConceptIntelligenceEntry } from '@/app/course-master/[courseId]/chapters/_coherence-map/conceptIntelligence';
-import { getRequestContext, getSyear } from '../../../page';
+import { getRequestContext, getSyear } from '../../../request-context';
 import { getSubjectAndChapters, type Chapter, type SubjectWithChapters } from '../../../data/chapters';
 import type { Course } from '../../../data/courses';
 import { fetchLmsCourses, type LmsSubject } from '../../../data/lmsCourses';
