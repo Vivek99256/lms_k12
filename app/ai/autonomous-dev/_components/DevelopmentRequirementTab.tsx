@@ -21,6 +21,7 @@ import { readModuleWorkspaceSession } from '@/lib/module-ai/module-ai-stack';
 import { SectionCard } from '../../_components/console-ui';
 import { Notice } from '../../orchestration/_components/ui';
 import { errorMessage } from '../../orchestration/_components/useOrchestration';
+import { ChangeReview, LivePreview, PushSteps, FlowSteps, addedTextHints, previewPathFor } from './ChangeReview';
 import { useAutomationModules } from './useAutomationModules';
 
 const btn = 'inline-flex h-9 items-center gap-1.5 rounded border border-border bg-background px-3 text-sm font-medium hover:bg-muted disabled:opacity-50';
@@ -34,6 +35,17 @@ const ICON: Record<StageState, ReactElement> = {
 };
 
 const REMEMBER_KEY = 'dev-requirement:current';
+/** Requirements already pushed live: they leave the "Recent requirements" list for good (remembered in this browser). */
+const LIVE_KEY = 'dev-requirement:live';
+/** Fresh-test cutoff: requirements with an id up to this one (earlier trial runs) are not listed. Nothing is deleted. */
+const HIDE_UP_TO_NUMBER = 0;
+const referenceNumber = (r: DevRow) => Number(/(\d+)\s*$/.exec(String(r.reference ?? ''))?.[1] ?? Infinity);
+function liveIds(): number[] {
+  try { const v = JSON.parse(window.localStorage.getItem(LIVE_KEY) ?? '[]'); return Array.isArray(v) ? v.filter((n) => Number.isInteger(n)) : []; } catch { return []; }
+}
+function markLive(id: number) {
+  try { window.localStorage.setItem(LIVE_KEY, JSON.stringify([...new Set([...liveIds(), id])].slice(-500))); } catch { /* storage may be unavailable */ }
+}
 
 export function DevelopmentRequirementTab({ menu, cards, preselect }: { menu?: MenuModule[]; cards?: ModuleCard[]; preselect?: string | null }) {
   const ctx = readModuleWorkspaceSession();
@@ -56,6 +68,7 @@ export function DevelopmentRequirementTab({ menu, cards, preselect }: { menu?: M
   const [git, setGit] = useState<DevGitPlan | null>(null);
   const [recent, setRecent] = useState<DevRow[]>([]);
   const [pushed, setPushed] = useState<DevGitPublished | null>(null);
+  const [approved, setApproved] = useState(false);
   const [sourceKey, setSourceKey] = useState('');
   const [confirming, setConfirming] = useState<{ sourceKey: string } | null>(null);
 
@@ -94,17 +107,26 @@ export function DevelopmentRequirementTab({ menu, cards, preselect }: { menu?: M
   }, [reqId, submitted]);
 
   const loadRecent = useCallback(async () => {
-    const page = await api.listRequirements(ctx, { per_page: 8 }).catch(() => null);
-    setRecent(page?.items ?? []);
+    const page = await api.listRequirements(ctx, { per_page: 8 + liveIds().length + HIDE_UP_TO_NUMBER }).catch(() => null);
+    const live = liveIds();
+    setRecent((page?.items ?? []).filter((r) => referenceNumber(r) > HIDE_UP_TO_NUMBER && !live.includes(r.id)).slice(0, 8));
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { void loadRecent(); }, [loadRecent, reqId, progress?.phase]);
+
+  // The page to open for this requirement: the screen that was changed, else the module's own link when it is a real path.
+  const openPath = previewPathFor(live?.files ?? [], submitted?.href);
+
+  // Every changed repository is already pushed (even if an earlier attempt failed and a retry worked): it is live, so leave the list.
+  const changedRepos = (git?.repositories ?? []).filter((r) => r.files.length > 0);
+  const allSent = changedRepos.length > 0 && changedRepos.every((r) => r.done);
+  useEffect(() => { if (allSent && reqId) { markLive(reqId); void loadRecent(); } }, [allSent, reqId, loadRecent]);
 
   /** Reopen an earlier requirement (for example to apply it or commit it to git after the page was left). */
   function reopen(row: DevRow) {
     const title = String(row.title ?? '');
     const label = /^\[([^\]←]+?)\s*(?:←[^\]]*)?\]/.exec(title)?.[1]?.trim() ?? 'module';
     const mod = modules.find((m) => m.label === label);
-    setLive(null); setMig(null); setGit(null); setApplied(null); setMigRan(null); setPushed(null);
+    setLive(null); setMig(null); setGit(null); setApplied(null); setMigRan(null); setPushed(null); setApproved(false);
     setReqId(row.id); setSubmitted({ label, href: mod?.href });
     void act('open', async () => { await load(row.id); });
   }
@@ -276,7 +298,8 @@ export function DevelopmentRequirementTab({ menu, cards, preselect }: { menu?: M
               <div role="status" className="rounded border border-emerald-500/40 bg-emerald-500/10 p-3 text-sm text-emerald-900">
                 <p className="flex items-center gap-2 font-medium"><CheckCircle2 className="size-4" aria-hidden /> Sandbox build finished and its tests passed</p>
                 <p className="mt-1">{outcome.text}</p>
-                {submitted?.href && <Link href={submitted.href} className={`${primary} mt-2`}>Open {submitted.label} <ArrowRight className="size-4" aria-hidden /></Link>}
+                {openPath !== '/' && <a href={openPath} target="_blank" rel="noreferrer" className={`${primary} mt-2`}>Open {submitted?.label ?? 'the module'} page <ArrowRight className="size-4" aria-hidden /></a>}
+                    {!applied && !allSent && <p className="mt-1 text-xs">This opens the page as it is now. The change shows there only after you press Run below.</p>}
               </div>
             )}
             {outcome.kind === 'incomplete' && (
@@ -318,65 +341,46 @@ export function DevelopmentRequirementTab({ menu, cards, preselect }: { menu?: M
             {progress.phase === 'done' && live && (
               <div className="space-y-2 rounded border border-border p-3 text-sm">
                 <p className="font-medium text-foreground">Changes made in the sandbox</p>
+                <FlowSteps applied={!!applied || allSent} approved={approved || allSent} pushed={allSent} />
                 {live.files.length === 0 && <p className="text-xs text-muted-foreground">The sandbox holds no change compared with its starting copy.</p>}
-                <ul className="space-y-2">
-                  {live.files.map((f) => (
-                    <li key={f.path} className="rounded border border-border p-2 text-xs">
-                      <label className="flex items-start gap-2">
-                        <input type="checkbox" disabled={f.blocked || !!applied} checked={picked.includes(f.path)} onChange={(e) => setPicked((p) => (e.target.checked ? [...p, f.path] : p.filter((x) => x !== f.path)))} />
-                        <span><b>{f.path}</b> · {f.status}{f.blocked && <span className="text-destructive"> · not applied: {f.reason}</span>}</span>
-                      </label>
-                      <details className="mt-1"><summary className="cursor-pointer text-muted-foreground">Show the change</summary><pre className="mt-1 max-h-64 overflow-auto rounded bg-muted/40 p-2">{f.diff}</pre></details>
-                    </li>
-                  ))}
-                </ul>
+                <ChangeReview files={live.files} picked={picked} locked={!!applied} onToggle={(path, on) => setPicked((p) => (on ? [...p, path] : p.filter((x) => x !== path)))}
+                  result={live.files.length > 0 ? (
+                    <LivePreview key={`${reqId ?? 0}:${previewPathFor(live.files, submitted?.href)}`} initialUrl={previewPathFor(live.files, submitted?.href)} backendOnly={live.files.every((f) => f.repo === 'backend')}
+                      asked={String(progress.requirement.title ?? '').replace(/^\[[^\]]*\]\s*/, '').slice(0, 300)} hints={addedTextHints(live.files)}
+                      ready={!!applied} running={busy === 'apply'} canRun={!busy && live.live_apply_enabled && picked.length > 0}
+                      onRun={() => { if (window.confirm(`Run this change on this machine? ${picked.length} file(s) are written into your local project (the old versions are backed up first). Nothing is committed or pushed.`)) void act('apply', async () => { setApplied(await api.applyLive(ctx, reqId, picked)); setGit(await api.publishPreview(ctx, reqId).catch(() => null)); }); }}
+                      approved={approved} onApprove={() => setApproved(true)} onReject={() => setError('Not approved. Nothing was sent. Restore the backup shown above, or submit a new requirement describing what is wrong.')} />
+                  ) : null} />
                 {!live.live_apply_enabled && live.files.length > 0 && <p className="text-xs text-amber-700">Writing to the live application is switched off on the server (AI_DEV_PILOT_LIVE_APPLY). Turn it on to apply.</p>}
                 {applied ? (
                   <div role="status" className="rounded border border-emerald-500/40 bg-emerald-500/10 p-3 text-emerald-900">
                     <p className="font-medium">Written to the live {submitted?.label} files: {applied.applied.join(', ')}</p>
                     <p className="text-xs">{applied.restore_hint}</p>
+                    {applied.type_check && applied.type_check.status !== 'none' && (
+                      <p className="text-xs">TypeScript check: {applied.type_check.status === 'passed' ? 'passed, the frontend file compiles.' : `not run (${applied.type_check.reason ?? 'unknown'}). Run npm run build before you deploy.`}</p>
+                    )}
                     <p className="mt-1 text-xs">The sandbox tests passed, but they do not check real database records. Open the module and check the change yourself. Frontend (Next.js) files are not compiled by those tests: if any were changed, open the screen and make sure it builds.</p>
-                    {submitted?.href && <Link href={submitted.href} className={`${primary} mt-2`}>Open {submitted.label} <ArrowRight className="size-4" aria-hidden /></Link>}
+                    {openPath !== '/' && <a href={openPath} target="_blank" rel="noreferrer" className={`${primary} mt-2`}>Open {submitted?.label ?? 'the module'} page <ArrowRight className="size-4" aria-hidden /></a>}
                   </div>
-                ) : (
-                  <button type="button" className={primary} disabled={!!busy || !live.live_apply_enabled || picked.length === 0}
-                    onClick={() => { if (window.confirm(`Write ${picked.length} file(s) into the live application? Overwritten files are backed up first.`)) void act('apply', async () => { setApplied(await api.applyLive(ctx, reqId, picked)); setGit(await api.publishPreview(ctx, reqId).catch(() => null)); }); }}>
-                    Apply selected files to the live module
-                  </button>
-                )}
+                ) : null}
               </div>
             )}
             {progress.phase === 'done' && git && (
               <div className="space-y-2 rounded border border-border p-3 text-sm">
                 <p className="font-medium text-foreground">Send the tested change to your git branch</p>
-                {!git.repositories.some((r) => r.files.length > 0) && <p className="text-xs text-muted-foreground">Nothing to send yet. First apply the change to the live module above, open the module and check it; then come back here.</p>}
-                {git.repositories.map((r) => (
-                  <div key={r.kind} className="rounded border border-border p-2 text-xs">
-                    <p><b>{r.name}</b> · branch <b>{r.branch ?? 'unknown'}</b>{r.remote ? <> · {r.remote}</> : null}</p>
-                    <ul className="mt-1 list-disc pl-5">{r.files.map((f) => <li key={f.path}>{f.path} <span className="text-muted-foreground">({f.state})</span></li>)}</ul>
-                    {r.note && <p className="mt-1 text-muted-foreground">{r.note}</p>}
-                    {r.blocked && <p className="mt-1 text-destructive">{r.blocked}</p>}
-                  </div>
-                ))}
+                {!git.repositories.some((r) => r.files.length > 0) && <p className="text-xs text-muted-foreground">Nothing to send yet. Press Run above, check the screen, approve it; then Commit and push appears here.</p>}
+                <PushSteps git={git} pushed={pushed} busy={busy} locked={!!applied && !approved}
+                  onPush={(kind) => {
+                    const name = git.repositories.find((r) => r.kind === kind);
+                    if (!reqId || !window.confirm(`Commit these files and push them to ${name?.name ?? kind}: ${name?.branch ?? 'your branch'}? Nothing else is committed.`)) return;
+                    void act(`publish-${kind}`, async () => {
+                      try {
+                        const res = await api.publishToGit(ctx, reqId, kind);
+                        setPushed((prev) => ({ repositories: [...(prev?.repositories ?? []).filter((x) => !res.repositories.some((y) => y.name === x.name)), ...res.repositories] }));
+                      } finally { setGit(await api.publishPreview(ctx, reqId).catch(() => null)); }
+                    });
+                  }} />
                 {!git.enabled && git.repositories.some((r) => r.files.length > 0) && <p className="text-xs text-amber-700">Committing to git is switched off on the server (AI_DEV_PILOT_GIT_PUBLISH). Turn it on to send.</p>}
-                {pushed ? (
-                  <div role="status" className="space-y-1 rounded border border-border p-3 text-xs">
-                    {pushed.repositories.map((p) => (
-                      <p key={p.name} className={p.pushed ? 'text-emerald-800' : 'text-destructive'}>
-                        <b>{p.name}</b> ({p.branch}): {p.pushed ? `committed ${p.commit} and pushed.` : (p.error ?? 'not pushed.')}
-                      </p>
-                    ))}
-                    {pushed.repositories.every((p) => p.pushed)
-                      ? <p className="text-muted-foreground">Only this change's files were committed. Deploy from your branch as usual.</p>
-                      : <p className="text-muted-foreground">A commit that was not pushed stays on your machine; press the button again to push it. Nothing is committed twice.</p>}
-                  </div>
-                ) : null}
-                {(!pushed || pushed.repositories.some((p) => !p.pushed)) && git.repositories.some((r) => r.files.length > 0 && !r.done) && (
-                  <button type="button" className={primary} disabled={!!busy || !git.enabled || git.repositories.some((r) => r.blocked)}
-                    onClick={() => { if (window.confirm(`Commit these files and push them to ${git.repositories.filter((r) => r.files.length > 0).map((r) => `${r.name}: ${r.branch}`).join(' and ')}? Nothing else is committed.`)) void act('publish', async () => { try { setPushed(await api.publishToGit(ctx, reqId)); } finally { setGit(await api.publishPreview(ctx, reqId).catch(() => null)); } }); }}>
-                    {git.repositories.some((r) => r.push_only) ? 'Push to my branch' : 'Commit and push to my branch'}
-                  </button>
-                )}
               </div>
             )}
             {outcome.kind === 'needs_you' && <Notice tone="info">{outcome.text}</Notice>}
