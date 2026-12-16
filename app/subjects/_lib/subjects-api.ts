@@ -1,7 +1,7 @@
 'use client';
 
 import { fetchLmsCourses, type LmsSubject } from '@/app/course-master/data/lmsCourses';
-import { getRequestContext, getSyear } from '@/app/course-master/page';
+import { getRequestContext, getSyear } from '@/app/course-master/request-context';
 
 export type { LmsSubject };
 

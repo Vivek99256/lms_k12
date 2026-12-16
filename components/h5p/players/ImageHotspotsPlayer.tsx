@@ -1,6 +1,6 @@
 'use client';
 
-import { HotspotActivity } from '@/app/h5p/h5p_image_hotspots/[id]/page';
+import { HotspotActivity } from '@/app/h5p/h5p_image_hotspots/[id]/player';
 import type { H5pImageHotspots } from '@/app/h5p/data/h5p-content-types';
 import { buildFor, NotPlayable, scopeOfQuestion } from './shared';
 import type { PlayerProps } from './types';

@@ -1,7 +1,7 @@
 'use client';
 
 import { API_BASE_URL } from '@/app/components/utils/api_url';
-import { getRequestContext } from '@/app/course-master/page';
+import { getRequestContext } from '@/app/course-master/request-context';
 import { fetchWholeChapter } from '@/app/h5p/data/question-bank-library';
 import { readApiJson } from '@/app/h5p/data/h5p';
 import { fetchCpDraft, fetchCpPreview } from '@/lib/coursePresentation/api';

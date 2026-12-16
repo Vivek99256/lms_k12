@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 
-import { getRequestContext } from '@/app/course-master/page';
+import { getRequestContext } from '@/app/course-master/request-context';
 import { readStatus, type ActivityStatus } from './progress';
 
 /**

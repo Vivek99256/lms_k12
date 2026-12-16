@@ -30,7 +30,7 @@ interface HousesContentProps {
   onMasterSetupClick?: () => void;
 }
 
-export const HousesContent: React.FC<HousesContentProps> = ({
+const HousesContent: React.FC<HousesContentProps> = ({
   onMasterSetupClick
 }) => {
   const [houses, setHouses] = useState<HouseData[]>([]);
@@ -210,4 +210,6 @@ export const HousesContent: React.FC<HousesContentProps> = ({
   );
 };
 
-export default HousesContent;
+export default function HousesPage() {
+  return <HousesContent />;
+}

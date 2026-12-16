@@ -1,5 +1,5 @@
 import { fetchLmsCourses, type ApiChapter, type LmsSubject } from './lmsCourses';
-import { getRequestContext, getSyear } from '../page';
+import { getRequestContext, getSyear } from '../request-context';
 import { API_BASE_URL } from '@/app/components/utils/api_url';
 import { buildSessionContext } from '@/lib/erp-client';
 import type { PrayogshalaActivity } from './prayogshala';

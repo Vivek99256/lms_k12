@@ -7,7 +7,7 @@ import { ArrowLeft, Loader2 } from 'lucide-react';
 import { ClassroomActivityPlayer } from '@/components/classroom-activity/ClassroomActivityPlayer';
 import { parseClassroomActivity, type ClassroomActivity } from '@/lib/classroom-activity/activity';
 import { loadClassroomActivity } from '@/lib/classroom-activity/api';
-import { getRequestContext } from '@/app/course-master/page';
+import { getRequestContext } from '@/app/course-master/request-context';
 
 type State =
   | { phase: 'loading' }

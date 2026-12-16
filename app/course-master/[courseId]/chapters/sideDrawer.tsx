@@ -18,7 +18,7 @@ import type { Chapter, SemanticIntelligenceResult } from '../../data/chapters';
 import type { Course } from '../../data/courses';
 import { API_BASE_URL } from '@/app/components/utils/api_url';
 import { buildSessionContext } from '@/lib/erp-client';
-import { getRequestContext, getSyear } from '../../page';
+import { getRequestContext, getSyear } from '../../request-context';
 
 const DEFAULT_SLIDE_COUNT = 30;
 const GAMMA_GENERATION_TIMEOUT_MS = 10 * 60 * 1000;

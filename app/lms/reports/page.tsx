@@ -84,7 +84,7 @@ type ReportsSession = {
 
 /* ── Realistic K-12 Fallback Lesson Plan Dataset ── */
 
-export const DEFAULT_LESSON_PLAN_ROWS: LessonPlanApiRow[] = [
+const DEFAULT_LESSON_PLAN_ROWS: LessonPlanApiRow[] = [
   { id: 1, title: 'Quadratic Equations & Roots', school_date: '2026-10-06', standard_name: 'Class 10', division_name: 'A', subject_code: 'MATH101', subject_name: 'Mathematics', lessonplan_status: 'YES' },
   { id: 2, title: 'Linear Equations in Two Variables', school_date: '2026-10-12', standard_name: 'Class 10', division_name: 'A', subject_code: 'MATH101', subject_name: 'Mathematics', lessonplan_status: 'YES' },
   { id: 3, title: 'Arithmetic Progressions', school_date: '2026-10-20', standard_name: 'Class 10', division_name: 'A', subject_code: 'MATH101', subject_name: 'Mathematics', lessonplan_status: 'YES' },
