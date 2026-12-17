@@ -3,6 +3,7 @@ import path from 'node:path';
 import mysql from 'mysql2/promise';
 
 import { PIPELINE_AGENT_IDS, PIPELINE_RUN_MODULES, STRICT_TENANT_MODULES } from './pipeline-modules';
+import { AGENT_MODULES } from './registry';
 import type { Agent, AgentModuleKey, AgentRun, AgentRunStatus, AgentRunTrigger } from './types';
 
 /**
@@ -1321,7 +1322,7 @@ function mergeWithBaseline(agents: Agent[], tenantId?: string): Agent[] {
  */
 function applyAgentFilter(agents: Agent[], tenantId: string, filter?: AgentListFilter): Agent[] {
   return agents
-    .filter((agent) => !PIPELINE_AGENT_IDS[agent.module] || PIPELINE_AGENT_IDS[agent.module].includes(agent.id))
+    .filter((agent) => !PIPELINE_AGENT_IDS[agent.module] || PIPELINE_AGENT_IDS[agent.module].includes(agent.id) || agent.id.startsWith('gen_'))
     .filter((agent) => !tenantId || agent.tenant_id === tenantId || agent.tenant_id === '1')
     .filter((agent) => !filter?.module || agent.module === filter.module)
     .filter((agent) => !filter?.status || agent.status === filter.status)
@@ -1587,6 +1588,152 @@ async function fetchDbRuns(tenantId: string, filter?: RunListFilter): Promise<Ag
   }
 }
 
+function resolveGeneratedModuleKey(raw: string): AgentModuleKey {
+  const clean = raw.trim().toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '');
+  if (!clean) return 'library';
+  const known = AGENT_MODULES.map((m) => m.key);
+  if (known.includes(clean)) return clean;
+  const aliases: Array<[string, string]> = [
+    ['add_students', 'students'],
+    ['student', 'students'],
+    ['users', 'user'],
+    ['admission', 'admissions'],
+    ['transport', 'transportation'],
+  ];
+  for (const [prefix, target] of aliases) {
+    if (clean === prefix || clean.startsWith(`${prefix}_`)) return target;
+  }
+  const byPrefix = known.find((k) => {
+    const nk = k.toLowerCase().replace(/[^a-z0-9]+/g, '_');
+    return clean === nk || clean.startsWith(`${nk}_`) || nk.startsWith(`${clean}_`);
+  });
+  return (byPrefix ?? raw) as AgentModuleKey;
+}
+
+async function fetchDbGeneratedAgents(tenantId: string): Promise<Agent[]> {
+  const tenant = Number(tenantId);
+  if (!Number.isInteger(tenant) || tenant <= 0) return [];
+  try {
+    const pool = getDbPool();
+    if (!pool) return [];
+    const [rows] = (await pool.query(
+      `SELECT agent_key, name, purpose, allowed_tools, config, status, sub_institute_id, created_at, updated_at
+       FROM ai_agents
+       WHERE status = 1
+         AND runner_class LIKE '%GeneratedAgent%'
+         AND sub_institute_id = ?
+       ORDER BY id ASC`,
+      [tenant],
+    )) as [Array<Record<string, unknown>>, unknown];
+    if (!Array.isArray(rows)) return [];
+    return rows.map((row) => {
+      let cfg: Record<string, unknown> = {};
+      try {
+        cfg = typeof row.config === 'string' ? JSON.parse(row.config || '{}') : ((row.config as Record<string, unknown>) || {});
+      } catch {}
+      let tools: string[] = [];
+      try {
+        const parsed = typeof row.allowed_tools === 'string' ? JSON.parse(row.allowed_tools || '[]') : row.allowed_tools;
+        if (Array.isArray(parsed)) tools = parsed.map((t) => String(t));
+      } catch {}
+      const rawMod = String(cfg.module || '');
+      const created = row.created_at ? new Date(String(row.created_at)).toISOString() : new Date().toISOString();
+      const updated = row.updated_at ? new Date(String(row.updated_at)).toISOString() : created;
+      return {
+        id: String(row.agent_key || ''),
+        name: String(row.name || row.agent_key || 'Generated Agent'),
+        description: String(row.purpose || cfg.responsibility || ''),
+        module: resolveGeneratedModuleKey(rawMod),
+        tenant_id: String(row.sub_institute_id || tenant),
+        tools_allowed: tools,
+        instructions: String(cfg.responsibility || row.purpose || ''),
+        trigger: 'manual' as const,
+        status: 'active' as const,
+        created_by: 'system',
+        created_by_name: 'Create Automation',
+        created_at: created,
+        updated_at: updated,
+      };
+    });
+  } catch {
+    return [];
+  }
+}
+
+async function fetchDbGeneratedRuns(tenantId: string): Promise<AgentRun[]> {
+  const tenant = Number(tenantId);
+  if (!Number.isInteger(tenant) || tenant <= 0) return [];
+  try {
+    const pool = getDbPool();
+    if (!pool) return [];
+    const [rows] = (await pool.query(
+      `SELECT run_reference, state, created_at, updated_at
+       FROM workflow_runs
+       WHERE sub_institute_id = ?
+         AND workflow_key = 'ai_master_orchestrator'
+         AND input LIKE '%generated:%'
+       ORDER BY id DESC
+       LIMIT 25`,
+      [tenant],
+    )) as [Array<Record<string, unknown>>, unknown];
+    if (!Array.isArray(rows)) return [];
+    const out: AgentRun[] = [];
+    for (const row of rows) {
+      let state: Record<string, unknown> = {};
+      try {
+        state = typeof row.state === 'string' ? JSON.parse(row.state || '{}') : ((row.state as Record<string, unknown>) || {});
+      } catch {}
+      const tasks = state.tasks && typeof state.tasks === 'object' ? Object.values(state.tasks as Record<string, Record<string, unknown>>) : [];
+      const runRef = String(row.run_reference || '');
+      for (const task of tasks) {
+        const agentKey = String(task.agent_key || '');
+        if (!agentKey.startsWith('generated:')) continue;
+        const modKey = resolveGeneratedModuleKey(String(task.module || agentKey.slice('generated:'.length)));
+        const result = (task.result as Record<string, unknown> | undefined) ?? undefined;
+        const orch = (result?._orchestration as Record<string, unknown> | undefined) ?? undefined;
+        const stages = Array.isArray(orch?.stages) ? (orch.stages as Array<Record<string, unknown>>) : [];
+        const finalOut = (result?.final as Record<string, unknown> | undefined)?.step_result as Record<string, unknown> | undefined;
+        const draft = (finalOut?.output as Record<string, unknown> | undefined)?.draft ?? null;
+        for (const st of stages) {
+          const stStatus = String(st.status || 'completed').toLowerCase();
+          const status: AgentRunStatus = stStatus === 'completed' || stStatus === 'success' ? 'success' : 'failure';
+          const startedAt = st.started_at ? new Date(String(st.started_at)).toISOString() : new Date(String(row.created_at || Date.now())).toISOString();
+          const finishedAt = st.finished_at ? new Date(String(st.finished_at)).toISOString() : startedAt;
+          const agtId = String(st.agent_id || `${agentKey}_${st.step}`);
+          const isLast = stages[stages.length - 1] === st;
+          out.push({
+            id: `wf_${runRef}_${st.step}`,
+            agent_id: agtId,
+            agent_name: String(st.agent_name || agtId),
+            module: modKey,
+            tenant_id: String(tenant),
+            started_at: startedAt,
+            finished_at: finishedAt,
+            duration_ms: Number(st.duration_ms || 0),
+            acting_user_id: String(state.initiated_by || '1'),
+            acting_user_name: 'Admin',
+            acting_profile_id: '1',
+            acting_profile_name: String(state.actor_role || 'admin'),
+            trigger: 'pipeline',
+            input: { run_reference: runRef, step: st.step },
+            output: {
+              summary: st.summary ?? null,
+              handoff: st.handoff ?? null,
+              ...(isLast && draft ? { draft } : {}),
+            },
+            tools_used: [agentKey],
+            status,
+            error: st.error ? String(st.error) : null,
+          });
+        }
+      }
+    }
+    return out;
+  } catch {
+    return [];
+  }
+}
+
 async function insertDbRun(run: AgentRun): Promise<void> {
   try {
     const pool = getDbPool();
@@ -1719,13 +1866,28 @@ export class JsonFileAgentStore implements AgentStore {
 
   async listAgents(tenantId: string, filter?: AgentListFilter) {
     const { agents } = await this.load();
-    return applyAgentFilter(mergeWithBaseline(agents, tenantId), tenantId, filter);
+    const dbGenerated = process.env.NODE_ENV === 'test' ? [] : await fetchDbGeneratedAgents(tenantId);
+    const merged = mergeWithBaseline(agents, tenantId);
+    const seen = new Set(merged.map((a) => a.id));
+    for (const g of dbGenerated) {
+      if (!seen.has(g.id)) {
+        seen.add(g.id);
+        merged.push(g);
+      }
+    }
+    return applyAgentFilter(merged, tenantId, filter);
   }
 
   async getAgent(tenantId: string, id: string) {
     const { agents } = await this.load();
     const all = mergeWithBaseline(agents, tenantId);
-    return all.find((agent) => (!tenantId || agent.tenant_id === tenantId) && agent.id === id) ?? null;
+    const found = all.find((agent) => (!tenantId || agent.tenant_id === tenantId) && agent.id === id);
+    if (found) return found;
+    if (process.env.NODE_ENV !== 'test' && id.startsWith('gen_')) {
+      const dbGenerated = await fetchDbGeneratedAgents(tenantId);
+      return dbGenerated.find((agent) => agent.id === id) ?? null;
+    }
+    return null;
   }
 
   insertAgent(agent: Agent) {
@@ -1750,8 +1912,9 @@ export class JsonFileAgentStore implements AgentStore {
   async listRuns(tenantId: string, filter?: RunListFilter) {
     const fileRuns = (await this.load()).runs;
     const dbRuns = process.env.NODE_ENV === 'test' ? [] : await fetchDbRuns(tenantId, filter);
-    const combined = [...dbRuns];
-    const seen = new Set(dbRuns.map((r) => r.id));
+    const dbGenRuns = process.env.NODE_ENV === 'test' ? [] : await fetchDbGeneratedRuns(tenantId);
+    const combined = [...dbGenRuns, ...dbRuns];
+    const seen = new Set(combined.map((r) => r.id));
     for (const r of fileRuns) {
       if (!seen.has(r.id)) {
         seen.add(r.id);
@@ -1778,7 +1941,7 @@ export class JsonFileAgentStore implements AgentStore {
  * old class and the old agent / run filters, alive after this file changes. The version below changes whenever the rules
  * for which agents and runs are listed change, so a stale instance is replaced instead of silently serving old behaviour.
  */
-const STORE_CODE_VERSION = 'pipeline-agents-and-backend-runs-v8';
+const STORE_CODE_VERSION = 'pipeline-agents-and-backend-runs-v9';
 
 export function getAgentStore(): AgentStore {
   const holder = globalThis as typeof globalThis & { __agentStore?: AgentStore; __agentStoreVersion?: string };
