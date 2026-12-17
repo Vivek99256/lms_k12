@@ -75,11 +75,11 @@ export function AgentManagement({
   }, [isCreateDisabled, tab]);
 
   const agents = useBrainResource(
-    () => fetchAgents({ module: moduleFilter }).then((list) => (agentNames ? list.filter((a) => agentNames.includes(a.name)) : list)),
+    () => fetchAgents({ module: moduleFilter }).then((list) => (agentNames ? list.filter((a) => agentNames.includes(a.name) || a.id.startsWith('gen_')) : list)),
     [moduleFilter, agentNames?.join("|")],
   );
   const runs = useBrainResource(
-    () => fetchRuns({ module: moduleFilter, limit: 200 }).then((list) => (agentNames ? list.filter((r) => agentNames.includes(r.agent_name)) : list)),
+    () => fetchRuns({ module: moduleFilter, limit: 200 }).then((list) => (agentNames ? list.filter((r) => agentNames.includes(r.agent_name) || r.agent_id.startsWith('gen_')) : list)),
     [moduleFilter, agentNames?.join("|")],
   );
 
@@ -327,28 +327,32 @@ function LibraryTab({
                     )}
                   </td>
                   <td className="whitespace-nowrap px-4 py-2.5">
-                    <div className="flex items-center gap-1.5">
-                      <button
-                        type="button"
-                        onClick={() => onRun(agent)}
-                        disabled={agent.status !== 'active'}
-                        className="flex items-center gap-1 rounded-lg bg-indigo-600 px-2.5 py-1.5 text-[11px] font-bold text-white hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-40"
-                      >
-                        <Play size={12} /> Run
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => onEdit(agent)}
-                        className="flex items-center gap-1 rounded-lg border border-gray-200 bg-white px-2.5 py-1.5 text-[11px] font-bold text-gray-700 hover:border-gray-300 hover:bg-gray-50"
-                        title="Edit agent configuration"
-                      >
-                        <Pencil size={12} /> Edit
-                      </button>
-                      {agent.status === 'draft' && <SmallButton onClick={() => onStatus(agent, 'active')}>Activate</SmallButton>}
-                      {agent.status === 'active' && <SmallButton onClick={() => onStatus(agent, 'paused')}>Pause</SmallButton>}
-                      {agent.status === 'paused' && <SmallButton onClick={() => onStatus(agent, 'active')}>Resume</SmallButton>}
-                      {agent.status !== 'archived' && <SmallButton onClick={() => onStatus(agent, 'archived')}>Archive</SmallButton>}
-                    </div>
+                    {agent.id.startsWith('gen_') ? (
+                      <Pill tone="blue">Generated pipeline</Pill>
+                    ) : (
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => onRun(agent)}
+                          disabled={agent.status !== 'active'}
+                          className="flex items-center gap-1 rounded-lg bg-indigo-600 px-2.5 py-1.5 text-[11px] font-bold text-white hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-40"
+                        >
+                          <Play size={12} /> Run
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => onEdit(agent)}
+                          className="flex items-center gap-1 rounded-lg border border-gray-200 bg-white px-2.5 py-1.5 text-[11px] font-bold text-gray-700 hover:border-gray-300 hover:bg-gray-50"
+                          title="Edit agent configuration"
+                        >
+                          <Pencil size={12} /> Edit
+                        </button>
+                        {agent.status === 'draft' && <SmallButton onClick={() => onStatus(agent, 'active')}>Activate</SmallButton>}
+                        {agent.status === 'active' && <SmallButton onClick={() => onStatus(agent, 'paused')}>Pause</SmallButton>}
+                        {agent.status === 'paused' && <SmallButton onClick={() => onStatus(agent, 'active')}>Resume</SmallButton>}
+                        {agent.status !== 'archived' && <SmallButton onClick={() => onStatus(agent, 'archived')}>Archive</SmallButton>}
+                      </div>
+                    )}
                   </td>
                 </tr>
               );

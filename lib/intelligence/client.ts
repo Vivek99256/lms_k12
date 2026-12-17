@@ -876,7 +876,25 @@ export type AgentExecution = {
   active_cycle: boolean;
   running: boolean;
   run_id: string | null;
-  stages: Array<{ step: number; name: string; status: 'completed' | 'running' | 'waiting' | 'failed' | 'interrupted'; duration_ms: number | null; finished_at: string | null; started_at?: string | null }>;
+  generated?: boolean;
+  status?: string | null;
+  summary?: string | null;
+  run_reference?: string | null;
+  draft?: { title?: string; summary?: string; instruction?: string } | null;
+  approval?: Record<string, unknown> | null;
+  stages: Array<{
+    step: number;
+    name?: string;
+    agent_name?: string;
+    agent_id?: string | null;
+    status: 'completed' | 'running' | 'waiting' | 'failed' | 'interrupted';
+    duration_ms: number | null;
+    finished_at: string | null;
+    started_at?: string | null;
+    summary?: string | null;
+    error?: string | null;
+    handoff?: { to_stage?: number; to_agent?: string; message?: string; validated?: boolean } | null;
+  }>;
   /** True only while a lease is fresh and no stage has been recorded yet. */
   starting?: boolean;
   /** A lease is held but no stage has been recorded for too long: not "running". */
