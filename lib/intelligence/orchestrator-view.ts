@@ -36,17 +36,18 @@ export function chainFromExecution(x: AgentExecution | null | undefined): ChainI
   const out = x.stages.map((st): ChainItem => {
     const base = { durationMs: st.duration_ms ?? null, startedAt: st.started_at ?? null, finishedAt: st.finished_at ?? null };
     const k = `${st.step}`;
+    const stageName = st.name ?? st.agent_name ?? `Stage ${st.step}`;
     switch (st.status) {
       case 'completed':
-        return item(k, st.name, 'done', base);
+        return item(k, stageName, 'done', base);
       case 'running':
-        return item(k, st.name, 'current', base);
+        return item(k, stageName, 'current', base);
       case 'interrupted':
-        return item(k, st.name, 'failed', { ...base, note: 'Cycle was cut off before this agent finished' });
+        return item(k, stageName, 'failed', { ...base, note: 'Cycle was cut off before this agent finished' });
       case 'failed':
-        return item(k, st.name, 'failed', { ...base, note: 'This agent reported a failure' });
+        return item(k, stageName, 'failed', { ...base, note: 'This agent reported a failure' });
       default:
-        return item(k, st.name, 'waiting', base);
+        return item(k, stageName, 'waiting', base);
     }
   });
   // The next agent to run, when none is running yet, is the first one still waiting.

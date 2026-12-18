@@ -1579,7 +1579,7 @@ export async function deleteQuestionBankQuestion(
 export async function getSubjectAndChapters(
   subjectId: string,
   standardId?: string,
-  options?: { resolveDisplayNames?: boolean }
+  options?: { resolveDisplayNames?: boolean; subInstituteId?: number }
 ): Promise<SubjectWithChapters> {
   // Display-name resolution calls fetchLmsCourses, which pulls the whole course
   // catalog (~1.3MB / several seconds). It only supplies cosmetic subject/standard
@@ -1593,15 +1593,45 @@ export async function getSubjectAndChapters(
   try {
     const numericSubjectId = Number(subjectId);
     const numericStandardId = standardId != null && standardId !== '' ? Number(standardId) : numericSubjectId;
+    const explicitSubInstituteId =
+      options?.subInstituteId != null && Number.isFinite(options.subInstituteId) && options.subInstituteId > 0
+        ? Number(options.subInstituteId)
+        : undefined;
+    let effectiveSubInstituteId = explicitSubInstituteId ?? requestContext.sub_institute_id;
 
-    const response = await fetchNewChapterMaster({
-      sub_institute_id: requestContext.sub_institute_id,
-      standard_id: numericStandardId,
-      subject_id: numericSubjectId,
-    });
+    const tryFetchChapters = async (
+      subInstituteId: number,
+      targetStandardId = numericStandardId,
+      targetSubjectId = numericSubjectId
+    ) => {
+      try {
+        return await fetchNewChapterMaster({
+          sub_institute_id: subInstituteId,
+          standard_id: targetStandardId,
+          subject_id: targetSubjectId,
+        });
+      } catch {
+        return null;
+      }
+    };
+
+    let response = await tryFetchChapters(effectiveSubInstituteId);
+
+    // When school_setup shares content from sub_institute_id = 1 into another institute,
+    // /lms/new_chapter_master may return empty or an error for the signed-in institute.
+    // Fall back to sub_institute_id = 1 immediately before doing a full catalog lookup.
+    if ((!response || response.data.length === 0) && effectiveSubInstituteId !== 1) {
+      const sharedResponse = await tryFetchChapters(1);
+      if (sharedResponse && sharedResponse.data.length > 0) {
+        effectiveSubInstituteId = 1;
+        response = sharedResponse;
+      }
+    }
 
     let matchedCourse: LmsSubject | undefined;
-    if (resolveDisplayNames) {
+    const shouldLookupCatalog =
+      resolveDisplayNames || !response || response.data.length === 0;
+    if (shouldLookupCatalog) {
       try {
         const coursesResponse = await fetchLmsCourses({
           type: 'API',
@@ -1617,41 +1647,96 @@ export async function getSubjectAndChapters(
             Number(course.subject_id) === numericSubjectId &&
             Number(course.standard_id) === numericStandardId
         );
+
+        const catalogSubInstituteId = Number(matchedCourse?.sub_institute_id);
+        if (
+          (!response || response.data.length === 0) &&
+          Number.isFinite(catalogSubInstituteId) &&
+          catalogSubInstituteId > 0 &&
+          catalogSubInstituteId !== effectiveSubInstituteId &&
+          catalogSubInstituteId !== 1
+        ) {
+          const catalogResponse = await tryFetchChapters(catalogSubInstituteId);
+          if (catalogResponse && catalogResponse.data.length > 0) {
+            effectiveSubInstituteId = catalogSubInstituteId;
+            response = catalogResponse;
+          }
+        }
+
+        // If the catalog's chapters carry a different source subject_id/standard_id
+        // (e.g. mapped from sub_institute_id = 1), try fetching chapter_master with those IDs.
+        const firstCatalogChapter = matchedCourse?.chapters?.[0];
+        if ((!response || response.data.length === 0) && firstCatalogChapter) {
+          const mappedSubjectId = Number(firstCatalogChapter.subject_id ?? numericSubjectId);
+          const mappedStandardId = Number(firstCatalogChapter.standard_id ?? numericStandardId);
+          const mappedSubInstituteId =
+            Number.isFinite(catalogSubInstituteId) && catalogSubInstituteId > 0
+              ? catalogSubInstituteId
+              : 1;
+          if (mappedSubjectId !== numericSubjectId || mappedStandardId !== numericStandardId) {
+            const mappedResponse = await tryFetchChapters(
+              mappedSubInstituteId,
+              mappedStandardId,
+              mappedSubjectId
+            );
+            if (mappedResponse && mappedResponse.data.length > 0) {
+              effectiveSubInstituteId = mappedSubInstituteId;
+              response = mappedResponse;
+            }
+          }
+        }
       } catch {
         // Chapter data remains usable if the course catalog is temporarily unavailable.
       }
     }
 
-    const firstChapter = response.data[0];
-    const subject: LmsSubject | null = firstChapter
-      ? {
-          // The catalog is scoped to the signed-in user, so it can lack a row for a
-          // subject that exists; the chapter API's own names come next, and the id
-          // is only the last resort.
-          standard_name:
-            matchedCourse?.standard_name ?? response.standard_name ?? String(firstChapter.standard_id ?? numericStandardId),
-          subject_name:
-            matchedCourse?.subject_name ?? response.subject_name ?? String(firstChapter.subject_id ?? numericSubjectId),
-          subject_id: firstChapter.subject_id ?? numericSubjectId,
-          standard_id: firstChapter.standard_id ?? numericStandardId,
-          section_id: matchedCourse?.section_id,
-          section_name: matchedCourse?.section_name,
-          division_id: matchedCourse?.division_id,
-          division_name: matchedCourse?.division_name,
-          display_image: matchedCourse?.display_image ?? '',
-          content_category: matchedCourse?.content_category ?? '',
-          sub_institute_id: requestContext.sub_institute_id,
-          chapters: response.data as ApiChapter[],
-          // Subject-level concept totals from the catalog, so screens can fall back
-          // to the API's own count when chapter rows don't carry their concepts.
-          key_concepts_count: matchedCourse?.key_concepts_count,
-          key_concept_count: matchedCourse?.key_concept_count,
-          concepts_count: matchedCourse?.concepts_count,
-          total_concepts: matchedCourse?.total_concepts,
-        }
-      : null;
+    const rawChapters =
+      response && Array.isArray(response.data) && response.data.length > 0
+        ? response.data
+        : Array.isArray(matchedCourse?.chapters)
+          ? (matchedCourse.chapters as unknown as ApiChapterSource[])
+          : [];
 
-    const rawChapters = Array.isArray(response.data) ? response.data : [];
+    if (!matchedCourse && rawChapters.length === 0) {
+      return { subject: null, chapters: [] };
+    }
+
+    const firstChapter = rawChapters[0];
+    const subject: LmsSubject | null =
+      firstChapter || matchedCourse
+        ? {
+            // The catalog is scoped to the signed-in user, so it can lack a row for a
+            // subject that exists; the chapter API's own names come next, and the id
+            // is only the last resort.
+            standard_name:
+              matchedCourse?.standard_name ??
+              response?.standard_name ??
+              String(firstChapter?.standard_id ?? numericStandardId),
+            subject_name:
+              matchedCourse?.subject_name ??
+              response?.subject_name ??
+              String(firstChapter?.subject_id ?? numericSubjectId),
+            subject_id: matchedCourse?.subject_id ?? firstChapter?.subject_id ?? numericSubjectId,
+            standard_id: matchedCourse?.standard_id ?? firstChapter?.standard_id ?? numericStandardId,
+            section_id: matchedCourse?.section_id,
+            section_name: matchedCourse?.section_name,
+            division_id: matchedCourse?.division_id,
+            division_name: matchedCourse?.division_name,
+            display_image: matchedCourse?.display_image ?? '',
+            content_category: matchedCourse?.content_category ?? '',
+            sub_institute_id:
+              effectiveSubInstituteId !== requestContext.sub_institute_id
+                ? effectiveSubInstituteId
+                : Number(matchedCourse?.sub_institute_id) || effectiveSubInstituteId,
+            chapters: rawChapters as ApiChapter[],
+            // Subject-level concept totals from the catalog, so screens can fall back
+            // to the API's own count when chapter rows don't carry their concepts.
+            key_concepts_count: matchedCourse?.key_concepts_count,
+            key_concept_count: matchedCourse?.key_concept_count,
+            concepts_count: matchedCourse?.concepts_count,
+            total_concepts: matchedCourse?.total_concepts,
+          }
+        : null;
 
     const chapters: Chapter[] = rawChapters.map((chapter, index) => {
       const concepts = mapChapterConcepts(chapter.concepts);
@@ -1730,11 +1815,12 @@ export async function resolveSubjectDisplayName(
 export async function fetchChapterSemantic(
   subjectId: string | number,
   standardId: string | number,
-  chapterId: string | number
+  chapterId: string | number,
+  subInstituteId?: number
 ): Promise<ChapterSemantic | null> {
   try {
     const response = await fetchNewChapterMaster({
-      sub_institute_id: getRequestContext()?.sub_institute_id ?? 0,
+      sub_institute_id: subInstituteId ?? getRequestContext()?.sub_institute_id ?? 0,
       standard_id: Number(standardId),
       subject_id: Number(subjectId),
     });

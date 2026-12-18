@@ -876,7 +876,25 @@ export type AgentExecution = {
   active_cycle: boolean;
   running: boolean;
   run_id: string | null;
-  stages: Array<{ step: number; name: string; status: 'completed' | 'running' | 'waiting' | 'failed' | 'interrupted'; duration_ms: number | null; finished_at: string | null; started_at?: string | null }>;
+  generated?: boolean;
+  status?: string | null;
+  summary?: string | null;
+  run_reference?: string | null;
+  draft?: { title?: string; summary?: string; instruction?: string } | null;
+  approval?: Record<string, unknown> | null;
+  stages: Array<{
+    step: number;
+    name?: string;
+    agent_name?: string;
+    agent_id?: string | null;
+    status: 'completed' | 'running' | 'waiting' | 'failed' | 'interrupted';
+    duration_ms: number | null;
+    finished_at: string | null;
+    started_at?: string | null;
+    summary?: string | null;
+    error?: string | null;
+    handoff?: { to_stage?: number; to_agent?: string; message?: string; validated?: boolean } | null;
+  }>;
   /** True only while a lease is fresh and no stage has been recorded yet. */
   starting?: boolean;
   /** A lease is held but no stage has been recorded for too long: not "running". */
@@ -954,6 +972,11 @@ export function getAgentFleet(context: IntelligenceContext) {
 /** Queue a request; the autonomous supervisor runs it. Returns at once with a ticket. */
 export function submitOrchestration(context: IntelligenceContext, body: OrchestrationRequest) {
   return post<{ queued: OrchestrationQueueItem }>(context, "/orchestration/submit", body);
+}
+
+/** Run an orchestration task immediately and return its completed/paused run state. */
+export function executeOrchestration(context: IntelligenceContext, body: OrchestrationRequest) {
+  return post<{ run: Record<string, unknown> }>(context, "/orchestration/execute", body);
 }
 
 export function listOrchestrationQueue(context: IntelligenceContext, limit = 30) {
@@ -1262,6 +1285,8 @@ export const testModuleAutomation = (c: IntelligenceContext, id: string) => post
 export const approveModuleAutomation = (c: IntelligenceContext, id: string) => post<ModuleAutomationProposal>(c, `/autonomous-dev/module-automation/${encodeURIComponent(id)}/approve`, {});
 export const activateModuleAutomation = (c: IntelligenceContext, id: string) => post<ModuleAutomationProposal>(c, `/autonomous-dev/module-automation/${encodeURIComponent(id)}/activate`, {});
 export const startModuleAutomation = (c: IntelligenceContext, id: string) => post<{ run: Record<string, unknown> }>(c, `/autonomous-dev/module-automation/${encodeURIComponent(id)}/start`, {});
+export const listModuleAutomationProposals = (c: IntelligenceContext) => get<ModuleAutomationProposal[]>(c, "/autonomous-dev/module-automation/proposals");
+export const getModuleAutomationProposal = (c: IntelligenceContext, id: string) => get<ModuleAutomationProposal>(c, `/autonomous-dev/module-automation/${encodeURIComponent(id)}`);
 /** Approve exactly the draft a generated automation prepared; the waiting run then continues from its checkpoint. */
 export const approveGeneratedDraft = (c: IntelligenceContext, body: { module: string; fingerprint: string; run_reference: string }) =>
   post<{ run: Record<string, unknown> }>(c, "/autonomous-dev/module-automation/draft-approval", body);
