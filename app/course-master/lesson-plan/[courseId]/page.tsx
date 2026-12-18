@@ -1044,14 +1044,10 @@ export default function LessonPlanPage() {
   const [lessonPlanSaveError, setLessonPlanSaveError] = useState('');
   const closeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  const subInstituteIdParam = searchParams?.get('sub_institute_id');
-  const explicitSubInstituteId =
-    subInstituteIdParam && Number(subInstituteIdParam) > 0 ? Number(subInstituteIdParam) : undefined;
-
   useEffect(() => {
     if (!isLmsRoute) return;
     let cancelled = false;
-    getSubjectAndChapters(subjectId, standardId, { subInstituteId: explicitSubInstituteId })
+    getSubjectAndChapters(subjectId, standardId)
       .then((data) => {
         if (!cancelled) setSubjectData(data);
       })
@@ -1061,7 +1057,7 @@ export default function LessonPlanPage() {
     return () => {
       cancelled = true;
     };
-  }, [isLmsRoute, subjectId, standardId, explicitSubInstituteId]);
+  }, [isLmsRoute, subjectId, standardId]);
 
   useEffect(() => {
     const nextSubjectId = /^\d+$/.test(subjectId) ? Number(subjectId) : null;
@@ -1144,45 +1140,35 @@ export default function LessonPlanPage() {
           setDivisionLoading(true);
         }
 
-        const loadDivisionsForInstitute = async (targetSubInstituteId: string) => {
-          const url = new URL(
-            `${sessionContext.hostName.replace(/\/$/, '')}/get_adminDivision`
-          );
-          url.searchParams.set('standard_id', String(currentStandardId));
-          url.searchParams.set('token', sessionContext.token);
-          url.searchParams.set('sub_institute_id', targetSubInstituteId);
-
-          const response = await fetch(url.toString(), {
-            method: 'POST',
-            body: (() => {
-              const formData = new FormData();
-              formData.append('standard_id', String(currentStandardId));
-              formData.append('token', sessionContext.token);
-              formData.append('sub_institute_id', targetSubInstituteId);
-              return formData;
-            })(),
-          });
-
-          if (!response.ok) {
-            throw new Error(`We couldn’t load the classes. Please try again.`);
-          }
-
-          const payload = (await response.json()) as Record<string, unknown>;
-          const divisionData =
-            payload.data ??
-            payload.divisions ??
-            payload.division ??
-            payload;
-          return Array.isArray(divisionData) ? (divisionData as Division[]) : [];
-        };
-
-        let nextDivisions = await loadDivisionsForInstitute(sessionContext.subInstituteId);
-        const fallbackSubInstituteId = String(
-          subjectData?.subject?.sub_institute_id ?? explicitSubInstituteId ?? 1
+        const url = new URL(
+          `${sessionContext.hostName.replace(/\/$/, '')}/get_adminDivision`
         );
-        if (nextDivisions.length === 0 && fallbackSubInstituteId !== sessionContext.subInstituteId) {
-          nextDivisions = await loadDivisionsForInstitute(fallbackSubInstituteId);
+        url.searchParams.set('standard_id', String(currentStandardId));
+        url.searchParams.set('token', sessionContext.token);
+        url.searchParams.set('sub_institute_id', sessionContext.subInstituteId);
+
+        const response = await fetch(url.toString(), {
+          method: 'POST',
+          body: (() => {
+            const formData = new FormData();
+            formData.append('standard_id', String(currentStandardId));
+            formData.append('token', sessionContext.token);
+            formData.append('sub_institute_id', sessionContext.subInstituteId);
+            return formData;
+          })(),
+        });
+
+        if (!response.ok) {
+          throw new Error(`We couldn’t load the classes. Please try again.`);
         }
+
+        const payload = (await response.json()) as Record<string, unknown>;
+        const divisionData =
+          payload.data ??
+          payload.divisions ??
+          payload.division ??
+          payload;
+        const nextDivisions = Array.isArray(divisionData) ? (divisionData as Division[]) : [];
         const sortedDivisions = [...nextDivisions].sort((a, b) => {
           const aName = a.division_name ?? a.name ?? a.title ?? String(a.division_id ?? a.id ?? '');
           const bName = b.division_name ?? b.name ?? b.title ?? String(b.division_id ?? b.id ?? '');
@@ -1217,7 +1203,7 @@ export default function LessonPlanPage() {
     return () => {
       cancelled = true;
     };
-  }, [currentStandardId, sessionContext.hostName, sessionContext.subInstituteId, sessionContext.token, subjectData?.subject?.sub_institute_id, explicitSubInstituteId]);
+  }, [currentStandardId, sessionContext.hostName, sessionContext.subInstituteId, sessionContext.token]);
 
   // The timetable slots belong to the institute, not to a class, so this is
   // fetched once per session rather than with the calendar.
@@ -2525,14 +2511,8 @@ export default function LessonPlanPage() {
           onChapterIdChange={(nextChapterId) =>
             router.push(`/course-master/lesson-plan/${course.id}?chapterId=${nextChapterId}`)
           }
-          onEdit={
-            sessionContext.subInstituteId &&
-            (subjectData?.subject?.sub_institute_id ?? explicitSubInstituteId) &&
-            Number(subjectData?.subject?.sub_institute_id ?? explicitSubInstituteId) !==
-              Number(sessionContext.subInstituteId)
-              ? undefined
-              : () =>
-                  router.push(`/course-master/lesson-plan-doc/${course.id}/edit?chapterId=${selectedChapter?.id ?? ''}`)
+          onEdit={() =>
+            router.push(`/course-master/lesson-plan-doc/${course.id}/edit?chapterId=${selectedChapter?.id ?? ''}`)
           }
         />
 
@@ -2656,24 +2636,17 @@ export default function LessonPlanPage() {
         ) : null}
           </>
         ) : (
-          <LessonPlanDocumentPanel
-            subjectId={subjectId}
-            standardId={standardId ?? ''}
-            chapters={courseChapters}
-            chapterId={selectedChapter?.id ?? ''}
-            onChapterIdChange={(nextChapterId) =>
-              router.push(`/course-master/lesson-plan/${course.id}?chapterId=${nextChapterId}`)
-            }
-            onEdit={
-              sessionContext.subInstituteId &&
-              (subjectData?.subject?.sub_institute_id ?? explicitSubInstituteId) &&
-              Number(subjectData?.subject?.sub_institute_id ?? explicitSubInstituteId) !==
-                Number(sessionContext.subInstituteId)
-                ? undefined
-                : () =>
-                    router.push(`/course-master/lesson-plan-doc/${course.id}/edit?chapterId=${selectedChapter?.id ?? ''}`)
-            }
-          />
+          <div className="flex flex-col items-center justify-center gap-4 rounded-[18px] border border-dashed border-[#C7D2E5] bg-white/70 px-6 py-20 text-center">
+            <div className="flex h-14 w-14 items-center justify-center rounded-[16px] bg-[#EEF2FF] text-[#4F46E5]">
+              <Calendar size={26} />
+            </div>
+            <div>
+              <h2 className="text-[18px] font-semibold text-[#0F172A]">No division selected</h2>
+              <p className="mt-1 max-w-[420px] text-[15px] text-[#64748B]">
+                Select a division above to view and plan its lesson calendar.
+              </p>
+            </div>
+          </div>
         )}
       </div>
     </div>

@@ -661,7 +661,7 @@ function StudentHomeworkForm() {
         ) : null}
 
         {/* ── Step 1: Assign to ── */}
-        <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+        <section className="rounded-2xl bg-white">
           <div className="space-y-5">
             {/* Same segmented control the Assignment, Worksheet and Project screens use. */}
             <StudentScopeToggle value={scope} onChange={changeScope} name="homework-scope" />
@@ -691,7 +691,7 @@ function StudentHomeworkForm() {
                 </>
               ) : searched && students.length > 0 ? (
                 <>
-                  <span className="inline-flex h-6 min-w-6 items-center justify-center rounded-full bg-emerald-100 px-2 text-xs font-bold text-emerald-700">
+                  <span className="inline-flex size-5 items-center justify-center rounded-full bg-emerald-100 text-xs font-bold text-emerald-700">
                     {students.length}
                   </span>
                   <span className="text-emerald-700 font-medium">

@@ -67,12 +67,8 @@ export default function LessonPlanEditPage() {
     setLoading(true);
     setError(null);
 
-    const subInstituteIdParam = searchParams?.get('sub_institute_id');
-    const explicitSubInstituteId =
-      subInstituteIdParam && Number(subInstituteIdParam) > 0 ? Number(subInstituteIdParam) : undefined;
-
     Promise.all([
-      getSubjectAndChapters(subjectId, standardId, { subInstituteId: explicitSubInstituteId }),
+      getSubjectAndChapters(subjectId, standardId),
       fetchLessonPlanDocument(session, { subjectId, standardId, chapterId, subInstituteId: session.subInstituteId }),
       fetchLessonPlanTopics(session, { chapterId }),
       fetchLessonPlanMappingOptions(session, { chapterId }),

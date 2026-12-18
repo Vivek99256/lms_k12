@@ -17,7 +17,6 @@ import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import { NotebookText, BookOpen } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { ErrorState } from '@/components/ui/error-state';
-import { getRequestContext } from '../../request-context';
 import { getSubjectAndChapters, type Chapter } from '../../data/chapters';
 import { LessonPlanDocumentPanel } from '../LessonPlanDocumentPanel';
 
@@ -35,7 +34,6 @@ export default function LessonPlanDocumentPage() {
   const [standardName, setStandardName] = useState('');
   const [chaptersLoading, setChaptersLoading] = useState(true);
   const [chaptersError, setChaptersError] = useState<string | null>(null);
-  const [isSharedReadOnly, setIsSharedReadOnly] = useState(false);
 
   const [chapterId, setChapterId] = useState(() => searchParams?.get('chapterId') ?? '');
 
@@ -51,11 +49,7 @@ export default function LessonPlanDocumentPage() {
     setChaptersLoading(true);
     setChaptersError(null);
 
-    const subInstituteIdParam = searchParams?.get('sub_institute_id');
-    const explicitSubInstituteId =
-      subInstituteIdParam && Number(subInstituteIdParam) > 0 ? Number(subInstituteIdParam) : undefined;
-
-    getSubjectAndChapters(subjectId, standardId, { subInstituteId: explicitSubInstituteId })
+    getSubjectAndChapters(subjectId, standardId)
       .then(({ subject, chapters: fetchedChapters }) => {
         if (cancelled) return;
         if (!subject) {
@@ -66,14 +60,6 @@ export default function LessonPlanDocumentPage() {
         setSubjectName(subject.subject_name);
         setStandardName(subject.standard_name);
         setChapters(fetchedChapters);
-        const ownSubInstituteId = getRequestContext()?.sub_institute_id;
-        setIsSharedReadOnly(
-          Boolean(
-            ownSubInstituteId &&
-              subject.sub_institute_id &&
-              Number(subject.sub_institute_id) !== Number(ownSubInstituteId)
-          )
-        );
       })
       .catch((err: unknown) => {
         if (!cancelled) setChaptersError(err instanceof Error ? err.message : 'Failed to load chapters.');
@@ -158,11 +144,7 @@ export default function LessonPlanDocumentPage() {
           chapters={chapters}
           chapterId={chapterId}
           onChapterIdChange={handleChapterChange}
-          onEdit={
-            isSharedReadOnly
-              ? undefined
-              : () => router.push(`/course-master/lesson-plan-doc/${courseId}/edit?chapterId=${chapterId}`)
-          }
+          onEdit={() => router.push(`/course-master/lesson-plan-doc/${courseId}/edit?chapterId=${chapterId}`)}
         />
       </div>
     </div>

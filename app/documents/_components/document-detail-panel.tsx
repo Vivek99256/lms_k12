@@ -11,7 +11,6 @@ import {
   AlertTriangle,
   Loader2,
   FileSearch,
-  BookOpenCheck,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { toast } from '@/components/result/toast';
@@ -24,7 +23,6 @@ import {
   isExtractionActive,
 } from '../_lib/extraction-helpers';
 import { RawExtractionPreview } from './raw-extraction-preview';
-import { TextbookReviewDialog } from './textbook-review-dialog';
 
 interface DetailPanelProps {
   document: DocumentItem | null;
@@ -55,7 +53,6 @@ export function DocumentDetailPanel({
   const [uploadingVersion, setUploadingVersion] = useState(false);
   const [acting, setActing] = useState(false);
   const [updatingType, setUpdatingType] = useState(false);
-  const [reviewingTextbook, setReviewingTextbook] = useState(false);
 
   /*
    * Per-tab fetches. The panel is mounted with a `key` of the document id by
@@ -185,15 +182,11 @@ export function DocumentDetailPanel({
 
       {activeTab === 'details' && (
         <div className="space-y-3 text-xs">
-          {/* Curriculum / Textbook PDF Extraction Status Card */}
-          {(document.pdf_extraction || document.declared_type === 'curriculum' || document.declared_type === 'textbook') && (
+          {/* Curriculum PDF Extraction Status Card */}
+          {(document.pdf_extraction || document.declared_type === 'curriculum') && (
             <div className="rounded-lg border border-slate-200 bg-slate-50 p-3 space-y-2">
               <div className="flex items-center justify-between gap-2">
-                <span className="font-semibold text-slate-800">
-                  {document.pdf_extraction?.pipeline === 'textbook' || document.declared_type === 'textbook'
-                    ? 'Textbook PDF Extraction'
-                    : 'Curriculum PDF Extraction'}
-                </span>
+                <span className="font-semibold text-slate-800">Curriculum PDF Extraction</span>
                 {document.pdf_extraction && (
                   <span
                     className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${
@@ -257,21 +250,6 @@ export function DocumentDetailPanel({
                   )}
 
                   <div className="flex flex-wrap gap-1.5 pt-1">
-                    {document.pdf_extraction.pipeline === 'textbook' &&
-                      ['awaiting_review', 'partially_stored', 'changes_pending', 'store_failed', 'stored'].includes(
-                        document.pdf_extraction.textbook_status ?? '',
-                      ) && (
-                        <Button
-                          size="sm"
-                          className="h-7 text-[11px]"
-                          onClick={() => setReviewingTextbook(true)}
-                        >
-                          <BookOpenCheck className="mr-1 size-3" />
-                          {document.pdf_extraction.textbook_status === 'stored'
-                            ? 'Review stored textbook'
-                            : 'Review & store textbook'}
-                        </Button>
-                      )}
                     {document.pdf_extraction.has_raw_preview && (
                       <Button
                         size="sm"
@@ -348,9 +326,7 @@ export function DocumentDetailPanel({
                         'Document type updated',
                         nextType === 'curriculum'
                           ? 'Queued for automatic curriculum PDF extraction.'
-                          : nextType === 'textbook'
-                            ? 'Queued for automatic textbook chapters, concepts & intelligence extraction.'
-                            : `Updated category to ${nextType}.`,
+                          : `Updated category to ${nextType}.`,
                       );
                       onRefresh();
                     } catch (err) {
@@ -363,32 +339,9 @@ export function DocumentDetailPanel({
                 >
                   <option value="general">General Document</option>
                   <option value="curriculum">Curriculum (PDF Engine Extraction)</option>
-                  <option value="textbook">Textbook (Chapters, Concepts &amp; Intelligence)</option>
+                  <option value="textbook">Textbook</option>
                 </select>
               </label>
-              {document.pdf_extraction?.pipeline !== 'textbook' && document.declared_type !== 'curriculum' && (
-                <Button
-                  size="sm"
-                  variant="outline"
-                  disabled={updatingType}
-                  className="mt-2 w-full h-7 text-[11px]"
-                  onClick={async () => {
-                    setUpdatingType(true);
-                    try {
-                      await IdmsApi.extractAsTextbook(document.id);
-                      toast.success('Textbook extraction queued', 'Chapters, topics, concepts and 18-section Concept Intelligence are being extracted in the background.');
-                      onRefresh();
-                    } catch (err) {
-                      toast.error('Could not start extraction', err instanceof Error ? err.message : undefined);
-                    } finally {
-                      setUpdatingType(false);
-                    }
-                  }}
-                >
-                  <BookOpenCheck className="mr-1 size-3" />
-                  Extract textbook chapters, concepts &amp; intelligence
-                </Button>
-              )}
             </div>
           )}
 
@@ -526,15 +479,6 @@ export function DocumentDetailPanel({
             </div>
           ))}
         </div>
-      )}
-
-      {reviewingTextbook && (
-        <TextbookReviewDialog
-          textbookId={document.id}
-          title={document.title}
-          onClose={() => setReviewingTextbook(false)}
-          onChanged={() => onRefresh()}
-        />
       )}
 
       {/* Preview Modal Iframe */}

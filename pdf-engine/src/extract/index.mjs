@@ -1,14 +1,14 @@
 // Public API of the text extraction engine (Step 2): extractPdf(bytes, options) -> versioned JSON document; toMarkdown(doc).
 import crypto from 'node:crypto';
-import fs from 'node:fs';
 import { pdfjsResources } from '../resources.mjs';
 import { SCHEMA, ENGINE, DEFAULT_LIMITS } from './constants.mjs';
 import { ExtractionError, classifyOpenError } from './errors.mjs';
 import { extractPage, SizeStats } from './page.mjs';
-import { assemble } from './assemble.mjs';
+import { finalizeDocument, summarize } from './document.mjs';
+import { linkContinuations } from './continuation.mjs';
 import { createOcrContext, applyOcr, applyRegionOcr, routePage, closeOcr } from '../ocr/stage.mjs';
+import { buildIntegrity } from '../ocr/integrity.mjs';
 export { toMarkdown } from './markdown.mjs';
-export { mergeBatchDocuments } from './merge.mjs';
 export { SCHEMA, ENGINE, DEFAULT_LIMITS, ExtractionError };
 
 const pdfjs = await import('pdfjs-dist/legacy/build/pdf.mjs');
@@ -23,61 +23,56 @@ function failedDoc(base, error) {
   return { ...base, status: 'failed', error: { code: error.code, message: error.message }, stats: { totalPages: 0, processedPages: 0, failedPages: [], notProcessedPages: [], ocrRequiredPages: [], emptyPages: [], characters: 0, words: 0, tables: 0, figures: 0 }, quality: { score: 0, level: 'none', scripts: {}, languageGuess: [], pagesNeedingOcrFraction: 0 }, warnings, pages: [] };
 }
 
-/** Page count of a PDF file; pdf.js reads it in ranges. */
-export async function pageCount(filePath, password) {
-  const pdf = await pdfjs.getDocument({ url: filePath, password, ...pdfjsResources(), useSystemFonts: false, isEvalSupported: false, disableFontFace: true, verbosity: 0 }).promise;
-  try { return pdf.numPages; } finally { try { await pdf.destroy(); } catch { /* gone */ } }
+function ocrSummary(pages, octx) {
+  const done = pages.filter((p) => p.status === 'ok' && p.ocr?.performed);
+  const conf = done.map((p) => p.ocr.confidence).filter((c) => c != null);
+  const langs = new Set(done.flatMap((p) => p.ocr.languages || []));
+  return {
+    mode: octx.opts.mode, dpi: octx.opts.dpi, concurrency: octx.opts.concurrency, pages: done.map((p) => p.pageNumber), languages: [...langs],
+    requestedLanguages: octx.opts.languages ? octx.opts.languages : null, meanConfidence: conf.length ? +(conf.reduce((a, b) => a + b, 0) / conf.length).toFixed(1) : null,
+    failedPages: pages.filter((p) => p.status === 'ok' && p.ocr?.error).map((p) => p.pageNumber), ocrMs: octx.ms,
+    textLayerSelectedPages: done.filter((p) => p.selected?.source === 'text_layer').map((p) => p.pageNumber), ocrSelectedPages: done.filter((p) => p.selected?.source === 'ocr').map((p) => p.pageNumber),
+    note: 'confidence is the OCR engine\'s own score, not accuracy.',
+  };
 }
 
 /**
- * @param {Uint8Array|Buffer|{path:string, bytes:number, sha256:string}} data  the bytes, or a file descriptor: pdf.js then reads the file in ranges instead of holding it in memory
+ * @param {Uint8Array|Buffer} data
  * @param {{fileName?:string, password?:string, limits?:Partial<typeof DEFAULT_LIMITS>, onProgress?:(e:object)=>void, signal?:AbortSignal}} [options]
  * Always resolves with a document; check `status` ('completed' | 'completed_needs_ocr' | 'partial' | 'failed').
  */
 export async function extractPdf(data, options = {}) {
-  const fromPath = !!data && !(data instanceof Uint8Array) && typeof data.path === 'string';
-  const size = fromPath ? data.bytes : data?.length;
   const limits = { ...DEFAULT_LIMITS, ...(options.limits || {}) };
   const started = Date.now(); const t0 = performance.now();
   const emit = (e) => { try { options.onProgress?.({ elapsedMs: Math.round(performance.now() - t0), ...e }); } catch { /* a listener must not break extraction */ } };
   const base = {
     schema: SCHEMA, engine: { name: ENGINE.name, version: ENGINE.version, pdfjs: pdfjs.version }, extractionMethod: ENGINE.method,
-    source: { fileName: options.fileName ?? null, bytes: size ?? 0, sha256: null, pdfVersion: null, metadata: {} },
+    source: { fileName: options.fileName ?? null, bytes: data?.length ?? 0, sha256: null, pdfVersion: null, metadata: {} },
     timing: { startedAt: new Date(started).toISOString(), durationMs: 0 }, error: null,
   };
   const finish = (doc) => { doc.timing.durationMs = Math.round(performance.now() - t0); emit({ stage: 'done', status: doc.status }); return doc; };
 
-  let range = null;
-  if (options.pageRange) {
-    const { start, end } = options.pageRange;
-    if (!Number.isInteger(start) || !Number.isInteger(end) || start < 1 || end < start) return finish(failedDoc(base, new ExtractionError('invalid_option', 'pageRange needs whole numbers with 1 <= start <= end.')));
-    range = { start, end };
-  }
-  if (!data || !size) return finish(failedDoc(base, new ExtractionError('empty_file', 'The file is empty.')));
-  if (size > limits.maxBytes) return finish(failedDoc(base, new ExtractionError('file_too_large', `The file is larger than the ${limits.maxBytes} byte limit.`)));
-  base.source.sha256 = fromPath ? data.sha256 : crypto.createHash('sha256').update(data).digest('hex');
-  let head;
-  try { if (fromPath) { const fd = fs.openSync(data.path, 'r'); try { head = Buffer.alloc(1024); head = head.subarray(0, fs.readSync(fd, head, 0, 1024, 0)); } finally { fs.closeSync(fd); } } else head = Buffer.from(data.subarray(0, 1024)); } catch { return finish(failedDoc(base, new ExtractionError('invalid_pdf', 'The file cannot be read.'))); }
-  if (!head.includes('%PDF-')) return finish(failedDoc(base, new ExtractionError('invalid_pdf', 'The file does not start with a PDF header.')));
+  if (!data || data.length === 0) return finish(failedDoc(base, new ExtractionError('empty_file', 'The file is empty.')));
+  if (data.length > limits.maxBytes) return finish(failedDoc(base, new ExtractionError('file_too_large', `The file is larger than the ${limits.maxBytes} byte limit.`)));
+  base.source.sha256 = crypto.createHash('sha256').update(data).digest('hex');
+  if (!Buffer.from(data.subarray(0, 1024)).includes('%PDF-')) return finish(failedDoc(base, new ExtractionError('invalid_pdf', 'The file does not start with a PDF header.')));
 
   let octx;
-  try { octx = createOcrContext(options.ocr && options.sizeHistogram?.ocr ? { ...options.ocr, sizeHistogramOcr: options.sizeHistogram.ocr } : (options.sizeHistogram?.ocr ? { sizeHistogramOcr: options.sizeHistogram.ocr } : options.ocr), { signal: options.signal }); } catch (e) { return finish(failedDoc(base, e instanceof ExtractionError ? e : new ExtractionError('invalid_option', String(e.message)))); }
+  try { octx = createOcrContext(options.ocr, { signal: options.signal }); } catch (e) { return finish(failedDoc(base, e instanceof ExtractionError ? e : new ExtractionError('invalid_option', String(e.message)))); }
   if (octx.active) base.extractionMethod = 'pdfjs-text+tesseract-ocr';
 
   emit({ stage: 'opening' });
   let pdf;
   try {
     pdf = await withTimeout(pdfjs.getDocument({
-      ...(fromPath ? { url: data.path, rangeChunkSize: 262144 } : { data: new Uint8Array(data) }), password: options.password, ...pdfjsResources(), useSystemFonts: false, isEvalSupported: false, disableFontFace: true, verbosity: 0,
+      data: new Uint8Array(data), password: options.password, ...pdfjsResources(), useSystemFonts: false, isEvalSupported: false, disableFontFace: true, verbosity: 0,
     }).promise, limits.pageTimeoutMs, 'open_timeout');
   } catch (e) { await closeOcr(octx); return finish(failedDoc(base, classifyOpenError(e, true))); }
 
   try {
     const total = pdf.numPages;
     if (!total) return finish(failedDoc(base, new ExtractionError('empty_pdf', 'The PDF has no pages.')));
-    if (range && range.start > total) return finish(failedDoc(base, new ExtractionError('invalid_option', `pageRange starts at page ${range.start} but the PDF has ${total} pages.`)));
-    if (range) range.end = Math.min(range.end, total);
-    emit({ stage: 'opened', total, limit: range ? range.end - range.start + 1 : Math.min(total, limits.maxPages) });
+    emit({ stage: 'opened', total, limit: Math.min(total, limits.maxPages) });
     try {
       const md = await pdf.getMetadata();
       const i = md?.info || {};
@@ -86,11 +81,11 @@ export async function extractPdf(data, options = {}) {
       base.source.encrypted = !!pdf._pdfInfo?.encrypted;
     } catch { /* metadata is optional */ }
 
-    const pages = []; const ctx = { limits, sizes: new SizeStats(options.sizeHistogram?.text) };
+    const pages = []; const ctx = { limits, sizes: new SizeStats() };
     const inflight = new Set(); // OCR tasks: at most ocr.concurrency pages are rendered / recognised at any moment
     const limit = Math.min(total, limits.maxPages);
     let stop = null;
-    for (let n = range ? range.start : 1; n <= (range ? range.end : total); n++) {
+    for (let n = 1; n <= total; n++) {
       if (!stop && n > limit) stop = 'page_limit';
       if (!stop && options.signal?.aborted) stop = 'aborted';
       if (!stop && performance.now() - t0 > limits.totalTimeoutMs) stop = 'total_timeout';
@@ -153,8 +148,17 @@ export async function extractPdf(data, options = {}) {
       }
     }
     emit({ stage: 'finalizing', total });
-    const doc = assemble(base, pages, total, octx, { deferred: !!range });
-    if (range) doc.batch = { pageStart: range.start, pageEnd: range.end, totalPages: total, deferred: true, ocrContext: { active: octx.active, opts: octx.active ? { mode: octx.opts.mode, dpi: octx.opts.dpi, concurrency: octx.opts.concurrency, languages: octx.opts.languages ?? null, latinVerification: octx.opts.latinVerification } : {}, ms: octx.ms, escalated: octx.escalated || null, languageMemory: octx.active ? [...octx.memory] : [] }, sizeHistogram: { text: ctx.sizes.export(), ocr: octx.layoutCtx?.sizes ? octx.layoutCtx.sizes.export() : (options.sizeHistogram?.ocr ?? []) } };
+    // Every block and every page says where its content came from, whatever the route (text layer, OCR page, OCR picture region)
+    for (const p of pages) {
+      if (!p.extraction || p.status !== 'ok') continue;
+      const m = p.extraction.source === 'ocr' ? 'ocr' : 'text_layer';
+      for (const b of p.blocks || []) b.method ??= m;
+      if (!p.regions) p.regions = [{ id: `p${p.pageNumber}-r0`, kind: 'page', method: m, bbox: [0, 0, p.width, p.height], status: p.extraction.status, reviewRequired: !!p.extraction.reviewRequired }];
+    }
+    finalizeDocument(pages);
+    const doc = { ...base, ...summarize(pages, total, []), pages };
+    { const links = linkContinuations(pages); if (links.logicalTables.length) doc.logicalTables = links.logicalTables; if (links.paragraphLinks.length) doc.paragraphLinks = links.paragraphLinks; }
+    if (octx.active) { doc.ocr = ocrSummary(pages, octx); doc.integrity = buildIntegrity(pages, octx); if (doc.integrity.level === 'needs_review' && doc.status === 'completed') doc.status = 'completed_needs_review'; }
     return finish(doc);
   } finally {
     await closeOcr(octx);

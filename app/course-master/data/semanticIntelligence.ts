@@ -122,7 +122,13 @@ export function getSemanticIntelligenceForSelection(
   const prerequisiteCards: SemanticCard[] =
     (intel.prerequisites ?? []).length > 0
       ? (intel.prerequisites ?? []).map((item) => makeCard(asString(item), asString(item), 'Prerequisite'))
-      : [];
+      : [
+          makeCard(
+            'Chapter Foundation',
+            `A general understanding of ${chapter.title} supports learning ${concept.title.toLowerCase()}.`,
+            'Prerequisite'
+          ),
+        ];
 
   const misconceptionCards = (intel.misconceptions ?? []).map((item, index) =>
     makeCard(`Misconception ${index + 1}`, asString(item?.misconception), 'Misconception')

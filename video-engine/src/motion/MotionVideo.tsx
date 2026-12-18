@@ -7,8 +7,6 @@ import {ease, prog} from '../lib/anim.ts';
 import {CartoonRun} from './CartoonRun.tsx';
 import {stagesFrom} from './line.ts';
 import {deriveMotionPlan} from './derive.ts';
-import {StoryScene} from './StoryScene.tsx';
-import {GuideScene} from './GuideScene.tsx';
 import {phaseStarts} from '../intro/concept.ts';
 import {BrakingScene, TripScene} from './VehicleScene.tsx';
 import {QuizScene} from './QuizScene.tsx';
@@ -45,7 +43,7 @@ const OVERLAP = 16; // frames the next scene fades in over the end of this one: 
 const SceneView: React.FC<{scene: MotionScene; fps: number; slideIn?: boolean; overlapOut?: boolean}> = ({scene, fps, slideIn = false, overlapOut = false}) => {
   const frame = useCurrentFrame();
   const beatFrames = scene.beats.map((b) => b.frame), dur = scene.durationInFrames;
-  const plan = deriveMotionPlan({template: scene.template ?? '', title: scene.title, params: scene.params, beats: scene.beats.map((b) => b.action), texts: scene.onScreenText ?? []}, {guideFallback: scene.params.guideFallback === true});
+  const plan = deriveMotionPlan({template: scene.template ?? '', title: scene.title, params: scene.params, beats: scene.beats.map((b) => b.action), texts: scene.onScreenText ?? []});
   if (!plan) throw new Error(`Scene ${scene.id} (${scene.template ?? 'no template'}) has no cartoon demonstration, so the cartoon style cannot draw it.`);
   const sentenceFrames = (scene.sentences ?? []).map((s) => s.startFrame);
   const nPhases = plan.kind === 'numberline' || plan.kind === 'model' || plan.kind === 'cause' ? 6 : 5; // these families show six beats
@@ -69,8 +67,6 @@ const SceneView: React.FC<{scene: MotionScene; fps: number; slideIn?: boolean; o
         : plan.kind === 'numberline' ? <NumberLineScene {...common} items={plan.items} clock={plan.clock} marker={plan.marker} />
         : plan.kind === 'model' ? <ModelScene {...common} real={plan.real} removed={plan.removed} kept={plan.kept} overlay={plan.overlay} jet={plan.jet} formula={plan.formula} unit={plan.unit} note={plan.note} />
         : plan.kind === 'cause' ? <CauseEffectScene {...common} cause={plan.cause} effects={plan.effects} overlay={plan.overlay} graphNote={plan.graphNote} />
-        : plan.kind === 'story' ? <StoryScene {...common} sf={sentenceFrames} story={plan.story} />
-        : plan.kind === 'guide' ? <GuideScene {...common} layout={plan.layout} cards={plan.cards} starts={phaseStarts(beatFrames, sentenceFrames, dur, plan.cards.length)} headings={plan.headings} formula={plan.formula} numbered={plan.numbered} />
         : plan.kind === 'sort' ? <SortScene {...common} question={plan.question} keep={plan.keep} ignore={plan.ignore} equation={plan.equation} proportion={plan.proportion} stopLabel={plan.stopLabel} />
         : plan.kind === 'trip' ? <TripScene {...common} vehicle={plan.vehicle} distance={plan.distance} unit={plan.unit} hours={plan.hours} timeText={plan.timeText} />
         : plan.graph.mode === 'velocity' ? <VelocityGraphScene {...common} graph={plan.graph} stepStarts={[]} beats={scene.beats.map((b) => b.action)} />

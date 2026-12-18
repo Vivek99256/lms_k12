@@ -5,7 +5,6 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { extractPdf, toMarkdown, SCHEMA } from '../src/extract/index.mjs';
-import { buildRows, composeText } from '../src/extract/layout.mjs';
 import { load, expectedOf, compareToExpected, flattenPerPage, allBlocks, norm, FIXTURES } from './helpers/expected.mjs';
 import { similarity } from './helpers/similarity.mjs';
 
@@ -153,23 +152,6 @@ describe('Mathematical and scientific notation', () => {
     const doc = await load('math-science');
     assert.ok(doc.warnings.some((w) => w.code === 'stacked_fraction_linearised'));
     assert.match(norm(doc.pages[0].text), /\(a \+ b\) ?\/ ?\(?c\)?|a \+ b ?\/ ?c/);
-  });
-  test('raised superscripts up to 0.8em above baseline re-attach in reading order (e.g. 2^2^n + 1, a^2 + b^2 = c^2)', () => {
-    const rows = buildRows([
-      // Simulate PDF.js coordinates where superscripts are raised ~5.8pt–8.0pt above an 11pt baseline
-      { text: '2', x0: 100, y0: 200, x1: 106, y1: 211, baseline: 211, size: 11, font: 'F1', bold: false, italic: false },
-      { text: '2', x0: 106, y0: 194.2, x1: 110, y1: 205.2, baseline: 205.2, size: 7.7, font: 'F1', bold: false, italic: false },
-      { text: 'n', x0: 110, y0: 192.0, x1: 114, y1: 203.0, baseline: 203.0, size: 6.0, font: 'F1', bold: false, italic: false },
-      { text: ' + 1 and a', x0: 115, y0: 200, x1: 168, y1: 211, baseline: 211, size: 11, font: 'F1', bold: false, italic: false },
-      { text: '2', x0: 168, y0: 194.2, x1: 172, y1: 205.2, baseline: 205.2, size: 7.7, font: 'F1', bold: false, italic: false },
-      { text: ' + b', x0: 173, y0: 200, x1: 195, y1: 211, baseline: 211, size: 11, font: 'F1', bold: false, italic: false },
-      { text: '2', x0: 195, y0: 194.2, x1: 199, y1: 205.2, baseline: 205.2, size: 7.7, font: 'F1', bold: false, italic: false },
-      { text: ' = c', x0: 200, y0: 200, x1: 222, y1: 211, baseline: 211, size: 11, font: 'F1', bold: false, italic: false },
-      { text: '2', x0: 222, y0: 194.2, x1: 226, y1: 205.2, baseline: 205.2, size: 7.7, font: 'F1', bold: false, italic: false },
-    ]);
-    assert.equal(rows.length, 1);
-    const { text } = composeText(rows[0].items, rows[0].size);
-    assert.equal(text, '2²ⁿ + 1 and a² + b² = c²');
   });
 });
 

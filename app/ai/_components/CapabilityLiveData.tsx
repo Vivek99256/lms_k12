@@ -171,15 +171,22 @@ function Body({ detail, name }: { detail: CapabilityDetail; name: string }) {
             <tbody className="divide-y divide-border">
               {detail.table.rows.map((row, index) => (
                 <tr key={index} className="transition-colors hover:bg-muted/40">
-                  {detail.table!.columns.map((column) => (
-                    <td
-                      key={column.key}
-                      className="max-w-[22rem] truncate px-3 py-2 text-muted-foreground"
-                      title={row[column.key] ?? ''}
-                    >
-                      {row[column.key] ?? <span className="text-muted-foreground/50">—</span>}
-                    </td>
-                  ))}
+                  {detail.table!.columns.map((column) => {
+                    const value = row[column.key];
+                    return (
+                      <td
+                        key={column.key}
+                        className="max-w-[22rem] truncate px-3 py-2 text-muted-foreground"
+                        title={value ?? ''}
+                      >
+                        {column.key === 'status' && value ? (
+                          <StatusPill value={value} />
+                        ) : (
+                          value ?? <span className="text-muted-foreground/50">—</span>
+                        )}
+                      </td>
+                    );
+                  })}
                 </tr>
               ))}
             </tbody>
@@ -188,4 +195,42 @@ function Body({ detail, name }: { detail: CapabilityDetail; name: string }) {
       )}
     </div>
   );
+}
+
+function StatusPill({ value }: { value: string }) {
+  const normalized = value.trim().toLowerCase();
+
+  if (normalized === 'active' || normalized === 'connected' || normalized === '1') {
+    return (
+      <span className="inline-flex rounded-full bg-emerald-500/10 px-2 py-0.5 text-[11px] font-medium text-emerald-700 dark:text-emerald-400">
+        {normalized === '1' ? 'Active' : value}
+      </span>
+    );
+  }
+
+  if (normalized === 'expired') {
+    return (
+      <span className="inline-flex rounded-full bg-destructive/10 px-2 py-0.5 text-[11px] font-medium text-destructive">
+        {value}
+      </span>
+    );
+  }
+
+  if (normalized === 'quota ended' || normalized === 'exhausted') {
+    return (
+      <span className="inline-flex rounded-full bg-orange-500/10 px-2 py-0.5 text-[11px] font-medium text-orange-700 dark:text-orange-400">
+        {value}
+      </span>
+    );
+  }
+
+  if (normalized === 'ended' || normalized === 'retired' || normalized === '0') {
+    return (
+      <span className="inline-flex rounded-full bg-muted px-2 py-0.5 text-[11px] font-medium text-muted-foreground">
+        {normalized === '0' ? 'Ended' : value}
+      </span>
+    );
+  }
+
+  return <>{value}</>;
 }

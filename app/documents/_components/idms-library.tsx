@@ -285,8 +285,6 @@ export function IdmsLibrary() {
         document_type: filters.document_type,
         academic_year: filters.academic_year,
         tag: filters.tag,
-        // Curriculum PDFs live in the Curriculum tab only.
-        exclude_declared_type: 'curriculum',
         per_page: 25,
       });
       setDocs(result.data ?? []);

@@ -49,7 +49,7 @@ export function createOcrContext(options, { signal, poolFactory } = {}) {
   return {
     opts, active: true, signal,
     pool: poolFactory ? poolFactory(opts) : new OcrPool({ concurrency: opts.concurrency, signal, workerFactory: opts.workerFactory || null }),
-    layoutCtx: null, regionPages: 0, escalated: null, memory: new Set((opts.languageMemory || []).filter((l) => ['eng', 'hin', 'guj'].includes(l))), started: performance.now(), pagesDone: 0, ms: 0, failures: 0,
+    layoutCtx: null, regionPages: 0, escalated: null, memory: new Set(), started: performance.now(), pagesDone: 0, ms: 0, failures: 0,
   };
 }
 
@@ -82,7 +82,7 @@ function plain(layout) {
 /** Runs OCR for one page and returns the augmented record. Never throws for a page-level problem: it records a warning and keeps the text layer. */
 export async function applyOcr(pdf, n, rec, octx, ctx) {
   const o = octx.opts;
-  octx.layoutCtx ??= { limits: ctx.limits, sizes: new SizeStats(octx.opts.sizeHistogramOcr) };
+  octx.layoutCtx ??= { limits: ctx.limits, sizes: new SizeStats() };
   const warnings = [];
   const warn = (code, message, extra = {}) => warnings.push({ code, message, page: n, ...extra });
   const page = await pdf.getPage(n);
@@ -224,7 +224,7 @@ export function routePage(rec, n, octx) {
 /** Recognises picture regions of a page whose text layer is otherwise used, and merges what is new into reading order. */
 export async function applyRegionOcr(pdf, n, rec, octx, ctx) {
   const o = octx.opts;
-  octx.layoutCtx ??= { limits: ctx.limits, sizes: new SizeStats(octx.opts.sizeHistogramOcr) };
+  octx.layoutCtx ??= { limits: ctx.limits, sizes: new SizeStats() };
   const page = await pdf.getPage(n);
   try {
     const gfx = await pageGraphics(page);

@@ -5,7 +5,6 @@
 // Passwords are never accepted as arguments: use --password-env, --password-file or --password-stdin. See docs/CLI.md.
 import fs from 'node:fs';
 import path from 'node:path';
-import crypto from 'node:crypto';
 import { parseArgs } from 'node:util';
 
 // Keep the real stdout for events, and send everything else that tries to print on stdout (tesseract.js worker threads print progress lines)
@@ -20,25 +19,17 @@ process.stdout.write = (chunk, enc, cb) => { if (diagLevel === 'debug') diag('de
 
 const { runJob, JOB_DEFAULTS, JOB_VERSION } = await import('../src/job/run-job.mjs');
 const { JobError, classify, ERROR_CODES, EXIT } = await import('../src/job/errors.mjs');
-const { checkInput, checkOutput, commit } = await import('../src/job/paths.mjs');
+const { checkOutput, commit } = await import('../src/job/paths.mjs');
 const { ENGINE, SCHEMA } = await import('../src/extract/constants.mjs');
 
 const USAGE = `pdf-engine ${ENGINE.version} (schema ${SCHEMA.version}, job interface ${JOB_VERSION})
 
   node bin/pdf-engine.mjs extract --input <file.pdf> --output <file.json> [options]
-  node bin/pdf-engine.mjs merge --batch <a.json> --batch <b.json> ... --output <file.json> [--markdown <file.md>] [--overwrite]
-                                          joins page-range outputs of one PDF into the document a whole-PDF run produces
-  node bin/pdf-engine.mjs pages --input <file.pdf>          page count, read without loading the file whole
   node bin/pdf-engine.mjs describe          print the contract (exit codes, error codes, stages) as JSON
 
 Required:   --input <path>   --output <path ending .json>
 Optional:   --markdown <path ending .md>      --file-name <original name>      --job-id <id>
             --language auto|hi|gu|en|hi,en     (default auto: detected from the script on each page)
-            --page-start N --page-end N   extract only these pages (1-based, inclusive); page numbers in the output stay those of the whole PDF.
-                                          A range run skips document-level passes (headers, titles, continuations): merge the ranges to finish.
-            --carry-in <file.json> --carry-out <file.json>   (page-range runs) read / write the small state handed from one range to the next
-                                          (OCR language memory, font-size histograms) so ranges run one after another read exactly like one run
-            --input-mode path|memory   path (default): pdf.js reads the file in ranges; memory: load it whole
             --max-bytes N  --max-pages N  --page-limit-mode reject|truncate   (default reject)
             --page-timeout-ms N  --doc-timeout-ms N
             --ocr-mode smart|auto|verify|force|off (default smart)   --latin-policy sample|suspicious|all|off   --ocr-concurrency 1-4
@@ -54,7 +45,7 @@ Exit codes: 0 completed, 10 partial, 2 usage, 3 invalid input, 4 cancelled, 5 ti
 const OPTS = {
   input: { type: 'string' }, output: { type: 'string' }, markdown: { type: 'string' }, 'file-name': { type: 'string' }, 'job-id': { type: 'string' },
   language: { type: 'string' }, config: { type: 'string' },
-  'input-mode': { type: 'string' }, 'carry-in': { type: 'string' }, 'carry-out': { type: 'string' }, batch: { type: 'string', multiple: true }, 'page-start': { type: 'string' }, 'page-end': { type: 'string' }, 'max-bytes': { type: 'string' }, 'max-pages': { type: 'string' }, 'page-limit-mode': { type: 'string' }, 'page-timeout-ms': { type: 'string' }, 'doc-timeout-ms': { type: 'string' },
+  'max-bytes': { type: 'string' }, 'max-pages': { type: 'string' }, 'page-limit-mode': { type: 'string' }, 'page-timeout-ms': { type: 'string' }, 'doc-timeout-ms': { type: 'string' },
   'ocr-mode': { type: 'string' }, 'latin-policy': { type: 'string' }, 'ocr-concurrency': { type: 'string' },
   'password-env': { type: 'string' }, 'password-file': { type: 'string' }, 'password-stdin': { type: 'boolean' },
   'cancel-file': { type: 'string' }, 'partial-on-abort': { type: 'boolean' }, 'allowed-root': { type: 'string', multiple: true }, overwrite: { type: 'boolean' },
@@ -85,48 +76,6 @@ async function readPassword(v) {
 const emitLine = (obj) => new Promise((resolve) => { realWrite(JSON.stringify(obj) + '\n', () => resolve()); });
 const finish = async (code) => { await new Promise((r) => setImmediate(r)); process.exit(code); };
 
-/** Page count of a PDF, read in ranges (the file is not loaded whole). Prints {"pages":N}. */
-async function pagesCommand(v) {
-  try {
-    if (!v.input) throw new JobError('invalid_args', 'pages needs --input.');
-    const roots = [...(v['allowed-root'] ?? []), ...(process.env.PDF_ENGINE_ALLOWED_ROOTS ? process.env.PDF_ENGINE_ALLOWED_ROOTS.split(path.delimiter).filter(Boolean) : [])];
-    const input = checkInput(v.input, { roots, maxBytes: 2 * 1024 ** 3 });
-    const { pageCount } = await import('../src/extract/index.mjs');
-    const n = await pageCount(input.real);
-    await emitLine({ v: JOB_VERSION, type: 'result', outcome: 'completed', exitCode: 0, pages: n });
-    return finish(0);
-  } catch (e) { const err = classify(e); await emitLine({ v: JOB_VERSION, type: 'error', outcome: 'failed', exitCode: err.exitCode, error: err }); return finish(err.exitCode); }
-}
-
-async function mergeCommand(v) {
-  const fail = async (e) => { const err = classify(e); await emitLine({ v: JOB_VERSION, type: 'error', outcome: 'failed', exitCode: err.exitCode, error: err }); return finish(err.exitCode); };
-  try {
-    const files = v.batch ?? [];
-    if (!files.length || !v.output) throw new JobError('invalid_args', 'merge needs at least one --batch and an --output.');
-    const roots = [...(v['allowed-root'] ?? []), ...(process.env.PDF_ENGINE_ALLOWED_ROOTS ? process.env.PDF_ENGINE_ALLOWED_ROOTS.split(path.delimiter).filter(Boolean) : [])];
-    const outJson = checkOutput(v.output, { roots, overwrite: !!v.overwrite, ext: '.json', label: 'JSON' });
-    const outMd = v.markdown ? checkOutput(v.markdown, { roots, overwrite: !!v.overwrite, ext: '.md', label: 'Markdown' }) : null;
-    const { mergeBatchDocuments, toMarkdown } = await import('../src/extract/index.mjs');
-    let docs;
-    try { docs = files.map((p) => JSON.parse(fs.readFileSync(checkInput(p, { roots, maxBytes: 2 * 1024 ** 3 }).real, 'utf8'))); } catch { throw new JobError('input_unreadable', 'A batch file cannot be read as JSON.'); }
-    let merged;
-    try { merged = mergeBatchDocuments(docs); } catch (e) { throw new JobError('invalid_args', String(e?.message ?? 'The batches cannot be merged.')); }
-    docs = null;
-    const jobId = v['job-id'] ?? crypto.randomUUID();
-    const partialStatus = merged.status === 'partial' || merged.status === 'completed_needs_ocr';
-    const integ = merged.integrity;
-    merged.job = { id: jobId, outcome: partialStatus ? 'partial' : 'completed', exitCode: partialStatus ? EXIT.PARTIAL : EXIT.OK, complete: true, technicalStatus: merged.status, contentVerified: integ?.level === 'verified', verification: { level: integ?.level ?? 'not_assessed', fullyVerified: !!integ?.fullyVerified, reviewRequiredPages: integ?.pages?.review_required?.length ?? 0, reviewRegions: integ?.reviewRegions?.length ?? 0, unresolved: integ?.unresolved?.length ?? 0, notProcessedPages: merged.stats?.notProcessedPages?.length ?? 0 }, retryable: false, finishedAt: new Date().toISOString(), resources: { merged: true }, interface: { name: 'pdf-engine-job', version: JOB_VERSION } };
-    const tmps = [];
-    try {
-      if (outMd) { const p = path.join(outMd.dir, `.merge-${process.pid}.md.tmp`); fs.writeFileSync(p, toMarkdown(merged)); tmps.push(p); commit(p, outMd.target, !!v.overwrite); }
-      const p = path.join(outJson.dir, `.merge-${process.pid}.json.tmp`); fs.writeFileSync(p, JSON.stringify(merged)); tmps.push(p); commit(p, outJson.target, !!v.overwrite);
-    } catch (e) { for (const t of tmps) { try { fs.unlinkSync(t); } catch { /* already moved */ } } throw e instanceof JobError ? e : new JobError('output_write_failed', 'The merged output could not be written.', e); }
-    const fileInfo = (p) => { const b = fs.readFileSync(p); return { path: p, bytes: b.length, sha256: crypto.createHash('sha256').update(b).digest('hex') }; };
-    await emitLine({ v: JOB_VERSION, type: 'result', jobId, outcome: merged.job.outcome, exitCode: merged.job.exitCode, technicalStatus: merged.status, contentVerified: merged.job.contentVerified, verification: merged.job.verification, stats: merged.stats, outputs: { json: fileInfo(outJson.target), ...(outMd ? { markdown: fileInfo(outMd.target) } : {}) }, retryable: false });
-    return finish(merged.job.exitCode);
-  } catch (e) { return fail(e); }
-}
-
 async function main() {
   const argv = process.argv.slice(2);
   const command = argv[0] && !argv[0].startsWith('-') ? argv.shift() : 'extract';
@@ -144,8 +93,6 @@ async function main() {
   }
   if (v.help) { process.stderr.write(USAGE + '\n'); return finish(0); }
   if (v.version) { await emitLine({ engine: ENGINE, schema: SCHEMA, interface: { name: 'pdf-engine-job', version: JOB_VERSION } }); return finish(0); }
-  if (command === 'merge') return mergeCommand(v);
-  if (command === 'pages') return pagesCommand(v);
   if (command !== 'extract') { await emitLine({ v: JOB_VERSION, type: 'error', outcome: 'failed', exitCode: EXIT.USAGE, error: classify(new JobError('invalid_args', 'Unknown command.')) }); return finish(EXIT.USAGE); }
   if (v['log-level']) { if (!['quiet', 'info', 'debug'].includes(v['log-level'])) { await emitLine({ v: JOB_VERSION, type: 'error', outcome: 'failed', exitCode: EXIT.USAGE, error: classify(new JobError('invalid_args', '--log-level must be quiet, info or debug.')) }); return finish(EXIT.USAGE); } diagLevel = v['log-level']; }
 
@@ -160,23 +107,11 @@ async function main() {
     if (v['ocr-mode']) { if (!['smart', 'auto', 'verify', 'force', 'off'].includes(v['ocr-mode'])) throw new JobError('invalid_args', '--ocr-mode must be smart, auto, verify, force or off.'); ocr.mode = v['ocr-mode']; }
     if (v['latin-policy']) { if (!['sample', 'suspicious', 'all', 'off'].includes(v['latin-policy'])) throw new JobError('invalid_args', '--latin-policy must be sample, suspicious, all or off.'); ocr.latinVerification = { ...(ocr.latinVerification ?? {}), policy: v['latin-policy'] }; }
     if (v['ocr-concurrency']) { const c = num('ocr-concurrency', v['ocr-concurrency']); if (!Number.isInteger(c) || c > 4) throw new JobError('invalid_args', '--ocr-concurrency must be a whole number from 1 to 4.'); ocr.concurrency = c; }
-    let pageRange;
-    if (v['page-start'] !== undefined || v['page-end'] !== undefined) {
-      if (v['page-start'] === undefined || v['page-end'] === undefined) throw new JobError('invalid_args', '--page-start and --page-end go together.');
-      const s0 = num('page-start', v['page-start']), e0 = num('page-end', v['page-end']);
-      if (!Number.isInteger(s0) || !Number.isInteger(e0) || e0 < s0) throw new JobError('invalid_args', '--page-start and --page-end must be whole numbers with start <= end.');
-      pageRange = { start: s0, end: e0 };
-    }
-    let carryIn;
-    if (v['carry-in']) {
-      try { carryIn = JSON.parse(fs.readFileSync(checkInput(v['carry-in'], { roots: [...(v['allowed-root'] ?? [])], maxBytes: 16 * 1024 * 1024 }).real, 'utf8')); } catch (e) { throw e instanceof JobError ? e : new JobError('invalid_args', 'The carry-in file cannot be read as JSON.'); }
-      if (!carryIn || typeof carryIn !== 'object' || Array.isArray(carryIn)) throw new JobError('invalid_args', 'The carry-in file must hold a JSON object.');
-    }
     if (v.input === undefined || v.output === undefined) throw new JobError('invalid_args', '--input and --output are required.');
     const roots = [...(v['allowed-root'] ?? []), ...(process.env.PDF_ENGINE_ALLOWED_ROOTS ? process.env.PDF_ENGINE_ALLOWED_ROOTS.split(path.delimiter).filter(Boolean) : [])];
     const errorOut = v['error-file'] ? checkOutput(v['error-file'], { roots, overwrite: !!v.overwrite, ext: '.json', label: 'error' }) : null;
     req = {
-      jobId, input: v.input, output: v.output, markdown: v.markdown, fileName: v['file-name'], language: v.language ?? cfg.language, limits, ocr, pageRange, inputMode: v['input-mode'], carryIn, carryOut: v['carry-out'] ? path.resolve(v['carry-out']) : undefined,
+      jobId, input: v.input, output: v.output, markdown: v.markdown, fileName: v['file-name'], language: v.language ?? cfg.language, limits, ocr,
       pageLimitMode: v['page-limit-mode'] ?? cfg.pageLimitMode, overwrite: !!v.overwrite, allowedRoots: roots, partialOnAbort: !!(v['partial-on-abort'] ?? cfg.partialOnAbort),
       heartbeatMs: num('heartbeat-ms', v['heartbeat-ms']) ?? cfg.heartbeatMs, errorFile: errorOut?.target,
     };

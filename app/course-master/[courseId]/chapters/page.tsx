@@ -28,7 +28,9 @@ import {
   FileText,
   Link2,
   Lightbulb,
+  CircleDot,
   Target,
+  BriefcaseBusiness,
   TriangleAlert,
   ClipboardList,
   Orbit,
@@ -172,7 +174,6 @@ import {
   downloadStudyDeckPdf,
   fetchGeneratableQuestionFormats,
   fetchSemanticIntelligenceResult,
-  type SemanticIntelligenceResult,
   generateIntelligenceQuestions,
   type IntelligenceBloomLevel,
   getConceptIntelligenceData,
@@ -227,7 +228,7 @@ import { groupVideos } from '@/lib/videoGroups';
 import { getChapterKeyConcepts } from '../../data/chapterKeyConcepts';
 import type { ChapterKeyConceptGroup } from '../../data/chapterKeyConcepts';
 import { useCurriculumMeta } from '../../data/curriculum';
-import type { Chapter, ChapterConcept } from '../../data/chapters';
+import type { Chapter } from '../../data/chapters';
 import type { LmsSubject } from '../../data/lmsCourses';
 import { GeneratePresentationDrawer } from './sideDrawer';
 import { persistPalConceptContext } from '@/app/pal/_components/PalContextBootstrap';
@@ -474,8 +475,8 @@ function asOptionalNumber(value: unknown): number | undefined {
   return Number.isFinite(numeric) ? numeric : undefined;
 }
 
-function getConceptIntelligence(chapter: Chapter, conceptTitle: string, conceptId?: string): ConceptIntelligenceDetails {
-  const intel = getConceptIntelligenceData(chapter, conceptTitle, conceptId);
+function getConceptIntelligence(chapter: Chapter, conceptTitle: string): ConceptIntelligenceDetails {
+  const intel = getConceptIntelligenceData(chapter, conceptTitle);
 
   const abilitiesForConcept = intel.abilities.filter(
     (ability) => !ability.concept_name || ability.concept_name === conceptTitle
@@ -488,10 +489,9 @@ function getConceptIntelligence(chapter: Chapter, conceptTitle: string, conceptI
     ? `DOK ${asText(dokEntry.level)} â€” Skills & concepts`
     : 'DOK 2 â€” Skills & concepts';
 
-  const conceptDescription = (conceptId
-    ? (chapter.concepts ?? []).find((item) => item.id === conceptId)
-    : undefined)?.description
-    ?? (chapter.concepts ?? []).find((item) => item.title === conceptTitle)?.description;
+  const conceptDescription = (chapter.concepts ?? []).find(
+    (item) => item.title === conceptTitle
+  )?.description;
   const knowledge = Array.from(
     new Set([conceptDescription, ...intel.knowledge].map(asText).filter(Boolean))
   );
@@ -600,23 +600,24 @@ function resolveChapterKeyConcepts(
  * Concept Intelligence and question generation keep addressing a concept exactly
  * the way they did before the topic level was inserted.
  */
-type ChapterTopicRow = TopicGroup<{ title: string; conceptIndex: number; conceptId: string }>;
+type ChapterTopicRow = TopicGroup<{ title: string; conceptIndex: number }>;
 
 /**
  * Split a chapter's concepts across its topics. The rule for when the topic level
  * appears is shared with the student chapter list, so both sections group the same
  * chapter the same way.
  */
-function buildChapterTopicRows(chapter: Chapter, conceptRows: ChapterConcept[]): ChapterTopicRow[] {
+function buildChapterTopicRows(chapter: Chapter, conceptRows: string[]): ChapterTopicRow[] {
+  // The list renders concept titles, so the topic lookup is keyed by title.
+  const topicIdByConcept = new Map<string, string>();
+  for (const concept of chapter.concepts ?? []) {
+    if (concept.topicId) topicIdByConcept.set(concept.title, concept.topicId);
+  }
+
   return groupConceptsByTopic(
     chapter.topics,
-    conceptRows.map((concept, conceptIndex) => ({
-      title: concept.title,
-      conceptIndex,
-      conceptId: concept.id,
-      topicId: concept.topicId,
-    })),
-    (concept) => concept.topicId
+    conceptRows.map((title, conceptIndex) => ({ title, conceptIndex })),
+    (concept) => topicIdByConcept.get(concept.title) ?? null
   );
 }
 
@@ -871,9 +872,6 @@ export default function ChapterListPage() {
   const courseId = params?.courseId as string;
   const expandedChapterParam = searchParams?.get('expandedChapterId');
   const expandedTopicParam = searchParams?.get('expandedTopicId');
-  const subInstituteIdParam = searchParams?.get('sub_institute_id');
-  const explicitSubInstituteId =
-    subInstituteIdParam && Number(subInstituteIdParam) > 0 ? Number(subInstituteIdParam) : undefined;
 
   const [subjectData, setSubjectData] = useState<SubjectWithChapters | null>(null);
   const [subjectLoading, setSubjectLoading] = useState(true);
@@ -894,10 +892,7 @@ export default function ChapterListPage() {
 
     // Phase 1 â€” render chapters immediately. resolveDisplayNames:false skips the
     // slow (~8s / 1.3MB) course-catalog lookup that only supplies cosmetic names.
-    getSubjectAndChapters(subjectId, standardId, {
-      resolveDisplayNames: false,
-      subInstituteId: explicitSubInstituteId,
-    })
+    getSubjectAndChapters(subjectId, standardId, { resolveDisplayNames: false })
       .then((data) => {
         if (!cancelled) setSubjectData(data);
       })
@@ -931,7 +926,7 @@ export default function ChapterListPage() {
     return () => {
       cancelled = true;
     };
-  }, [subjectId, standardId, explicitSubInstituteId]);
+  }, [subjectId, standardId]);
 
   const course: Course | undefined = useMemo(() => {
     const apiSubject = subjectData?.subject ?? null;
@@ -1099,7 +1094,6 @@ export default function ChapterListPage() {
     chapter: Chapter;
     conceptTitle: string;
     conceptIndex: number;
-    conceptId?: string;
   } | null>(null);
   // The catalogue codes of the formats the teacher picked, in the order picked (empty
   // until they pick). Several formats can be selected at once.
@@ -1137,7 +1131,6 @@ export default function ChapterListPage() {
   // blob). Fetched on first Concept Intelligence click and cached by chapter id so a
   // chapter is only ever fetched once.
   const [chapterIntelligence, setChapterIntelligence] = useState<Record<string, ChapterSemantic>>({});
-  const chapterIntelligenceCacheRef = useRef<Record<string, { value: SemanticIntelligenceResult | null; fetchedAt: number }>>({});
   const [intelligenceLoadingId, setIntelligenceLoadingId] = useState<string | null>(null);
   const [intelligenceError, setIntelligenceError] = useState('');
 
@@ -1158,13 +1151,6 @@ export default function ChapterListPage() {
   // The hint still shows; the control stays usable. Re-wire `disabled` only once the
   // server actually enforces AND the rights rows are backfilled.
   const contentCreationDenied = canCreateContent === false;
-  const ownSubInstituteId = getRequestContext()?.sub_institute_id;
-  const courseSubInstituteId = subjectData?.subject?.sub_institute_id ?? explicitSubInstituteId;
-  const isSharedReadOnly = Boolean(
-    ownSubInstituteId &&
-      courseSubInstituteId &&
-      Number(courseSubInstituteId) !== Number(ownSubInstituteId)
-  );
   const contentResourceType = searchParams?.get('resourceType') === 'teacher' ? 'teacher' : 'classroom';
   const contentResourceLabel = contentResourceType === 'teacher' ? 'Teacher Workspace' : 'Classroom Resource';
   const availableContentLibraryTabs =
@@ -1259,7 +1245,7 @@ export default function ChapterListPage() {
 
   // The one entry point for choosing a teaching method and format: Classroom Resource lane of a chapter in scope, once loaded.
   const showCreatePresentationButton = useMemo(() => {
-    if (isSharedReadOnly || !course || !activeLibraryChapter) return false;
+    if (!course || !activeLibraryChapter) return false;
     const cacheKey = `${activeLibraryChapter.id}:${activeContentLibraryTab}:${contentGroupBy}:${contentResourceType}`;
     return shouldShowCoursePresentationCard({
       chapterId: activeLibraryChapter.id,
@@ -1267,14 +1253,11 @@ export default function ChapterListPage() {
       loaded: !!chapterContentCategories[cacheKey],
       items: chapterContentItems,
     });
-  }, [activeContentLibraryTab, activeLibraryChapter, chapterContentCategories, chapterContentItems, contentGroupBy, contentResourceType, course, isSharedReadOnly]);
+  }, [activeContentLibraryTab, activeLibraryChapter, chapterContentCategories, chapterContentItems, contentGroupBy, contentResourceType, course]);
 
   // AI Stack link for the chapter in view, built from database ids (the subject record's, falling back to the route's).
   const aiStackScopeHref =
-    !isSharedReadOnly &&
-    contentResourceType === 'classroom' &&
-    activeLibraryChapter &&
-    /^\d+$/.test(activeLibraryChapter.id)
+    contentResourceType === 'classroom' && activeLibraryChapter && /^\d+$/.test(activeLibraryChapter.id)
       ? buildAiStackScopeHref({
           standardId: subjectData?.subject?.standard_id ?? standardId,
           subjectId: subjectData?.subject?.subject_id ?? subjectId,
@@ -1808,16 +1791,14 @@ export default function ChapterListPage() {
 
     const details = getConceptIntelligence(
       questionModalChapter,
-      questionModalConcept.conceptTitle,
-      questionModalConcept.conceptId
+      questionModalConcept.conceptTitle
     );
     // getConceptIntelligence() defaults the DOK label to "DOK 2" when nothing was
     // extracted, so read the raw rows instead - an absent ladder has to read as
     // absent here, not as a level the extraction never produced.
     const rawIntel = getConceptIntelligenceData(
       questionModalChapter,
-      questionModalConcept.conceptTitle,
-      questionModalConcept.conceptId
+      questionModalConcept.conceptTitle
     );
     const dokItems = Array.from(
       new Set(
@@ -2393,7 +2374,7 @@ export default function ChapterListPage() {
     }
   };
 
-  const loadChapterIntelligence = (chapterId: string, refresh = false) => {
+  const loadChapterIntelligence = (chapterId: string) => {
     // Lazy-load a chapter's semantic intelligence. The list endpoint no longer
     // ships the heavy full_intelegance_json blob, so we fetch it per chapter and
     // cache the result. Only real (numeric) chapter ids exist in
@@ -2401,7 +2382,7 @@ export default function ChapterListPage() {
     setIntelligenceError('');
     if (
       !/^\d+$/.test(chapterId) ||
-      (!refresh && chapterIntelligenceCacheRef.current[chapterId]) ||
+      chapterIntelligence[chapterId] ||
       intelligenceLoadingId === chapterId
     ) {
       return;
@@ -2410,16 +2391,9 @@ export default function ChapterListPage() {
     setIntelligenceLoadingId(chapterId);
     fetchSemanticIntelligenceResult(chapterId)
       .then((result) => {
-        chapterIntelligenceCacheRef.current[chapterId] = { value: result, fetchedAt: Date.now() };
         if (result) {
           setChapterIntelligence((current) => ({ ...current, [chapterId]: result }));
         } else {
-          setChapterIntelligence((current) => {
-            if (!(chapterId in current)) return current;
-            const next = { ...current };
-            delete next[chapterId];
-            return next;
-          });
           setIntelligenceError('No concept intelligence has been generated for this chapter yet.');
         }
       })
@@ -2454,8 +2428,7 @@ export default function ChapterListPage() {
   // browser back), the click handler never ran â€” fetch the chapter here.
   useEffect(() => {
     if (view !== 'concept-intelligence' || !activeChapterId) return;
-    const refresh = () => loadChapterIntelligence(activeChapterId, true);
-    queueMicrotask(refresh);
+    loadChapterIntelligence(activeChapterId);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [view, activeChapterId]);
 
@@ -2640,7 +2613,7 @@ export default function ChapterListPage() {
     nextParams.delete('expandedTopicId');
 
     const nextQuery = nextParams.toString();
-    router.replace(`/course-master/${courseId}/chapters${nextQuery ? `?${nextQuery}` : ''}`, { scroll: false });
+    router.replace(`/course-master/${courseId}/chapters${nextQuery ? `?${nextQuery}` : ''}`);
   };
 
   const updateExpandedTopic = (chapterId: string, topicId: string | null) => {
@@ -2653,7 +2626,7 @@ export default function ChapterListPage() {
     }
 
     const nextQuery = nextParams.toString();
-    router.replace(`/course-master/${courseId}/chapters${nextQuery ? `?${nextQuery}` : ''}`, { scroll: false });
+    router.replace(`/course-master/${courseId}/chapters${nextQuery ? `?${nextQuery}` : ''}`);
   };
 
   const openChapterContentView = (chapter: Chapter, resourceType: 'classroom' | 'teacher' = 'classroom') => {
@@ -2693,7 +2666,7 @@ export default function ChapterListPage() {
     setBloomPoints({ ...DEFAULT_BLOOM_POINTS });
   };
 
-  const openGenerateQuestionsModal = (chapter: Chapter, conceptTitle: string, conceptIndex: number, conceptId?: string) => {
+  const openGenerateQuestionsModal = (chapter: Chapter, conceptTitle: string, conceptIndex: number) => {
     // Same lazy fetch Concept Intelligence uses. The generator's grounding panel
     // reads the identical blob the server slices for the prompt, so without this
     // the panel would report "not extracted" for a chapter that simply had not
@@ -2708,7 +2681,6 @@ export default function ChapterListPage() {
       chapter,
       conceptTitle,
       conceptIndex,
-      conceptId,
     });
     setSelectedFormatCodes([]);
     setTotalQuestions('');
@@ -2730,11 +2702,10 @@ export default function ChapterListPage() {
     chapter: Chapter,
     conceptTitle: string,
     conceptIndex: number,
-    displayNumber: number,
-    conceptId?: string
+    displayNumber: number
   ) => (
     <div
-      key={`${conceptIndex}:${conceptTitle}`}
+      key={conceptTitle}
       className="flex flex-col gap-3 py-3.5 lg:flex-row lg:items-center lg:justify-between"
     >
       <div className="flex min-w-0 items-center gap-3">
@@ -2756,7 +2727,7 @@ export default function ChapterListPage() {
         </Button>
         <Button
           type="button"
-          onClick={() => openGenerateQuestionsModal(chapter, conceptTitle, conceptIndex, conceptId)}
+          onClick={() => openGenerateQuestionsModal(chapter, conceptTitle, conceptIndex)}
           title={contentCreationDenied ? CONTENT_CREATE_DENIED_HINT : undefined}
           className="h-9 rounded-xl bg-[#4f46e5] px-4 text-sm font-semibold text-white shadow-[0_8px_18px_rgba(79,70,229,0.2)] hover:bg-[#4338ca] disabled:cursor-not-allowed disabled:opacity-50 disabled:shadow-none"
         >
@@ -2766,46 +2737,6 @@ export default function ChapterListPage() {
       </div>
     </div>
   );
-
-  const renderTopicGroup = (chapter: Chapter, topic: ChapterTopicRow, index: number, depth = 0): React.ReactNode => {
-    const expanded = expandedTopicId === topic.id;
-    return (
-      <div key={topic.id} className={depth > 0 ? 'ml-6 border-l border-slate-200 pl-3' : undefined}>
-        <button
-          type="button"
-          onClick={() => updateExpandedTopic(chapter.id, expanded ? null : topic.id)}
-          className="flex w-full items-center gap-3 py-3.5 text-left"
-        >
-          <ChevronDown
-            size={16}
-            className={cn(
-              'shrink-0 text-slate-500 transition-transform duration-200',
-              !expanded && '-rotate-90'
-            )}
-          />
-          <span className="min-w-0 flex-1">
-            <span className="block truncate text-[15px] font-semibold text-slate-950">
-              {`${index + 1}. ${topic.title}`}
-            </span>
-          </span>
-          <span className="shrink-0 rounded-full bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-600">
-            {topic.totalConcepts} concept{topic.totalConcepts === 1 ? '' : 's'}
-          </span>
-        </button>
-        {expanded && (
-          <div className="divide-y divide-slate-200/60 border-t border-slate-200/60 pl-7">
-            {topic.concepts.map((concept, conceptIndex) =>
-              renderConceptRow(chapter, concept.title, concept.conceptIndex, conceptIndex + 1, concept.conceptId)
-            )}
-            {topic.totalConcepts === 0 && (
-              <p className="py-3.5 text-sm text-slate-500">No concepts are mapped to this topic yet.</p>
-            )}
-            {topic.children.map((child, childIndex) => renderTopicGroup(chapter, child, childIndex, depth + 1))}
-          </div>
-        )}
-      </div>
-    );
-  };
 
   const handleDownloadPdf = (item: ChapterContentItem) => {
     const requestContext = getRequestContext();
@@ -4134,8 +4065,7 @@ export default function ChapterListPage() {
       question={question}
       visibleNumber={questionBankVisibleNumberById.get(question.id) ?? 1}
       actions={
-        isSharedReadOnly ? undefined : (
-          <>
+        <>
           {question.status === 0 ? (
             <Button
               type="button"
@@ -4178,7 +4108,6 @@ export default function ChapterListPage() {
             {deletingQuestionBankItemId === question.id ? 'Deletingâ€¦' : 'Delete'}
           </Button>
         </>
-        )
       }
     />
   );
@@ -5331,7 +5260,6 @@ export default function ChapterListPage() {
             </div>
           </div>
 
-          {!isSharedReadOnly && (
           <div className="mb-8 rounded-[28px] border border-slate-200/70 bg-white shadow-sm">
             <div className="border-b border-slate-200/80 bg-[radial-gradient(circle_at_top_left,_rgba(59,130,246,0.05),_transparent_45%),linear-gradient(135deg,rgba(255,255,255,0.98),rgba(248,250,252,0.92))] px-6 py-5 sm:px-8">
               <h2 className="text-xl font-bold text-slate-900">Add Teacher Workspace Item</h2>
@@ -5443,7 +5371,6 @@ export default function ChapterListPage() {
               </div>
             </div>
           </div>
-          )}
 
           <div className="rounded-[28px] border border-slate-200/70 bg-white shadow-sm">
             <div className="flex flex-col gap-4 border-b border-slate-200/80 px-6 py-5 sm:px-8 lg:flex-row lg:items-center lg:justify-between">
@@ -5631,7 +5558,6 @@ export default function ChapterListPage() {
             onSearchChange={setQuestionBankSearchInput}
             onClearAll={clearQuestionBankFilters}
             action={
-              isSharedReadOnly ? undefined : (
               <DropdownMenu onOpenChange={(open) => { if (open) loadH5pHubModules(); }}>
                 <DropdownMenuTrigger
                   disabled={allChapters.length === 0 || questionBankLoading}
@@ -5675,7 +5601,6 @@ export default function ChapterListPage() {
                   </DropdownMenuSub>
                 </DropdownMenuContent>
               </DropdownMenu>
-              )
             }
           />
 
@@ -5791,11 +5716,9 @@ export default function ChapterListPage() {
   if (view === 'concept-intelligence') {
     const gradeLabel = getCourseClassroomLabel(course.id, course.classGrade);
     const intelChapter = allChapters.find((chapter) => chapter.id === activeChapterId) ?? null;
-    const conceptRows = intelChapter?.concepts?.length
-      ? intelChapter.concepts.map((concept) => concept.title)
-      : intelChapter
-        ? Object.keys(intelChapter.content_categories ?? {}).filter((concept) => concept.trim())
-        : [];
+    const conceptRows = intelChapter
+      ? Object.keys(intelChapter.content_categories ?? {}).filter((concept) => concept.trim())
+      : [];
     const requestedConceptIndex = Number(searchParams?.get('concept') ?? '0');
     const conceptIndex =
       conceptRows.length > 0
@@ -5808,7 +5731,6 @@ export default function ChapterListPage() {
           )
         : 0;
     const conceptTitle = conceptRows[conceptIndex] ?? '';
-    const conceptId = intelChapter?.concepts?.[conceptIndex]?.id;
 
     const fetchedSemantic = intelChapter ? chapterIntelligence[intelChapter.id] : undefined;
     const chapterForIntel =
@@ -5820,36 +5742,28 @@ export default function ChapterListPage() {
     const hasIntelligenceError = Boolean(intelligenceError) && !fetchedSemantic;
 
     const conceptsList = (fetchedSemantic?.full_intelegance_json?.concepts ??
-      fetchedSemantic?.full_intelligence_json?.concepts ??
       []) as ConceptIntelEntry[];
-    const conceptSemantic = intelChapter?.concepts?.find((item) => conceptId && item.id === conceptId)?.semantic;
-    const directConceptEntry = conceptSemantic && (
-      conceptSemantic.textbook_source ||
-      conceptSemantic.concept ||
-      conceptSemantic.knowledge_items ||
-      conceptSemantic.skills ||
-      conceptSemantic.competencies ||
-      conceptSemantic.blooms
-    ) ? conceptSemantic as ConceptIntelEntry : null;
-    // An entry belongs to the concept whose name it carries. The position fallback is only for older generator output whose
-    // names differ slightly, and it never lends another listed concept's entry (or a textbook entry) to this one: a concept
-    // with no intelligence must show none, not its neighbour's.
-    const normName = (v: unknown) => String(v ?? '').trim().toLowerCase();
-    const listedNames = new Set(conceptRows.map(normName));
-    const positional = conceptsList[conceptIndex];
-    const positionalIsFree =
-      positional && !positional.textbook_source && !listedNames.has(normName(positional.concept?.concept_name));
     const rawEntry =
-      conceptsList.find((item) => conceptId && String(item?.concept?.concept_id ?? '') === conceptId) ??
       conceptsList.find((item) => (item?.concept?.concept_name ?? '') === conceptTitle) ??
-      conceptsList.find((item) => normName(item?.concept?.concept_name) === normName(conceptTitle)) ??
-      directConceptEntry ??
-      (positionalIsFree ? positional : null) ??
+      conceptsList[conceptIndex] ??
       null;
 
-    const displayEntry: ConceptIntelEntry = rawEntry ?? {
-      concept: { concept_id: conceptId, concept_name: conceptTitle },
-    };
+    const details =
+      chapterForIntel && conceptTitle ? getConceptIntelligence(chapterForIntel, conceptTitle) : null;
+    const detailSections = details
+      ? [
+          { title: 'Knowledge', icon: BookOpen, items: details.knowledge, kind: 'cards' as const },
+          { title: 'Abilities', icon: Lightbulb, items: details.abilities, kind: 'cards' as const },
+          { title: 'Skills', icon: WandSparkles, items: details.skills, kind: 'tags' as const },
+          { title: 'Misconceptions', icon: TriangleAlert, items: details.misconceptions, kind: 'cards' as const },
+          { title: 'Prerequisites', icon: Orbit, items: details.prerequisites, kind: 'tags' as const },
+          { title: 'Learning outcomes', icon: Target, items: details.learningOutcomes, kind: 'cards' as const },
+          { title: 'Competencies', icon: BriefcaseBusiness, items: details.competencies, kind: 'cards' as const },
+          { title: 'Learning objectives', icon: CircleDot, items: details.learningObjectives, kind: 'cards' as const },
+          { title: 'Teaching pedagogies', icon: ClipboardList, items: details.teachingPedagogies, kind: 'tags' as const },
+          { title: 'Real-world applications', icon: GraduationCap, items: details.realWorldApplications, kind: 'cards' as const },
+        ]
+      : [];
 
     const goToConcept = (index: number) => {
       if (!intelChapter || index < 0 || index >= conceptRows.length) return;
@@ -5967,13 +5881,98 @@ export default function ChapterListPage() {
                 <TriangleAlert size={22} className="text-amber-500" />
                 <p className="max-w-[420px] text-sm font-medium text-slate-600">{intelligenceError}</p>
               </div>
-            ) : (
+            ) : rawEntry ? (
               <div className="min-h-0 flex-1">
                 <ConceptIntelligenceTabs
                   key={`${intelChapter.id}-${conceptTitle}`}
-                  entry={displayEntry}
+                  entry={rawEntry}
                   chapterTitle={intelChapter.title}
                 />
+              </div>
+            ) : (
+              <div className="min-h-0 flex-1 overflow-y-auto px-4 py-5 sm:px-6">
+                <div className="mb-6 grid gap-4 lg:grid-cols-4">
+                  {[
+                    { label: 'Knowledge', value: details?.knowledge.length ?? 0 },
+                    { label: 'Objectives', value: details?.learningObjectives.length ?? 0 },
+                    { label: 'Outcomes', value: details?.learningOutcomes.length ?? 0 },
+                    { label: 'Skills', value: details?.skills.length ?? 0 },
+                  ].map((metric) => (
+                    <div
+                      key={metric.label}
+                      className="rounded-2xl border border-slate-200 bg-slate-50/70 px-4 py-4 shadow-sm"
+                    >
+                      <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-slate-400">
+                        {metric.label}
+                      </p>
+                      <p className="mt-2 text-2xl font-bold text-slate-900">{metric.value}</p>
+                    </div>
+                  ))}
+                </div>
+
+                <div className="grid gap-x-10 gap-y-6 md:grid-cols-2">
+                {detailSections.map((section) => {
+                  const SectionIcon = section.icon;
+                  const visibleItems = section.kind === 'tags' ? section.items.slice(0, 10) : section.items.slice(0, 4);
+                  const hiddenCount = Math.max(section.items.length - visibleItems.length, 0);
+
+                  return (
+                    <section key={section.title} className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+                      <div className="mb-3 flex items-center justify-between gap-3">
+                        <div className="flex items-center gap-2 text-[13px] font-semibold uppercase tracking-[0.12em] text-slate-500">
+                        <SectionIcon size={14} className="text-slate-500" />
+                        {section.title}
+                        </div>
+                        <span className="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-600">
+                          {section.items.length}
+                        </span>
+                      </div>
+
+                      {section.kind === 'cards' ? (
+                        <div className="space-y-3">
+                          {visibleItems.map((item, index) => (
+                            <article
+                              key={`${section.title}-${index}-${item}`}
+                              className="rounded-xl border border-slate-200 bg-slate-50/70 px-4 py-3"
+                            >
+                              <div className="mb-2 flex items-center gap-2">
+                                <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-white text-xs font-semibold text-slate-600 ring-1 ring-slate-200">
+                                  {index + 1}
+                                </span>
+                                <span className="text-xs font-semibold uppercase tracking-[0.14em] text-slate-400">
+                                  {section.title.slice(0, -1) || section.title}
+                                </span>
+                              </div>
+                              <p className="text-[15px] leading-6 text-slate-800">{item}</p>
+                            </article>
+                          ))}
+                          {hiddenCount > 0 && (
+                            <p className="text-xs font-medium text-slate-500">
+                              +{hiddenCount} more {section.title.toLowerCase()} available in the detailed concept intelligence tab view.
+                            </p>
+                          )}
+                        </div>
+                      ) : (
+                        <div className="flex flex-wrap gap-2">
+                          {visibleItems.map((item) => (
+                            <Badge
+                              key={item}
+                              className="rounded-full bg-slate-100 px-3 py-1 text-xs font-medium text-slate-600 hover:bg-slate-100"
+                            >
+                              {item}
+                            </Badge>
+                          ))}
+                          {hiddenCount > 0 ? (
+                            <Badge className="rounded-full bg-white px-3 py-1 text-xs font-medium text-slate-500 ring-1 ring-slate-200 hover:bg-white">
+                              +{hiddenCount} more
+                            </Badge>
+                          ) : null}
+                        </div>
+                      )}
+                    </section>
+                  );
+                })}
+                </div>
               </div>
             )}
           </div>
@@ -6079,7 +6078,7 @@ export default function ChapterListPage() {
                   {contentGroupBy}
                 </span>
 
-                {!isSharedReadOnly && contentResourceType === 'teacher' && (
+                {contentResourceType === 'teacher' && (
                   <div className="flex flex-wrap gap-3">
                     <Button
                       type="button"
@@ -6227,7 +6226,7 @@ export default function ChapterListPage() {
           </div>
 
 
-          {!isSharedReadOnly && activeContentLibraryTab === 'Prayogshala' && canCreateContent !== false && !contentLoading && !contentError ? (
+          {activeContentLibraryTab === 'Prayogshala' && canCreateContent !== false && !contentLoading && !contentError ? (
             <div className="mb-4 flex justify-end">
               <Button
                 type="button"
@@ -6250,8 +6249,8 @@ export default function ChapterListPage() {
             enabled={activeContentLibraryTab === 'Prayogshala' && !!activeLibraryChapter && /^\d+$/.test(activeLibraryChapter.id)}
             chapterKey={activeLibraryChapter?.id ?? ''}
             chapterId={Number(activeLibraryChapter?.id)}
-            canManage={!isSharedReadOnly && canCreateContent !== false}
-            canCreate={!isSharedReadOnly && canCreateContent === true}
+            canManage={canCreateContent !== false}
+            canCreate={canCreateContent === true}
             standardName={subjectData?.subject?.standard_name}
             subjectName={subjectData?.subject?.subject_name}
             chapterName={activeLibraryChapter?.title}
@@ -6259,7 +6258,7 @@ export default function ChapterListPage() {
               <PrayogshalaTopicPanel
                 key={activeLibraryChapter?.id}
                 chapterId={Number(activeLibraryChapter?.id)}
-                canManage={!isSharedReadOnly && canCreateContent !== false}
+                canManage={canCreateContent !== false}
                 reloadKey={contentReloadKey}
                 onOpenLab={openPrayogshalaLab}
                 onChanged={reloadChapterContent}
@@ -6429,7 +6428,7 @@ export default function ChapterListPage() {
           ) : null}
           <PrayogshalaDetailDialog
             activity={openPrayogshala}
-            canManage={!isSharedReadOnly && canCreateContent !== false}
+            canManage={canCreateContent !== false}
             onClose={() => setOpenPrayogshala(null)}
             onEdit={(activity) => {
               setOpenPrayogshala(null);
@@ -6732,16 +6731,9 @@ export default function ChapterListPage() {
           <div className="space-y-4">
             {filteredChapters.map((chapter) => {
               const isExpanded = expandedChapterId === chapter.id;
-              const chapterConceptRows = chapter.concepts?.length
-                ? chapter.concepts
-                : Object.keys(chapter.content_categories ?? {})
-                    .filter((concept) => concept.trim())
-                    .map((title, index) => ({
-                      id: `legacy-${index}`,
-                      title,
-                      description: '',
-                      topicId: null,
-                    }));
+              const chapterConceptRows = Object.keys(chapter.content_categories ?? {}).filter((concept) =>
+                concept.trim()
+              );
               // Chapter -> topic -> concept. Chapters with no topic_master rows come
               // back with no topic rows and keep listing their concepts directly.
               const chapterTopicRows = buildChapterTopicRows(chapter, chapterConceptRows);
@@ -6853,13 +6845,63 @@ export default function ChapterListPage() {
                     </div>
                   </div>
 
-                  {isExpanded && (chapterConceptRows.length > 0 || chapterTopicRows.length > 0) && (
+                  {isExpanded && chapterConceptRows.length > 0 && (
                     <div className="border-t border-slate-200/80 bg-white px-6">
                       <div className="divide-y divide-slate-200/80">
                         {chapterTopicRows.length > 0
-                          ? chapterTopicRows.map((topic, topicIndex) => renderTopicGroup(chapter, topic, topicIndex))
+                          ? chapterTopicRows.map((topic, topicIndex) => {
+                              const isTopicExpanded = expandedTopicId === topic.id;
+
+                              return (
+                                <div key={topic.id}>
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      updateExpandedTopic(chapter.id, isTopicExpanded ? null : topic.id)
+                                    }
+                                    className="flex w-full items-center gap-3 py-3.5 text-left"
+                                  >
+                                    <ChevronDown
+                                      size={16}
+                                      className={cn(
+                                        'shrink-0 text-slate-500 transition-transform duration-200',
+                                        !isTopicExpanded && '-rotate-90'
+                                      )}
+                                    />
+                                    <span className="min-w-0 flex-1">
+                                      <span className="block truncate text-[15px] font-semibold text-slate-950">
+                                        {`${topicIndex + 1}. ${topic.title}`}
+                                      </span>
+                                      
+                                    </span>
+                                    <span className="shrink-0 rounded-full bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-600">
+                                      {topic.concepts.length} concept
+                                      {topic.concepts.length === 1 ? '' : 's'}
+                                    </span>
+                                  </button>
+
+                                  {isTopicExpanded &&
+                                    (topic.concepts.length === 0 ? (
+                                      <p className="border-t border-slate-200/60 py-3.5 pl-7 text-sm text-slate-500">
+                                        No concepts are mapped to this topic yet.
+                                      </p>
+                                    ) : (
+                                      <div className="divide-y divide-slate-200/60 border-t border-slate-200/60 pl-7">
+                                        {topic.concepts.map((concept, index) =>
+                                          renderConceptRow(
+                                            chapter,
+                                            concept.title,
+                                            concept.conceptIndex,
+                                            index + 1
+                                          )
+                                        )}
+                                      </div>
+                                    ))}
+                                </div>
+                              );
+                            })
                           : chapterConceptRows.map((concept, index) =>
-                              renderConceptRow(chapter, concept.title, index, index + 1, concept.id)
+                              renderConceptRow(chapter, concept, index, index + 1)
                             )}
                       </div>
                     </div>

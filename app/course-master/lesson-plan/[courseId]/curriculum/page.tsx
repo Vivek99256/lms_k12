@@ -53,21 +53,6 @@ function getChapterConceptCount(chapter: Chapter): number {
   return Number.isFinite(semanticTotal) && semanticTotal > 0 ? semanticTotal : 0;
 }
 
-function getTotalConceptCount(chapters: Chapter[], subject?: LmsSubject | null): number {
-  const chapterTotal = chapters.reduce((total, chapter) => total + getChapterConceptCount(chapter), 0);
-  if (chapterTotal > 0) return chapterTotal;
-
-  const subjectTotal = Number(
-    subject?.key_concepts_count ??
-      subject?.key_concept_count ??
-      subject?.concepts_count ??
-      subject?.total_concepts ??
-      0
-  );
-
-  return Number.isFinite(subjectTotal) && subjectTotal > 0 ? subjectTotal : 0;
-}
-
 function normalizeNumericString(value?: string | null): string | undefined {
   if (!value) return undefined;
   return /^\d+$/.test(value) ? value : undefined;
@@ -650,8 +635,7 @@ export default function CurriculumPage() {
         const curriculumResult = await fetchCurriculumData(
           session,
           target.subjectId,
-          target.standardId,
-          target.subjectData?.subject?.sub_institute_id
+          target.standardId
         );
 
         if (cancelled) return;
@@ -697,7 +681,10 @@ export default function CurriculumPage() {
   // replaced with a placeholder.
   const headerMeta = useMemo(() => {
     const chapters = subjectData?.chapters ?? [];
-    const conceptCount = getTotalConceptCount(chapters, subjectData?.subject);
+    const conceptCount = chapters.reduce(
+      (total, chapter) => total + getChapterConceptCount(chapter),
+      0
+    );
     const curriculumLabel = curriculumResponse ? getCurriculumLabel(curriculumData) : '';
 
     return [
@@ -707,7 +694,7 @@ export default function CurriculumPage() {
     ]
       .filter(Boolean)
       .join(' - ');
-  }, [subjectData?.chapters, subjectData?.subject, curriculumResponse, curriculumData]);
+  }, [subjectData?.chapters, curriculumResponse, curriculumData]);
 
   if (!courseId) {
     return (

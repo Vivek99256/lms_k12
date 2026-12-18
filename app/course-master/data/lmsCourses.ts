@@ -62,7 +62,6 @@ export interface LmsCoursesResponse {
 
 export interface LmsCoursesRequest {
   type: 'API';
-  catalog_only?: boolean;
   sub_institute_id: number;
   syear: string | number;
   user_id?: number;
@@ -79,7 +78,6 @@ export async function fetchLmsCourses(
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
       type: request.type,
-      catalog_only: request.catalog_only,
       sub_institute_id: request.sub_institute_id,
       syear: request.syear,
       user_id: request.user_id,

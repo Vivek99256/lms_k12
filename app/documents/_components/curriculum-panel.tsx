@@ -1,13 +1,12 @@
 'use client';
 
-import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { AlertTriangle, BookOpenCheck, FileSearch, ListChecks, Loader2, RotateCcw } from 'lucide-react';
 
 import { InlineMessage } from '@/app/fees/_components/fees-shared';
 import { Button } from '@/components/ui/button';
 import { toast } from '@/components/result/toast';
 import { CurriculumReviewDialog } from '@/app/documents/_components/curriculum-review-dialog';
-import { StandaloneTextbookSection, TextbookSection } from '@/app/documents/_components/textbook-section';
 import { IdmsApi } from '@/app/documents/_lib/idms-api';
 import {
   CURRICULUM_STAGE_BADGE,
@@ -94,8 +93,7 @@ export function CurriculumPanel({
   }
 
   return (
-    <div className="space-y-4">
-      <section className="rounded-lg border border-slate-200 bg-white shadow-sm">
+    <section className="rounded-lg border border-slate-200 bg-white shadow-sm">
       <div className="flex items-center justify-between gap-3 border-b border-slate-200 px-4 py-3">
         <div>
           <h2 className="text-sm font-bold text-slate-950">Curriculum documents</h2>
@@ -153,8 +151,7 @@ export function CurriculumPanel({
                 const progress = progressText(row);
                 const unfinished = unfinishedChapters(row.chapters);
                 return (
-                  <Fragment key={row.id}>
-                  <tr className="align-top">
+                  <tr key={row.id} className="align-top">
                     <td className="max-w-[280px] px-4 py-3">
                       <p className="truncate font-medium text-slate-900" title={row.file_name}>
                         {row.title}
@@ -216,14 +213,6 @@ export function CurriculumPanel({
                       </div>
                     </td>
                   </tr>
-                  {row.stage === 'completed' && (
-                    <tr>
-                      <td colSpan={9} className="p-0">
-                        <TextbookSection curriculum={row} onViewExtraction={onViewExtraction} />
-                      </td>
-                    </tr>
-                  )}
-                  </Fragment>
                 );
               })}
             </tbody>
@@ -240,8 +229,6 @@ export function CurriculumPanel({
           onStored={() => void load(true)}
         />
       )}
-      </section>
-      <StandaloneTextbookSection onViewExtraction={onViewExtraction} reloadToken={reloadToken} />
-    </div>
+    </section>
   );
 }
