@@ -350,7 +350,7 @@ export const IdmsApi = {
     file: File,
     visibility: string = 'organization',
     declaredType?: 'curriculum' | 'general' | 'textbook',
-    options: { parentDocumentId?: number } = {},
+    options: { parentDocumentId?: number; singleChapterId?: number; standardId?: number; subjectId?: number; syear?: number } = {},
   ) {
     const session = buildSessionContext();
     const base = session.baseUrl || '';
@@ -359,8 +359,11 @@ export const IdmsApi = {
     form.append('visibility', visibility);
     // Recorded as what the uploader said; the analysis pipeline behaves the same for every type.
     if (declaredType) form.append('declared_type', declaredType);
-    // A textbook is attached to its curriculum; the server derives standard, subject and year from that parent.
     if (options.parentDocumentId) form.append('parent_document_id', String(options.parentDocumentId));
+    if (options.singleChapterId) form.append('single_chapter_id', String(options.singleChapterId));
+    if (options.standardId) form.append('standard_id', String(options.standardId));
+    if (options.subjectId) form.append('subject_id', String(options.subjectId));
+    if (options.syear) form.append('syear', String(options.syear));
     if (session.subInstituteId) form.append('sub_institute_id', session.subInstituteId);
     if (session.userId) form.append('user_id', session.userId);
 
@@ -554,9 +557,68 @@ export const IdmsApi = {
     });
   },
 
+  /** Standalone textbooks uploaded directly without a curriculum document. */
+  async listStandaloneTextbooks() {
+    const res = await requestApi<{ status: number; data: unknown; migration_pending?: boolean; limits?: unknown }>(
+      '/documents/textbooks',
+    );
+    const limits = textbookLimitsSchema.safeParse(res.limits);
+    return {
+      status: res.status,
+      data: parseResponse(z.array(textbookRowSchema), res.data, 'the textbook list'),
+      migrationPending: Boolean(res.migration_pending),
+      limits: limits.success ? limits.data : null,
+    };
+  },
+
+  /** Available standards, mapped subjects, existing chapters, default year and stored curriculums for textbook uploads. */
+  async getTextbookTargets(standardId?: number, subjectId?: number) {
+    const params = new URLSearchParams();
+    if (standardId) params.set('standard_id', String(standardId));
+    if (subjectId) params.set('subject_id', String(subjectId));
+    const q = params.toString() ? `?${params.toString()}` : '';
+    return requestApi<{
+      status: number;
+      data: {
+        standards: Array<{ id: number; name: string }>;
+        subjects: Array<{ id: number; name: string }>;
+        chapters: Array<{ id: number; name: string }>;
+        syear: number | null;
+        curriculums: Array<{
+          id: number;
+          title: string;
+          standard_id: number;
+          standard_name: string | null;
+          subject_id: number;
+          subject_name: string | null;
+          syear: number | null;
+        }>;
+      };
+    }>(`/documents/textbook/targets${q}`);
+  },
+
+  /** Sets standard, subject and year on a standalone textbook and returns the refreshed review. */
+  async updateTextbookTarget(textbookId: number, target: { standard_id?: number | null; subject_id?: number | null; syear?: number | null }) {
+    const res = await requestApi<{ status: number; message?: string; data: unknown }>(`/documents/${textbookId}/textbook/target`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(target),
+    });
+    return { status: res.status, message: res.message, data: parseResponse(textbookReviewSchema, res.data, 'the textbook review') };
+  },
+
+  /** Starts offline textbook extraction on an already-uploaded PDF in the Library. */
+  async extractAsTextbook(documentId: number, target?: { standard_id?: number; subject_id?: number; syear?: number }) {
+    return requestApi<{ status: number; message?: string; data: PdfExtractionSummary | null }>(`/documents/${documentId}/textbook/extract`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(target ?? {}),
+    });
+  },
+
   /** Textbooks attached to one stored curriculum. */
   async listTextbooks(curriculumId: number) {
-    const res = await requestApi<{ status: number; data: unknown; migration_pending?: boolean; limits?: unknown }>(
+    const res = await requestApi<{ status: number; data: unknown; migration_pending?: boolean; limits?: unknown; chapter_options?: unknown }>(
       `/documents/${curriculumId}/textbooks`,
     );
     const limits = textbookLimitsSchema.safeParse(res.limits);
@@ -566,6 +628,9 @@ export const IdmsApi = {
       migrationPending: Boolean(res.migration_pending),
       // null when the server sent no usable limits: the dialog then states the server decides.
       limits: limits.success ? limits.data : null,
+      chapters: z.array(z.object({ id: z.number(), name: z.string() })).safeParse(res.chapter_options).success
+        ? z.array(z.object({ id: z.number(), name: z.string() })).parse(res.chapter_options)
+        : [],
     };
   },
 

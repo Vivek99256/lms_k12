@@ -50,6 +50,9 @@ interface QueueItem {
   backgroundExtraction?: boolean;
   scheduleExtraction?: boolean;
   scheduledAt?: string;
+  textbookCurriculumId?: number;
+  standardId?: number;
+  subjectId?: number;
   docId?: number;
   error?: string;
   failedStage?: FailedStage;
@@ -146,6 +149,11 @@ export function UploadReviewModal({ isOpen, onClose, onFinished, onOpenQuestionP
   const [reading, setReading] = useState(false);
   const [skipped, setSkipped] = useState<string[]>([]);
   const [now, setNow] = useState(() => Date.now());
+  const [tbTargets, setTbTargets] = useState<{
+    standards: Array<{ id: number; name: string }>;
+    subjectsByStd: Record<number, Array<{ id: number; name: string }>>;
+    curriculums: Array<{ id: number; title: string; standard_name: string | null; subject_name: string | null }>;
+  } | null>(null);
 
   const itemsRef = useRef(items);
   const generation = useRef(0);
@@ -161,6 +169,40 @@ export function UploadReviewModal({ isOpen, onClose, onFinished, onOpenQuestionP
     onFinishedRef.current = onFinished;
     onCloseRef.current = onClose;
   });
+
+  const hasTextbookItem = items.some((it) => it.docType === 'textbook');
+  useEffect(() => {
+    if (!isOpen || !hasTextbookItem || tbTargets !== null) return;
+    let cancelled = false;
+    void IdmsApi.getTextbookTargets()
+      .then((res) => {
+        if (!cancelled) {
+          setTbTargets({
+            standards: res.data.standards,
+            subjectsByStd: {},
+            curriculums: res.data.curriculums,
+          });
+        }
+      })
+      .catch(() => {
+        // Target selection can still happen during textbook review.
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [isOpen, hasTextbookItem, tbTargets]);
+
+  const loadSubjectsForStandard = useCallback(async (standardId: number) => {
+    if (!standardId || tbTargets?.subjectsByStd[standardId]) return;
+    try {
+      const res = await IdmsApi.getTextbookTargets(standardId);
+      setTbTargets((prev) =>
+        prev ? { ...prev, subjectsByStd: { ...prev.subjectsByStd, [standardId]: res.data.subjects } } : prev,
+      );
+    } catch {
+      // Ignore transient error; reviewer can still set target in review modal.
+    }
+  }, [tbTargets]);
 
   const patch = useCallback((key: string, changes: Partial<QueueItem>) => {
     setItems((prev) => prev.map((it) => (it.key === key ? { ...it, ...changes } : it)));
@@ -207,8 +249,8 @@ export function UploadReviewModal({ isOpen, onClose, onFinished, onOpenQuestionP
       for (;;) {
         try {
           const { data: doc } = await IdmsApi.getDocument(docId);
-          // Backend auto-detected this PDF as curriculum and started the offline PDF engine: hand off to background Library tracking without auto-approving.
-          if (doc.pdf_extraction || doc.declared_type === 'curriculum') {
+          // Backend detected this PDF as curriculum or textbook and started the offline PDF engine: hand off to background tracking without auto-approving.
+          if (doc.pdf_extraction || doc.declared_type === 'curriculum' || doc.declared_type === 'textbook') {
             patch(key, {
               status: 'published',
               backgroundExtraction: true,
@@ -295,11 +337,18 @@ export function UploadReviewModal({ isOpen, onClose, onFinished, onOpenQuestionP
             item.file,
             'organization',
             item.docType === 'general' ? undefined : item.docType,
+            item.docType === 'textbook'
+              ? {
+                  parentDocumentId: item.textbookCurriculumId,
+                  standardId: item.textbookCurriculumId ? undefined : item.standardId,
+                  subjectId: item.textbookCurriculumId ? undefined : item.subjectId,
+                }
+              : {},
           );
           const docId = res.data?.id as number | undefined;
           if (!docId) throw new Error('the server did not return a document id');
-          // Explicit curriculum PDF: extraction starts automatically in the background without waiting or auto-approving.
-          if ((item.docType === 'curriculum' && isPdf(item.file)) || res.data?.pdf_extraction) {
+          // Explicit curriculum or textbook PDF: extraction starts automatically in the background without waiting or auto-approving.
+          if (((item.docType === 'curriculum' || item.docType === 'textbook') && isPdf(item.file)) || res.data?.pdf_extraction) {
             patch(item.key, {
               status: 'published',
               backgroundExtraction: true,
@@ -467,7 +516,7 @@ export function UploadReviewModal({ isOpen, onClose, onFinished, onOpenQuestionP
   };
 
   const untyped = items.filter((it) => !it.docType).length;
-  const notPdf = items.filter((it) => it.docType === 'question_paper' && !isPdf(it.file));
+  const notPdf = items.filter((it) => (it.docType === 'question_paper' || it.docType === 'textbook') && !isPdf(it.file));
   const invalidSchedules = items.filter((it) => {
     if (it.docType !== 'question_paper' || !it.scheduleExtraction) return false;
     if (!it.scheduledAt) return true;
@@ -684,7 +733,7 @@ export function UploadReviewModal({ isOpen, onClose, onFinished, onOpenQuestionP
                         onChange={(e) => e.target.value && chooseForOne(it.key, e.target.value as DocumentKind)}
                         aria-label={`Document type for ${it.path}`}
                         className={`shrink-0 rounded-md border px-1.5 py-1 text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500/40 ${
-                          !it.docType || (it.docType === 'question_paper' && !isPdf(it.file))
+                          !it.docType || ((it.docType === 'question_paper' || it.docType === 'textbook') && !isPdf(it.file))
                             ? 'border-red-300 text-red-700'
                             : 'border-slate-200 text-slate-700'
                         }`}
@@ -707,6 +756,69 @@ export function UploadReviewModal({ isOpen, onClose, onFinished, onOpenQuestionP
                         <X className="h-4 w-4" />
                       </button>
                     </div>
+                    {it.docType === 'textbook' && (
+                      <div className="mt-2 space-y-1.5 pl-6">
+                        <div className="flex flex-wrap items-center gap-2 text-xs">
+                          {tbTargets && tbTargets.curriculums.length > 0 && (
+                            <select
+                              value={it.textbookCurriculumId ?? ''}
+                              onChange={(e) => {
+                                const cid = e.target.value ? Number(e.target.value) : undefined;
+                                patch(it.key, { textbookCurriculumId: cid });
+                              }}
+                              aria-label={`Curriculum link for ${it.path}`}
+                              className="max-w-[230px] rounded border border-slate-300 bg-white px-2 py-1 text-xs text-slate-700"
+                            >
+                              <option value="">Direct textbook (no curriculum needed)</option>
+                              {tbTargets.curriculums.map((c) => (
+                                <option key={c.id} value={c.id}>
+                                  {c.title}
+                                  {c.standard_name ? ` · ${c.standard_name}` : ''}
+                                  {c.subject_name ? ` · ${c.subject_name}` : ''}
+                                </option>
+                              ))}
+                            </select>
+                          )}
+                          {!it.textbookCurriculumId && tbTargets && (
+                            <>
+                              <select
+                                value={it.standardId ?? ''}
+                                onChange={(e) => {
+                                  const sid = e.target.value ? Number(e.target.value) : undefined;
+                                  patch(it.key, { standardId: sid, subjectId: undefined });
+                                  if (sid) void loadSubjectsForStandard(sid);
+                                }}
+                                aria-label={`Standard for ${it.path}`}
+                                className="rounded border border-slate-300 bg-white px-2 py-1 text-xs text-slate-700"
+                              >
+                                <option value="">Standard (optional)</option>
+                                {tbTargets.standards.map((s) => (
+                                  <option key={s.id} value={s.id}>{s.name}</option>
+                                ))}
+                              </select>
+                              <select
+                                value={it.subjectId ?? ''}
+                                disabled={!it.standardId}
+                                onChange={(e) => {
+                                  const subId = e.target.value ? Number(e.target.value) : undefined;
+                                  patch(it.key, { subjectId: subId });
+                                }}
+                                aria-label={`Subject for ${it.path}`}
+                                className="rounded border border-slate-300 bg-white px-2 py-1 text-xs text-slate-700 disabled:bg-slate-50"
+                              >
+                                <option value="">Subject (optional)</option>
+                                {(it.standardId ? (tbTargets.subjectsByStd[it.standardId] ?? []) : []).map((sub) => (
+                                  <option key={sub.id} value={sub.id}>{sub.name}</option>
+                                ))}
+                              </select>
+                            </>
+                          )}
+                        </div>
+                        <p className="text-[11px] text-slate-500">
+                          Single-chapter or full textbook PDFs are extracted into chapters, topics, concepts &amp; 18-section Concept Intelligence for review before storing.
+                        </p>
+                      </div>
+                    )}
                     {it.docType === 'question_paper' && (
                       <div className="mt-2 space-y-2 pl-6">
                         <label className="flex items-center gap-2 text-xs text-slate-700">
@@ -759,7 +871,7 @@ export function UploadReviewModal({ isOpen, onClose, onFinished, onOpenQuestionP
             )}
             {notPdf.length > 0 && (
               <p className="mt-3 text-xs text-red-700" role="alert">
-                Question papers must be PDF files. Change the type or remove: {notPdf.map((it) => it.path).join(', ')}.
+                Question papers and textbooks must be PDF files. Change the type or remove: {notPdf.map((it) => it.path).join(', ')}.
               </p>
             )}
             {invalidSchedules.length > 0 && (
@@ -828,9 +940,9 @@ export function UploadReviewModal({ isOpen, onClose, onFinished, onOpenQuestionP
               <div className="rounded-lg bg-indigo-50 p-3 text-sm text-indigo-900" role="status">
                 <p>
                   {backgroundExtractions === 1
-                    ? 'The curriculum PDF was uploaded and queued for background extraction.'
-                    : `${backgroundExtractions} curriculum PDFs were uploaded and queued for background extraction.`}{' '}
-                  You can close this window or navigate away; track live progress and preview extracted content directly in the Document Library.
+                    ? 'The PDF was uploaded and queued for background extraction.'
+                    : `${backgroundExtractions} PDFs were uploaded and queued for background extraction.`}{' '}
+                  You can close this window or navigate away; review chapters, topics, concepts and store to Course Master from the Curriculum tab or Document Library details.
                 </p>
               </div>
             )}

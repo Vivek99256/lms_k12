@@ -98,6 +98,9 @@ export function TextbookRowItem({
           <p className="truncate text-sm font-medium text-slate-900" title={row.file_name}>{row.title}</p>
           <p className="mt-0.5 text-xs text-slate-500">
             {formatBytes(row.size)} · uploaded {formatShortDateTime(row.uploaded_at)} · <span className="font-mono">DOC-{row.id}</span>
+            {row.target?.standard_name ? ` · ${row.target.standard_name}` : ''}
+            {row.target?.subject_name ? ` · ${row.target.subject_name}` : ''}
+            {row.target?.syear ? ` · ${row.target.syear}` : ''}
           </p>
         </div>
         <div className="text-right">

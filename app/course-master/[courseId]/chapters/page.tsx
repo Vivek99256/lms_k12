@@ -28,9 +28,7 @@ import {
   FileText,
   Link2,
   Lightbulb,
-  CircleDot,
   Target,
-  BriefcaseBusiness,
   TriangleAlert,
   ClipboardList,
   Orbit,
@@ -174,6 +172,7 @@ import {
   downloadStudyDeckPdf,
   fetchGeneratableQuestionFormats,
   fetchSemanticIntelligenceResult,
+  type SemanticIntelligenceResult,
   generateIntelligenceQuestions,
   type IntelligenceBloomLevel,
   getConceptIntelligenceData,
@@ -1132,6 +1131,7 @@ export default function ChapterListPage() {
   // blob). Fetched on first Concept Intelligence click and cached by chapter id so a
   // chapter is only ever fetched once.
   const [chapterIntelligence, setChapterIntelligence] = useState<Record<string, ChapterSemantic>>({});
+  const chapterIntelligenceCacheRef = useRef<Record<string, { value: SemanticIntelligenceResult | null; fetchedAt: number }>>({});
   const [intelligenceLoadingId, setIntelligenceLoadingId] = useState<string | null>(null);
   const [intelligenceError, setIntelligenceError] = useState('');
 
@@ -2377,7 +2377,7 @@ export default function ChapterListPage() {
     }
   };
 
-  const loadChapterIntelligence = (chapterId: string) => {
+  const loadChapterIntelligence = (chapterId: string, refresh = false) => {
     // Lazy-load a chapter's semantic intelligence. The list endpoint no longer
     // ships the heavy full_intelegance_json blob, so we fetch it per chapter and
     // cache the result. Only real (numeric) chapter ids exist in
@@ -2385,7 +2385,7 @@ export default function ChapterListPage() {
     setIntelligenceError('');
     if (
       !/^\d+$/.test(chapterId) ||
-      chapterIntelligence[chapterId] ||
+      (!refresh && chapterIntelligenceCacheRef.current[chapterId]) ||
       intelligenceLoadingId === chapterId
     ) {
       return;
@@ -2394,9 +2394,16 @@ export default function ChapterListPage() {
     setIntelligenceLoadingId(chapterId);
     fetchSemanticIntelligenceResult(chapterId)
       .then((result) => {
+        chapterIntelligenceCacheRef.current[chapterId] = { value: result, fetchedAt: Date.now() };
         if (result) {
           setChapterIntelligence((current) => ({ ...current, [chapterId]: result }));
         } else {
+          setChapterIntelligence((current) => {
+            if (!(chapterId in current)) return current;
+            const next = { ...current };
+            delete next[chapterId];
+            return next;
+          });
           setIntelligenceError('No concept intelligence has been generated for this chapter yet.');
         }
       })
@@ -2431,7 +2438,8 @@ export default function ChapterListPage() {
   // browser back), the click handler never ran â€” fetch the chapter here.
   useEffect(() => {
     if (view !== 'concept-intelligence' || !activeChapterId) return;
-    loadChapterIntelligence(activeChapterId);
+    const refresh = () => loadChapterIntelligence(activeChapterId, true);
+    queueMicrotask(refresh);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [view, activeChapterId]);
 
@@ -5790,7 +5798,17 @@ export default function ChapterListPage() {
     const hasIntelligenceError = Boolean(intelligenceError) && !fetchedSemantic;
 
     const conceptsList = (fetchedSemantic?.full_intelegance_json?.concepts ??
+      fetchedSemantic?.full_intelligence_json?.concepts ??
       []) as ConceptIntelEntry[];
+    const conceptSemantic = intelChapter?.concepts?.find((item) => conceptId && item.id === conceptId)?.semantic;
+    const directConceptEntry = conceptSemantic && (
+      conceptSemantic.textbook_source ||
+      conceptSemantic.concept ||
+      conceptSemantic.knowledge_items ||
+      conceptSemantic.skills ||
+      conceptSemantic.competencies ||
+      conceptSemantic.blooms
+    ) ? conceptSemantic as ConceptIntelEntry : null;
     // An entry belongs to the concept whose name it carries. The position fallback is only for older generator output whose
     // names differ slightly, and it never lends another listed concept's entry (or a textbook entry) to this one: a concept
     // with no intelligence must show none, not its neighbour's.
@@ -5803,25 +5821,13 @@ export default function ChapterListPage() {
       conceptsList.find((item) => conceptId && String(item?.concept?.concept_id ?? '') === conceptId) ??
       conceptsList.find((item) => (item?.concept?.concept_name ?? '') === conceptTitle) ??
       conceptsList.find((item) => normName(item?.concept?.concept_name) === normName(conceptTitle)) ??
+      directConceptEntry ??
       (positionalIsFree ? positional : null) ??
       null;
 
-    const details =
-      chapterForIntel && conceptTitle ? getConceptIntelligence(chapterForIntel, conceptTitle, conceptId) : null;
-    const detailSections = details
-      ? [
-          { title: 'Knowledge', icon: BookOpen, items: details.knowledge, kind: 'cards' as const },
-          { title: 'Abilities', icon: Lightbulb, items: details.abilities, kind: 'cards' as const },
-          { title: 'Skills', icon: WandSparkles, items: details.skills, kind: 'tags' as const },
-          { title: 'Misconceptions', icon: TriangleAlert, items: details.misconceptions, kind: 'cards' as const },
-          { title: 'Prerequisites', icon: Orbit, items: details.prerequisites, kind: 'tags' as const },
-          { title: 'Learning outcomes', icon: Target, items: details.learningOutcomes, kind: 'cards' as const },
-          { title: 'Competencies', icon: BriefcaseBusiness, items: details.competencies, kind: 'cards' as const },
-          { title: 'Learning objectives', icon: CircleDot, items: details.learningObjectives, kind: 'cards' as const },
-          { title: 'Teaching pedagogies', icon: ClipboardList, items: details.teachingPedagogies, kind: 'tags' as const },
-          { title: 'Real-world applications', icon: GraduationCap, items: details.realWorldApplications, kind: 'cards' as const },
-        ]
-      : [];
+    const displayEntry: ConceptIntelEntry = rawEntry ?? {
+      concept: { concept_id: conceptId, concept_name: conceptTitle },
+    };
 
     const goToConcept = (index: number) => {
       if (!intelChapter || index < 0 || index >= conceptRows.length) return;
@@ -5939,98 +5945,13 @@ export default function ChapterListPage() {
                 <TriangleAlert size={22} className="text-amber-500" />
                 <p className="max-w-[420px] text-sm font-medium text-slate-600">{intelligenceError}</p>
               </div>
-            ) : rawEntry ? (
+            ) : (
               <div className="min-h-0 flex-1">
                 <ConceptIntelligenceTabs
                   key={`${intelChapter.id}-${conceptTitle}`}
-                  entry={rawEntry}
+                  entry={displayEntry}
                   chapterTitle={intelChapter.title}
                 />
-              </div>
-            ) : (
-              <div className="min-h-0 flex-1 overflow-y-auto px-4 py-5 sm:px-6">
-                <div className="mb-6 grid gap-4 lg:grid-cols-4">
-                  {[
-                    { label: 'Knowledge', value: details?.knowledge.length ?? 0 },
-                    { label: 'Objectives', value: details?.learningObjectives.length ?? 0 },
-                    { label: 'Outcomes', value: details?.learningOutcomes.length ?? 0 },
-                    { label: 'Skills', value: details?.skills.length ?? 0 },
-                  ].map((metric) => (
-                    <div
-                      key={metric.label}
-                      className="rounded-2xl border border-slate-200 bg-slate-50/70 px-4 py-4 shadow-sm"
-                    >
-                      <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-slate-400">
-                        {metric.label}
-                      </p>
-                      <p className="mt-2 text-2xl font-bold text-slate-900">{metric.value}</p>
-                    </div>
-                  ))}
-                </div>
-
-                <div className="grid gap-x-10 gap-y-6 md:grid-cols-2">
-                {detailSections.map((section) => {
-                  const SectionIcon = section.icon;
-                  const visibleItems = section.kind === 'tags' ? section.items.slice(0, 10) : section.items.slice(0, 4);
-                  const hiddenCount = Math.max(section.items.length - visibleItems.length, 0);
-
-                  return (
-                    <section key={section.title} className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
-                      <div className="mb-3 flex items-center justify-between gap-3">
-                        <div className="flex items-center gap-2 text-[13px] font-semibold uppercase tracking-[0.12em] text-slate-500">
-                        <SectionIcon size={14} className="text-slate-500" />
-                        {section.title}
-                        </div>
-                        <span className="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-600">
-                          {section.items.length}
-                        </span>
-                      </div>
-
-                      {section.kind === 'cards' ? (
-                        <div className="space-y-3">
-                          {visibleItems.map((item, index) => (
-                            <article
-                              key={`${section.title}-${index}-${item}`}
-                              className="rounded-xl border border-slate-200 bg-slate-50/70 px-4 py-3"
-                            >
-                              <div className="mb-2 flex items-center gap-2">
-                                <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-white text-xs font-semibold text-slate-600 ring-1 ring-slate-200">
-                                  {index + 1}
-                                </span>
-                                <span className="text-xs font-semibold uppercase tracking-[0.14em] text-slate-400">
-                                  {section.title.slice(0, -1) || section.title}
-                                </span>
-                              </div>
-                              <p className="text-[15px] leading-6 text-slate-800">{item}</p>
-                            </article>
-                          ))}
-                          {hiddenCount > 0 && (
-                            <p className="text-xs font-medium text-slate-500">
-                              +{hiddenCount} more {section.title.toLowerCase()} available in the detailed concept intelligence tab view.
-                            </p>
-                          )}
-                        </div>
-                      ) : (
-                        <div className="flex flex-wrap gap-2">
-                          {visibleItems.map((item) => (
-                            <Badge
-                              key={item}
-                              className="rounded-full bg-slate-100 px-3 py-1 text-xs font-medium text-slate-600 hover:bg-slate-100"
-                            >
-                              {item}
-                            </Badge>
-                          ))}
-                          {hiddenCount > 0 ? (
-                            <Badge className="rounded-full bg-white px-3 py-1 text-xs font-medium text-slate-500 ring-1 ring-slate-200 hover:bg-white">
-                              +{hiddenCount} more
-                            </Badge>
-                          ) : null}
-                        </div>
-                      )}
-                    </section>
-                  );
-                })}
-                </div>
               </div>
             )}
           </div>
