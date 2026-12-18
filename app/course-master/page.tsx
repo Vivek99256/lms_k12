@@ -7,7 +7,6 @@ import { isStudentSession } from '@/app/pal/data/pal-lookups';
 import {
   BookOpen,
   Briefcase,
-  ClipboardList,
   Compass,
   Cpu,
   Dumbbell,
@@ -48,11 +47,6 @@ const CATEGORY_ICON_MAP: Record<string, LucideIcon> = {
   Library: Library,
 };
 const SECTION_BADGES = ['Section A', 'Section A', 'Section B', 'Section B'] as const;
-const LEARNING_TABS = [
-  { key: 'learn', label: 'Learn', icon: BookOpen },
-  { key: 'test', label: 'Exams', icon: ClipboardList },
-] as const;
-
 const SUBJECT_ICON_MAP: Record<Course['icon'], LucideIcon> = {
   'book-open': BookOpen,
   'flask-conical': FlaskConical,
@@ -175,7 +169,6 @@ export default function CourseMasterPage() {
   const [data, setData] = useState<LmsCoursesResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [activeLearningTab, setActiveLearningTab] = useState<(typeof LEARNING_TABS)[number]['key']>('learn');
   const [search, setSearch] = useState('');
   const [standardFilter, setStandardFilter] = useState('all');
   const [categoryFilter, setCategoryFilter] = useState('all');
@@ -183,38 +176,52 @@ export default function CourseMasterPage() {
 
   const PAGE_SIZE = 20;
   const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
+  const pendingCatalog = useRef<{ key: string; promise: Promise<LmsCoursesResponse> } | null>(null);
   const sentinelRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    const requestContext = getRequestContext() ?? menuContext ?? getStoredMenuContext();
-    if (!requestContext) {
-      setError('Course master session data is missing.');
-      setLoading(false);
-      return;
-    }
-
     let cancelled = false;
-    setLoading(true);
-    setError(null);
+    queueMicrotask(() => {
+      if (cancelled) return;
+      const requestContext = getRequestContext() ?? menuContext ?? getStoredMenuContext();
+      if (!requestContext) {
+        setError('Course master session data is missing.');
+        setLoading(false);
+        return;
+      }
 
-    fetchLmsCourses({
-      type: 'API',
-      sub_institute_id: requestContext.sub_institute_id,
-      syear: getSyear(),
-      user_id: requestContext.user_id,
-      user_profile_name: requestContext.user_profile_name,
-      user_profile_id: requestContext.user_profile_id,
-      client_id: requestContext.client_id,
-    })
-      .then((response) => {
-        if (!cancelled) setData(response);
-      })
-      .catch((err: unknown) => {
-        if (!cancelled) setError(err instanceof Error ? err.message : 'Unknown error');
-      })
-      .finally(() => {
-        if (!cancelled) setLoading(false);
-      });
+      setLoading(true);
+      setError(null);
+
+      const request = {
+        type: 'API' as const,
+        catalog_only: true,
+        sub_institute_id: requestContext.sub_institute_id,
+        syear: getSyear(),
+        user_id: requestContext.user_id,
+        user_profile_name: requestContext.user_profile_name,
+        user_profile_id: requestContext.user_profile_id,
+        client_id: requestContext.client_id,
+      };
+      // Share only an in-flight request for this mounted page and the same session parameters.
+      const key = JSON.stringify(request);
+      if (pendingCatalog.current?.key !== key) {
+        const promise = fetchLmsCourses(request).finally(() => {
+          if (pendingCatalog.current?.promise === promise) pendingCatalog.current = null;
+        });
+        pendingCatalog.current = { key, promise };
+      }
+      pendingCatalog.current.promise
+        .then((response) => {
+          if (!cancelled) setData(response);
+        })
+        .catch((err: unknown) => {
+          if (!cancelled) setError(err instanceof Error ? err.message : 'Unknown error');
+        })
+        .finally(() => {
+          if (!cancelled) setLoading(false);
+        });
+    });
 
     return () => {
       cancelled = true;
@@ -273,6 +280,7 @@ export default function CourseMasterPage() {
   }, [data?.categories, scopedSubjects]);
 
   const studentSubjects = useMemo(() => {
+    if (isStaff) return [];
     return scopedSubjects.map((subject, index) => {
       const fallbackSectionName = SECTION_BADGES[index % SECTION_BADGES.length];
       const sectionName =
@@ -332,7 +340,7 @@ export default function CourseMasterPage() {
         coverage,
       };
     });
-  }, [data]);
+  }, [isStaff, scopedSubjects]);
 
   const groupedByStandard = useMemo(() => {
     if (!data) return [];
@@ -410,7 +418,7 @@ export default function CourseMasterPage() {
     return result;
   }, [filteredGroups, visibleCount, totalSubjects]);
 
-  const hasMore = visibleCount < totalSubjects;
+  const hasMore = visibleCount < (isStaff ? totalSubjects : filteredStudentSubjects.length);
 
   /*
    * Tell the assistant what the catalogue is showing.
@@ -507,12 +515,6 @@ export default function CourseMasterPage() {
 
 
   useEffect(() => {
-    if (effectiveAudienceMode === 'Student') {
-      setActiveLearningTab('learn');
-    }
-  }, [effectiveAudienceMode]);
-
-  useEffect(() => {
     const sentinel = sentinelRef.current;
     if (!sentinel) return;
 
@@ -529,7 +531,7 @@ export default function CourseMasterPage() {
 
     observer.observe(sentinel);
     return () => observer.disconnect();
-  }, [hasMore, visibleCount]);
+  }, [hasMore, visibleCount, loading, error, isStaff]);
 
   function renderSubjectCard(subject: LmsSubject) { 
     const routes = getCourseRoutes(subject.subject_id, subject.standard_id, subject.sub_institute_id);
@@ -880,7 +882,7 @@ export default function CourseMasterPage() {
                         type="button"
                         role="tab"
                         aria-selected={selected}
-                        onClick={() => setStandardFilter(standard)}
+                        onClick={() => { setStandardFilter(standard); setVisibleCount(PAGE_SIZE); }}
                         className={`shrink-0 rounded-full border px-4 py-2 text-[14px] font-semibold transition ${
                           selected
                             ? 'border-[#5648E8] bg-[#5648E8] text-white shadow-[0_3px_8px_rgba(86,72,232,0.22)]'
@@ -905,7 +907,7 @@ export default function CourseMasterPage() {
                         type="button"
                         role="tab"
                         aria-selected={selected}
-                        onClick={() => setCategoryFilter(category)}
+                        onClick={() => { setCategoryFilter(category); setVisibleCount(PAGE_SIZE); }}
                         className={`shrink-0 rounded-full border px-4 py-2 text-[14px] font-semibold transition ${
                           selected
                             ? 'border-[#172554] bg-[#172554] text-white shadow-[0_3px_8px_rgba(23,37,84,0.18)]'
@@ -964,28 +966,23 @@ export default function CourseMasterPage() {
                       ))}
                     </div>
 
-                    {hasMore && (
-                      <div
-                        ref={sentinelRef}
-                        className="mt-10 flex items-center justify-center"
-                      >
-                        <div className="h-8 w-8 animate-spin rounded-full border-4 border-[#C8D3E3] border-t-[#5648E8]" />
-                      </div>
-                    )}
                   </>
                 )}
               </>
-            ) : activeLearningTab === 'learn' ? (
-              filteredStudentSubjects.length === 0 ? (
+            ) : filteredStudentSubjects.length === 0 ? (
                 <div className="mt-8 rounded-[18px] border border-[#D9E1EE] bg-white px-6 py-16 text-center text-[#64748B] shadow-[0_2px_10px_rgba(15,23,42,0.05)]">
                   No subjects found for the selected filters.
                 </div>
               ) : (
                 <div className="mt-6 grid grid-cols-[repeat(auto-fill,154px)] justify-start gap-4">
-                  {filteredStudentSubjects.map((subject) => renderStudentSubjectCard(subject))}
+                  {filteredStudentSubjects.slice(0, visibleCount).map(renderStudentSubjectCard)}
                 </div>
-              )
-            ) : null}
+            )}
+            {hasMore && (
+              <div ref={sentinelRef} className="mt-10 flex items-center justify-center">
+                <div className="h-8 w-8 animate-spin rounded-full border-4 border-[#C8D3E3] border-t-[#5648E8]" />
+              </div>
+            )}
           </>
         )}
       </div>
