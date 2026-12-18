@@ -872,6 +872,9 @@ export default function ChapterListPage() {
   const courseId = params?.courseId as string;
   const expandedChapterParam = searchParams?.get('expandedChapterId');
   const expandedTopicParam = searchParams?.get('expandedTopicId');
+  const subInstituteIdParam = searchParams?.get('sub_institute_id');
+  const explicitSubInstituteId =
+    subInstituteIdParam && Number(subInstituteIdParam) > 0 ? Number(subInstituteIdParam) : undefined;
 
   const [subjectData, setSubjectData] = useState<SubjectWithChapters | null>(null);
   const [subjectLoading, setSubjectLoading] = useState(true);
@@ -892,7 +895,10 @@ export default function ChapterListPage() {
 
     // Phase 1 â€” render chapters immediately. resolveDisplayNames:false skips the
     // slow (~8s / 1.3MB) course-catalog lookup that only supplies cosmetic names.
-    getSubjectAndChapters(subjectId, standardId, { resolveDisplayNames: false })
+    getSubjectAndChapters(subjectId, standardId, {
+      resolveDisplayNames: false,
+      subInstituteId: explicitSubInstituteId,
+    })
       .then((data) => {
         if (!cancelled) setSubjectData(data);
       })
@@ -926,7 +932,7 @@ export default function ChapterListPage() {
     return () => {
       cancelled = true;
     };
-  }, [subjectId, standardId]);
+  }, [subjectId, standardId, explicitSubInstituteId]);
 
   const course: Course | undefined = useMemo(() => {
     const apiSubject = subjectData?.subject ?? null;
@@ -1152,6 +1158,13 @@ export default function ChapterListPage() {
   // The hint still shows; the control stays usable. Re-wire `disabled` only once the
   // server actually enforces AND the rights rows are backfilled.
   const contentCreationDenied = canCreateContent === false;
+  const ownSubInstituteId = getRequestContext()?.sub_institute_id;
+  const courseSubInstituteId = subjectData?.subject?.sub_institute_id ?? explicitSubInstituteId;
+  const isSharedReadOnly = Boolean(
+    ownSubInstituteId &&
+      courseSubInstituteId &&
+      Number(courseSubInstituteId) !== Number(ownSubInstituteId)
+  );
   const contentResourceType = searchParams?.get('resourceType') === 'teacher' ? 'teacher' : 'classroom';
   const contentResourceLabel = contentResourceType === 'teacher' ? 'Teacher Workspace' : 'Classroom Resource';
   const availableContentLibraryTabs =
@@ -1246,7 +1259,7 @@ export default function ChapterListPage() {
 
   // The one entry point for choosing a teaching method and format: Classroom Resource lane of a chapter in scope, once loaded.
   const showCreatePresentationButton = useMemo(() => {
-    if (!course || !activeLibraryChapter) return false;
+    if (isSharedReadOnly || !course || !activeLibraryChapter) return false;
     const cacheKey = `${activeLibraryChapter.id}:${activeContentLibraryTab}:${contentGroupBy}:${contentResourceType}`;
     return shouldShowCoursePresentationCard({
       chapterId: activeLibraryChapter.id,
@@ -1254,11 +1267,14 @@ export default function ChapterListPage() {
       loaded: !!chapterContentCategories[cacheKey],
       items: chapterContentItems,
     });
-  }, [activeContentLibraryTab, activeLibraryChapter, chapterContentCategories, chapterContentItems, contentGroupBy, contentResourceType, course]);
+  }, [activeContentLibraryTab, activeLibraryChapter, chapterContentCategories, chapterContentItems, contentGroupBy, contentResourceType, course, isSharedReadOnly]);
 
   // AI Stack link for the chapter in view, built from database ids (the subject record's, falling back to the route's).
   const aiStackScopeHref =
-    contentResourceType === 'classroom' && activeLibraryChapter && /^\d+$/.test(activeLibraryChapter.id)
+    !isSharedReadOnly &&
+    contentResourceType === 'classroom' &&
+    activeLibraryChapter &&
+    /^\d+$/.test(activeLibraryChapter.id)
       ? buildAiStackScopeHref({
           standardId: subjectData?.subject?.standard_id ?? standardId,
           subjectId: subjectData?.subject?.subject_id ?? subjectId,
@@ -2616,7 +2632,7 @@ export default function ChapterListPage() {
     nextParams.delete('expandedTopicId');
 
     const nextQuery = nextParams.toString();
-    router.replace(`/course-master/${courseId}/chapters${nextQuery ? `?${nextQuery}` : ''}`);
+    router.replace(`/course-master/${courseId}/chapters${nextQuery ? `?${nextQuery}` : ''}`, { scroll: false });
   };
 
   const updateExpandedTopic = (chapterId: string, topicId: string | null) => {
@@ -2629,7 +2645,7 @@ export default function ChapterListPage() {
     }
 
     const nextQuery = nextParams.toString();
-    router.replace(`/course-master/${courseId}/chapters${nextQuery ? `?${nextQuery}` : ''}`);
+    router.replace(`/course-master/${courseId}/chapters${nextQuery ? `?${nextQuery}` : ''}`, { scroll: false });
   };
 
   const openChapterContentView = (chapter: Chapter, resourceType: 'classroom' | 'teacher' = 'classroom') => {
@@ -4110,7 +4126,8 @@ export default function ChapterListPage() {
       question={question}
       visibleNumber={questionBankVisibleNumberById.get(question.id) ?? 1}
       actions={
-        <>
+        isSharedReadOnly ? undefined : (
+          <>
           {question.status === 0 ? (
             <Button
               type="button"
@@ -4153,6 +4170,7 @@ export default function ChapterListPage() {
             {deletingQuestionBankItemId === question.id ? 'Deletingâ€¦' : 'Delete'}
           </Button>
         </>
+        )
       }
     />
   );
@@ -5305,6 +5323,7 @@ export default function ChapterListPage() {
             </div>
           </div>
 
+          {!isSharedReadOnly && (
           <div className="mb-8 rounded-[28px] border border-slate-200/70 bg-white shadow-sm">
             <div className="border-b border-slate-200/80 bg-[radial-gradient(circle_at_top_left,_rgba(59,130,246,0.05),_transparent_45%),linear-gradient(135deg,rgba(255,255,255,0.98),rgba(248,250,252,0.92))] px-6 py-5 sm:px-8">
               <h2 className="text-xl font-bold text-slate-900">Add Teacher Workspace Item</h2>
@@ -5416,6 +5435,7 @@ export default function ChapterListPage() {
               </div>
             </div>
           </div>
+          )}
 
           <div className="rounded-[28px] border border-slate-200/70 bg-white shadow-sm">
             <div className="flex flex-col gap-4 border-b border-slate-200/80 px-6 py-5 sm:px-8 lg:flex-row lg:items-center lg:justify-between">
@@ -5603,6 +5623,7 @@ export default function ChapterListPage() {
             onSearchChange={setQuestionBankSearchInput}
             onClearAll={clearQuestionBankFilters}
             action={
+              isSharedReadOnly ? undefined : (
               <DropdownMenu onOpenChange={(open) => { if (open) loadH5pHubModules(); }}>
                 <DropdownMenuTrigger
                   disabled={allChapters.length === 0 || questionBankLoading}
@@ -5646,6 +5667,7 @@ export default function ChapterListPage() {
                   </DropdownMenuSub>
                 </DropdownMenuContent>
               </DropdownMenu>
+              )
             }
           />
 
@@ -6136,7 +6158,7 @@ export default function ChapterListPage() {
                   {contentGroupBy}
                 </span>
 
-                {contentResourceType === 'teacher' && (
+                {!isSharedReadOnly && contentResourceType === 'teacher' && (
                   <div className="flex flex-wrap gap-3">
                     <Button
                       type="button"
@@ -6284,7 +6306,7 @@ export default function ChapterListPage() {
           </div>
 
 
-          {activeContentLibraryTab === 'Prayogshala' && canCreateContent !== false && !contentLoading && !contentError ? (
+          {!isSharedReadOnly && activeContentLibraryTab === 'Prayogshala' && canCreateContent !== false && !contentLoading && !contentError ? (
             <div className="mb-4 flex justify-end">
               <Button
                 type="button"
@@ -6307,8 +6329,8 @@ export default function ChapterListPage() {
             enabled={activeContentLibraryTab === 'Prayogshala' && !!activeLibraryChapter && /^\d+$/.test(activeLibraryChapter.id)}
             chapterKey={activeLibraryChapter?.id ?? ''}
             chapterId={Number(activeLibraryChapter?.id)}
-            canManage={canCreateContent !== false}
-            canCreate={canCreateContent === true}
+            canManage={!isSharedReadOnly && canCreateContent !== false}
+            canCreate={!isSharedReadOnly && canCreateContent === true}
             standardName={subjectData?.subject?.standard_name}
             subjectName={subjectData?.subject?.subject_name}
             chapterName={activeLibraryChapter?.title}
@@ -6316,7 +6338,7 @@ export default function ChapterListPage() {
               <PrayogshalaTopicPanel
                 key={activeLibraryChapter?.id}
                 chapterId={Number(activeLibraryChapter?.id)}
-                canManage={canCreateContent !== false}
+                canManage={!isSharedReadOnly && canCreateContent !== false}
                 reloadKey={contentReloadKey}
                 onOpenLab={openPrayogshalaLab}
                 onChanged={reloadChapterContent}
@@ -6486,7 +6508,7 @@ export default function ChapterListPage() {
           ) : null}
           <PrayogshalaDetailDialog
             activity={openPrayogshala}
-            canManage={canCreateContent !== false}
+            canManage={!isSharedReadOnly && canCreateContent !== false}
             onClose={() => setOpenPrayogshala(null)}
             onEdit={(activity) => {
               setOpenPrayogshala(null);

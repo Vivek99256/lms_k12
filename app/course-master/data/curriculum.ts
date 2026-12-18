@@ -212,52 +212,94 @@ export function getCurriculumSession(): CurriculumSession | null {
 export async function fetchCurriculumData(
   session: CurriculumSession,
   subjectId: string,
-  standardId?: string
+  standardId?: string,
+  subInstituteId?: string | number
 ): Promise<CurriculumApiResult> {
-  const query = new URLSearchParams({
-    type: 'API',
-    subject_id: subjectId,
-    sub_institute_id: session.subInstituteId,
-    syear: session.academicYearId,
-    ...(standardId ? { standard_id: standardId } : {}),
-  });
+  const attempt = async (targetSubInstituteId: string, includeSyear: boolean): Promise<CurriculumApiResult> => {
+    const query = new URLSearchParams({
+      type: 'API',
+      subject_id: subjectId,
+      sub_institute_id: targetSubInstituteId,
+      ...(includeSyear && session.academicYearId ? { syear: session.academicYearId } : {}),
+      ...(standardId ? { standard_id: standardId } : {}),
+    });
 
-  const response = await fetch(
-    `${session.hostName.replace(/\/$/, '')}/lms/new_curriculum?${query.toString()}`,
-    {
-      method: 'GET',
-      headers: {
-        Accept: 'application/json',
-        Authorization: `Bearer ${session.token}`,
-      },
+    const response = await fetch(
+      `${session.hostName.replace(/\/$/, '')}/lms/new_curriculum?${query.toString()}`,
+      {
+        method: 'GET',
+        headers: {
+          Accept: 'application/json',
+          Authorization: `Bearer ${session.token}`,
+        },
+      }
+    );
+
+    const responseData = (await response.json()) as unknown;
+    if (!response.ok) {
+      throw new Error('Curriculum request failed');
     }
-  );
 
-  const responseData = (await response.json()) as unknown;
-  if (!response.ok) {
-    throw new Error('Curriculum request failed');
+    const result = Array.isArray(responseData) ? responseData[0] : responseData;
+
+    const curriculumData =
+      result && typeof result === 'object' && 'curriculum_data' in result
+        ? ((result as Record<string, unknown>).curriculum_data as CurriculumData | null) ?? null
+        : null;
+    const unitData =
+      result && typeof result === 'object' && Array.isArray((result as Record<string, unknown>).unit_data)
+        ? ((result as Record<string, unknown>).unit_data as UnitData[])
+        : [];
+    const outcomes =
+      result && typeof result === 'object' && Array.isArray((result as Record<string, unknown>).outcomes)
+        ? ((result as Record<string, unknown>).outcomes as OutcomeNode[])
+        : [];
+
+    return {
+      curriculum_data: curriculumData,
+      unit_data: unitData,
+      outcomes,
+    };
+  };
+
+  const isEmptyResult = (res: CurriculumApiResult) =>
+    !res.curriculum_data && res.unit_data.length === 0 && res.outcomes.length === 0;
+
+  const primarySubId =
+    subInstituteId != null && String(subInstituteId).trim() !== '' && Number(subInstituteId) > 0
+      ? String(subInstituteId)
+      : session.subInstituteId;
+
+  let result = await attempt(primarySubId, true);
+
+  // When school_setup shares content from sub_institute_id = 1, the curriculum
+  // record may live under sub_institute_id = 1 (and potentially a different syear).
+  if (isEmptyResult(result) && primarySubId !== '1') {
+    try {
+      const sharedWithSyear = await attempt('1', true);
+      if (!isEmptyResult(sharedWithSyear)) {
+        result = sharedWithSyear;
+      } else {
+        const sharedAnySyear = await attempt('1', false);
+        if (!isEmptyResult(sharedAnySyear)) {
+          result = sharedAnySyear;
+        }
+      }
+    } catch {
+      // Keep the primary empty result if the shared fallback fails.
+    }
+  } else if (isEmptyResult(result) && primarySubId === '1') {
+    try {
+      const anySyear = await attempt('1', false);
+      if (!isEmptyResult(anySyear)) {
+        result = anySyear;
+      }
+    } catch {
+      // Keep the primary empty result.
+    }
   }
 
-  const result = Array.isArray(responseData) ? responseData[0] : responseData;
-
-  const curriculumData =
-    result && typeof result === 'object' && 'curriculum_data' in result
-      ? ((result as Record<string, unknown>).curriculum_data as CurriculumData | null) ?? null
-      : null;
-  const unitData =
-    result && typeof result === 'object' && Array.isArray((result as Record<string, unknown>).unit_data)
-      ? ((result as Record<string, unknown>).unit_data as UnitData[])
-      : [];
-  const outcomes =
-    result && typeof result === 'object' && Array.isArray((result as Record<string, unknown>).outcomes)
-      ? ((result as Record<string, unknown>).outcomes as OutcomeNode[])
-      : [];
-
-  return {
-    curriculum_data: curriculumData,
-    unit_data: unitData,
-    outcomes,
-  };
+  return result;
 }
 
 /**
