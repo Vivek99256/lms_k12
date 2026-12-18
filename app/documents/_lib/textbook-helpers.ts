@@ -169,6 +169,7 @@ export const MAPPING_LABEL: Record<ReviewChapter['mapping']['status'], string> =
   unmatched: 'Not mapped to curriculum',
   skipped: 'Skipped',
   manual: 'Chosen by reviewer',
+  selected: 'Selected at upload',
 };
 
 // ---------------------------------------------------------------------------

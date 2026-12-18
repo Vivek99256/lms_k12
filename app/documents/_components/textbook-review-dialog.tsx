@@ -49,6 +49,10 @@ function effectiveStage(review: TextbookReview, dirty: boolean): TextbookStage {
   return 'ready_for_review';
 }
 
+function approvalPlanApprovedCount(plan: TextbookApprovalPlan): number {
+  return plan.chapters.reduce((count, chapter) => count + chapter.topics.filter((item) => item.action !== 'hide').length + chapter.concepts.filter((item) => item.action !== 'hide').length, 0);
+}
+
 /**
  * Review of the chapters, topics and concepts read from a textbook, and chapter-level or bulk approval.
  * Saving sends only what the reviewer changed; the server validates again and answers with the review as it now stands.
@@ -119,8 +123,39 @@ export function TextbookReviewDialog({
   const badNames = useMemo(() => emptyNameKeys(draft), [draft]);
   const approval = useMemo(() => countApproved(draft), [draft]);
   const dirty = hasEdits(edits);
-  const blocked = badNames.size > 0;
+  const targetMissing = Boolean(review?.standalone && (!review.target.standard_id || !review.target.subject_id || !review.target.syear));
+  const blocked = badNames.size > 0 || targetMissing;
+  const singleChapterNeedsMapping = Boolean(
+    review?.chapters.length === 1
+      && draft[0]
+      && !draft[0].skip
+      && draft[0].mapping.chapter_id === null
+      && (draft[0].coverage.storage_status ?? (draft[0].coverage.stored && draft[0].coverage.stored > 0 ? 'stored' : 'not_stored')) !== 'stored',
+  );
   const stage = review ? effectiveStage(review, dirty) : null;
+
+  async function updateTarget(patchTarget: { standard_id?: number | null; subject_id?: number | null; syear?: number | null }) {
+    if (!review) return;
+    setBusy('map');
+    try {
+      const res = await IdmsApi.updateTextbookTarget(textbookId, {
+        standard_id: patchTarget.standard_id !== undefined ? patchTarget.standard_id : review.target.standard_id,
+        subject_id: patchTarget.subject_id !== undefined ? patchTarget.subject_id : review.target.subject_id,
+        syear: patchTarget.syear !== undefined ? patchTarget.syear : review.target.syear,
+      });
+      setReview(res.data);
+      setDraft(res.data.chapters);
+      syncEditingDefaults(res.data.chapters, true);
+      setError(null);
+      onChanged();
+    } catch (e) {
+      const message = e instanceof Error ? e.message : 'The target could not be updated.';
+      setError(message);
+      toast.error('Target not updated', message);
+    } finally {
+      setBusy(null);
+    }
+  }
 
   async function save(): Promise<boolean> {
     if (!review || !dirty) return true;
@@ -167,7 +202,34 @@ export function TextbookReviewDialog({
   }
 
   async function approve(allValidated: boolean, chapterKeys?: string[]) {
+    if (allValidated && review && dirty) {
+      // Persist the exact same approvals the preview endpoint will apply. The backend
+      // receives the edited review before it constructs the fingerprinted store plan.
+      const approvedDraft = approveValidated(draft, chapterKeys?.length === 1 ? chapterKeys[0] : undefined);
+      const approvedEdits = buildReviewEdits(review.chapters, approvedDraft);
+      setBusy('save');
+      try {
+        const res = await IdmsApi.saveTextbookReview(textbookId, approvedEdits);
+        setReview(res.data);
+        setDraft(res.data.chapters);
+        syncEditingDefaults(res.data.chapters, true);
+        onChanged();
+      } catch (e) {
+        const message = e instanceof Error ? e.message : 'The approvals could not be saved.';
+        setError(message);
+        setChapterErrors(e instanceof ApiError ? (e.errors ?? {}) : {});
+        toast.error('Approvals not saved', message);
+        setBusy(null);
+        return;
+      }
+      await prepareApproval(false, chapterKeys);
+      return;
+    }
     if (!(await save())) return;
+    await prepareApproval(allValidated, chapterKeys);
+  }
+
+  async function prepareApproval(allValidated: boolean, chapterKeys?: string[]) {
     setBusy('approve');
     try {
       const body = { approve_all_validated: allValidated, ...(chapterKeys ? { chapter_keys: chapterKeys } : {}) };
@@ -186,6 +248,10 @@ export function TextbookReviewDialog({
 
   async function applyApproval() {
     if (!approvalPlan) return;
+    if (singleChapterNeedsMapping) {
+      setError('Choose the Course Master destination chapter for this single-chapter PDF before storing it.');
+      return;
+    }
     setBusy('approve');
     try {
       const res = await IdmsApi.approveTextbook(textbookId, {
@@ -194,7 +260,7 @@ export function TextbookReviewDialog({
         preview_fingerprint: approvalPlan.data.fingerprint,
       });
       setApprovalPlan(null);
-      toast.success('Textbook stored', res.message ?? 'The approved topics and concepts are in the database.');
+      toast.success('Textbook stored', res.message ?? 'The proposed updates were applied to the database.');
       onChanged();
       await load(false);
     } catch (e) {
@@ -240,6 +306,63 @@ export function TextbookReviewDialog({
         {review && (
           <div className="space-y-3 text-xs">
             <SummaryCounts summary={review.totals} />
+            {review.standalone && (
+              <div className={`grid gap-3 rounded-lg border p-3 sm:grid-cols-3 ${targetMissing ? 'border-amber-300 bg-amber-50' : 'border-slate-200 bg-slate-50'}`}>
+                <label className="block text-xs font-medium text-slate-700">
+                  Standard
+                  <select
+                    className="mt-1 w-full rounded border border-slate-300 bg-white px-2 py-1.5 text-xs"
+                    disabled={busy !== null}
+                    value={review.target.standard_id ?? ''}
+                    onChange={(e) => {
+                      const nextStd = e.target.value ? Number(e.target.value) : null;
+                      void updateTarget({ standard_id: nextStd, subject_id: null });
+                    }}
+                  >
+                    <option value="">Choose standard</option>
+                    {review.target.standard_candidates.map((s) => (
+                      <option key={s.id} value={s.id}>{s.name}</option>
+                    ))}
+                  </select>
+                </label>
+                <label className="block text-xs font-medium text-slate-700">
+                  Subject
+                  <select
+                    className="mt-1 w-full rounded border border-slate-300 bg-white px-2 py-1.5 text-xs disabled:bg-slate-100"
+                    disabled={busy !== null || !review.target.standard_id}
+                    value={review.target.subject_id ?? ''}
+                    onChange={(e) => void updateTarget({ subject_id: e.target.value ? Number(e.target.value) : null })}
+                  >
+                    <option value="">Choose subject</option>
+                    {review.target.subject_candidates.map((sub) => (
+                      <option key={sub.id} value={sub.id}>{sub.name}</option>
+                    ))}
+                  </select>
+                </label>
+                <label className="block text-xs font-medium text-slate-700">
+                  Academic year
+                  <input
+                    type="number"
+                    min={2000}
+                    max={2100}
+                    disabled={busy !== null}
+                    className="mt-1 w-full rounded border border-slate-300 bg-white px-2 py-1.5 text-xs"
+                    defaultValue={review.target.syear ?? ''}
+                    onBlur={(e) => {
+                      const yr = Number(e.target.value);
+                      if (yr >= 2000 && yr <= 2100 && yr !== review.target.syear) {
+                        void updateTarget({ syear: yr });
+                      }
+                    }}
+                  />
+                </label>
+                {targetMissing && (
+                  <p className="sm:col-span-3 text-xs text-amber-900">
+                    Choose the Standard, Subject and Academic year above before storing to Course Master.
+                  </p>
+                )}
+              </div>
+            )}
             {review.rebuild && (
               <InlineMessage
                 type="info"
@@ -249,7 +372,9 @@ export function TextbookReviewDialog({
             {unmapped.length > 0 && (
               <InlineMessage
                 type="info"
-                text={`Not mapped to a curriculum chapter yet: ${unmapped.join(', ')}. They can still be stored under their own chapter and mapped later.`}
+                text={singleChapterNeedsMapping
+                  ? `Choose the Course Master destination for ${unmapped.join(', ')} before storing this single-chapter PDF.`
+                  : `Not mapped to a curriculum chapter yet: ${unmapped.join(', ')}. They can still be stored under their own chapter and mapped later.`}
               />
             )}
             {approvalPlan && (
@@ -263,6 +388,11 @@ export function TextbookReviewDialog({
                 <p className="text-slate-700">
                   Topics: {approvalPlan.data.summary.add_topics} to add, {approvalPlan.data.summary.adopt_topics} legacy textbook records to reuse, {approvalPlan.data.summary.update_topics} to update, {approvalPlan.data.summary.hide_topics} to hide, {approvalPlan.data.summary.unchanged_topics} unchanged. Concepts: {approvalPlan.data.summary.add_concepts} to add, {approvalPlan.data.summary.adopt_concepts} legacy textbook records to reuse, {approvalPlan.data.summary.update_concepts} to update, {approvalPlan.data.summary.hide_concepts} to hide, {approvalPlan.data.summary.unchanged_concepts} unchanged.
                 </p>
+                {approvalPlanApprovedCount(approvalPlan.data) === 0 && (
+                  <p className="rounded bg-amber-100 px-3 py-2 text-sm font-medium text-amber-900" role="alert">
+                    No approved topics or concepts are included in this proposal. Cancel, approve the extracted items you want, then review the proposal again.
+                  </p>
+                )}
                 <div className="max-h-80 space-y-3 overflow-y-auto rounded-md border border-amber-200 bg-white p-3">
                   {approvalPlan.data.chapters.map((chapter) => {
                     const activeTopics = chapter.topics.filter((topic) => topic.action !== 'hide');
@@ -315,13 +445,14 @@ export function TextbookReviewDialog({
                   key={ch.key}
                   chapter={ch}
                   options={review.chapter_options}
+                  requireMapping={review.chapters.length === 1}
                   editing={editingChapters[ch.key] ?? true}
                   chapterDirty={dirtyChapterKeys.has(ch.key)}
                   busy={busy !== null || blocked}
                   onToggleEdit={(edit) => setEditingChapters((prev) => ({ ...prev, [ch.key]: edit }))}
                   onApproveChapterValidated={() => {
                     setApprovalPlan(null);
-                    setDraft((d) => approveValidated(d, ch.key));
+                    void approve(true, [ch.key]);
                   }}
                   onApproveChapter={(allValidated) => void approve(allValidated, [ch.key])}
                   onReviewProposedChanges={() => void approve(false, [ch.key])}
@@ -351,7 +482,7 @@ export function TextbookReviewDialog({
                 <Button variant="outline" disabled={busy !== null} onClick={() => setApprovalPlan(null)}>
                   Cancel proposed changes
                 </Button>
-                <Button disabled={busy !== null} onClick={() => void applyApproval()}>
+                <Button disabled={busy !== null || singleChapterNeedsMapping} onClick={() => void applyApproval()}>
                   {busy === 'approve' ? <Spinner size="sm" /> : null} Apply proposed changes
                 </Button>
               </>
@@ -364,10 +495,10 @@ export function TextbookReviewDialog({
                 <Button
                   variant="outline"
                   disabled={busy !== null}
-                  title="Sets Approved on every included item that does not need review, so you can check before storing"
-                  onClick={() => { setApprovalPlan(null); setDraft((d) => approveValidated(d)); }}
+                  title="Approves every included item with source evidence and prepares the database changes for review"
+                  onClick={() => { setApprovalPlan(null); void approve(true); }}
                 >
-                  <CheckCheck className="size-4" /> Mark validated items approved
+                  <CheckCheck className="size-4" /> Approve extracted items and review changes
                 </Button>
                 <Button variant="outline" disabled={!dirty || blocked || busy !== null} onClick={() => void save()}>
                   {busy === 'save' ? <Spinner size="sm" /> : <Save className="size-4" />} Save edits
@@ -375,7 +506,7 @@ export function TextbookReviewDialog({
                 <Button
                   variant="outline"
                   disabled={blocked || busy !== null}
-                  title="Saves your edits, approves every included item that does not need review across eligible chapters, and stores them"
+                  title="Saves your edits, approves included items with source evidence across eligible chapters, and prepares them for storage"
                   onClick={() => void approve(true)}
                 >
                   Approve all validated items

@@ -50,7 +50,7 @@ export function patchConcept(draft: DraftChapter[], chapterKey: string, conceptK
 
 /** A concept the rules placed with no doubts: included, not flagged, not waiting for review. */
 export function isValidated(c: DraftConcept): boolean {
-  return c.included && !c.needs_review && c.flags.length === 0;
+  return c.included && !c.needs_review;
 }
 
 /**

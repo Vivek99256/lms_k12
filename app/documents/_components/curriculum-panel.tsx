@@ -7,7 +7,7 @@ import { InlineMessage } from '@/app/fees/_components/fees-shared';
 import { Button } from '@/components/ui/button';
 import { toast } from '@/components/result/toast';
 import { CurriculumReviewDialog } from '@/app/documents/_components/curriculum-review-dialog';
-import { TextbookSection } from '@/app/documents/_components/textbook-section';
+import { StandaloneTextbookSection, TextbookSection } from '@/app/documents/_components/textbook-section';
 import { IdmsApi } from '@/app/documents/_lib/idms-api';
 import {
   CURRICULUM_STAGE_BADGE,
@@ -94,7 +94,8 @@ export function CurriculumPanel({
   }
 
   return (
-    <section className="rounded-lg border border-slate-200 bg-white shadow-sm">
+    <div className="space-y-4">
+      <section className="rounded-lg border border-slate-200 bg-white shadow-sm">
       <div className="flex items-center justify-between gap-3 border-b border-slate-200 px-4 py-3">
         <div>
           <h2 className="text-sm font-bold text-slate-950">Curriculum documents</h2>
@@ -239,6 +240,8 @@ export function CurriculumPanel({
           onStored={() => void load(true)}
         />
       )}
-    </section>
+      </section>
+      <StandaloneTextbookSection onViewExtraction={onViewExtraction} reloadToken={reloadToken} />
+    </div>
   );
 }

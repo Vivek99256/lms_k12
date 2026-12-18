@@ -25,8 +25,9 @@ export function buildRows(items) {
     let row = null;
     for (let k = rows.length - 1; k >= 0 && k >= rows.length - 4; k--) {
       const r = rows[k];
-      const tol = 0.45 * Math.min(Math.max(r.size, it.size), Math.max(r.size, it.size)) ;
-      const small = Math.min(r.size, it.size) / Math.max(r.size, it.size);
+      const maxSize = Math.max(r.size, it.size);
+      const tol = 0.45 * maxSize;
+      const small = Math.min(r.size, it.size) / maxSize;
       // equal-size items need an exact-ish baseline; a clearly smaller item may sit up to ~0.45 em off (script)
       const limit = small < 0.92 ? tol : 0.25 * it.size;
       if (Math.abs(it.baseline - r.baseline) <= limit) { row = r; break; }
@@ -35,9 +36,10 @@ export function buildRows(items) {
     row.items.push(it);
     if (!it.space && it.size >= row.size - 0.01) { row.size = it.size; row.baseline = it.baseline; }
   }
-  for (const r of rows) {
+  const finaliseRow = (r) => {
     r.items.sort((a, b) => a.x0 - b.x0);
     const real = r.items.filter((i) => !i.space);
+    if (!real.length) return false;
     r.x0 = Math.min(...real.map((i) => i.x0)); r.x1 = Math.max(...real.map((i) => i.x1));
     r.y0 = Math.min(...real.map((i) => i.y0)); r.y1 = Math.max(...real.map((i) => i.y1));
     // An oversized BULLET glyph at the start of the row must not set the row size, or every word of the line becomes a 'superscript'
@@ -55,8 +57,38 @@ export function buildRows(items) {
       const off = i.baseline - r.baseline;
       i.script = i.size <= r.size * 0.92 && off < -0.12 * r.size ? 'sup' : i.size <= r.size * 0.92 && off > 0.1 * r.size ? 'sub' : null;
     }
+    return true;
+  };
+  let active = rows.filter(finaliseRow).sort((a, b) => a.baseline - b.baseline);
+  // Second pass: re-attach orphaned superscript/subscript rows (shifted 0.45..0.85 em or nested 2nd-order scripts)
+  // back to their coordinate-matching base row when strictly smaller and horizontally aligned within an inline gap.
+  const absorbed = new Set();
+  for (let si = 0; si < active.length; si++) {
+    const sr = active[si];
+    const srReal = sr.items.filter((i) => !i.space);
+    if (!srReal.length) continue;
+    let host = null, bestDist = Infinity;
+    for (let hi = 0; hi < active.length; hi++) {
+      if (hi === si || absorbed.has(hi)) continue;
+      const hr = active[hi];
+      if (hr.size < sr.size * 1.28) continue;
+      if (!srReal.every((it) => it.size <= hr.size * 0.78)) continue;
+      const dy = sr.baseline - hr.baseline;
+      const isSup = dy < -0.12 * hr.size && dy >= -0.85 * hr.size;
+      const isSub = dy > 0.10 * hr.size && dy <= 0.55 * hr.size;
+      if (!isSup && !isSub) continue;
+      const alignsX = srReal.every((it) => it.x0 >= hr.x0 - 0.5 * hr.size && it.x0 <= hr.x1 + 1.2 * hr.size);
+      if (!alignsX) continue;
+      if (Math.abs(dy) < bestDist) { bestDist = Math.abs(dy); host = hr; }
+    }
+    if (host) {
+      host.items.push(...srReal);
+      absorbed.add(si);
+      finaliseRow(host);
+    }
   }
-  return rows.filter((r) => r.items.some((i) => !i.space)).sort((a, b) => a.baseline - b.baseline).map((r, i) => ({ ...r, id: i }));
+  active = active.filter((_, idx) => !absorbed.has(idx));
+  return active.sort((a, b) => a.baseline - b.baseline).map((r, i) => ({ ...r, id: i }));
 }
 
 /** Text + runs for a list of items on one row (sorted by x). Spaces come from explicit space glyphs or from a visible gap. */

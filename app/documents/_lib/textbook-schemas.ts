@@ -75,6 +75,13 @@ export const textbookRowSchema = z.object({
   can_review: z.boolean(),
   can_rebuild: z.boolean().optional().default(false),
   can_download: z.boolean(),
+  target: z.object({
+    standard_id: z.number().nullish().transform((v) => v ?? null),
+    standard_name: text,
+    subject_id: z.number().nullish().transform((v) => v ?? null),
+    subject_name: text,
+    syear: count,
+  }).nullish().transform((v) => v ?? null),
   extraction: extractionSchema.nullish().transform((v) => v ?? null),
   summary: textbookSummarySchema.nullish().transform((v) => v ?? null),
 });
@@ -245,7 +252,7 @@ export const reviewChapterSchema = z.object({
   mapping: z.object({
     chapter_id: z.number().nullish().transform((v) => v ?? null),
     chapter_name: text,
-    status: z.enum(MAPPING_STATUSES),
+    status: z.enum([...MAPPING_STATUSES, 'selected']),
     score: count,
     candidates: z.array(z.object({ id: z.number(), name: z.string(), score: z.number(), content: z.number().optional(), outcomes: z.number().optional() })).default([]),
     reason: text,
@@ -262,6 +269,7 @@ export const reviewChapterSchema = z.object({
 
 export const textbookReviewSchema = z.object({
   textbook: z.object({ id: z.number(), title: z.string(), total_pages: count }),
+  standalone: z.boolean().optional().default(false),
   target: z.object({
     curriculum_id: z.number().nullish().transform((v) => v ?? null),
     standard_id: z.number().nullish().transform((v) => v ?? null),
@@ -269,6 +277,8 @@ export const textbookReviewSchema = z.object({
     subject_id: z.number().nullish().transform((v) => v ?? null),
     subject_name: text,
     syear: count,
+    standard_candidates: z.array(z.object({ id: z.number(), name: z.string() })).optional().default([]),
+    subject_candidates: z.array(z.object({ id: z.number(), name: z.string() })).optional().default([]),
   }),
   chapters: z.array(reviewChapterSchema),
   /** What the last "Read topics again" changed; null for a textbook that was only read once. */

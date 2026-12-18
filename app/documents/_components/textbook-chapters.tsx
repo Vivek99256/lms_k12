@@ -50,12 +50,15 @@ function OutcomeLinks({ chapter }: { chapter: StoredTree['chapters'][number] }) 
 function ChapterNode({ chapter, stored }: { chapter: ReviewChapter; stored: StoredTree['chapters'][number] | null }) {
   const [open, setOpen] = useState(false);
   const Chevron = open ? ChevronDown : ChevronRight;
-  // The stored hierarchy is shown only for a chapter the database actually has; otherwise it is the extraction.
-  const topics = stored ? treeFromStoredChapter(stored) : treeFromReviewChapter(chapter);
   const storageStatus = chapter.skip
     ? 'skipped'
     : (chapter.coverage.storage_status ?? (stored !== null ? 'stored' : 'not_stored'));
   const isStored = stored !== null || storageStatus === 'stored' || storageStatus === 'partially_stored';
+  const isPartiallyStored = storageStatus === 'partially_stored';
+  // While a review has pending changes or partially stored chapters still hold unstored extracted concepts/topics,
+  // show the extraction hierarchy (including descriptions and 18-section Concept Intelligence) alongside the stored snapshot.
+  const hasPendingChanges = (chapter.coverage.pending_updates ?? 0) > 0;
+  const topics = !stored || hasPendingChanges || isPartiallyStored ? treeFromReviewChapter(chapter) : treeFromStoredChapter(stored);
   return (
     <li className="rounded-lg border border-slate-200 bg-white">
       <button
@@ -80,7 +83,9 @@ function ChapterNode({ chapter, stored }: { chapter: ReviewChapter; stored: Stor
         <div className="space-y-3 border-t border-slate-100 px-3 py-3">
           <CoverageCounts coverage={chapter.coverage} database={chapter.database} />
           <p className="text-[11px] font-medium text-slate-500">
-            {isStored ? 'Stored in the database' : 'Extracted from the textbook, not stored yet'}
+            {isPartiallyStored
+              ? 'Partially stored — showing extracted topics and concepts waiting to be stored'
+              : (isStored ? 'Stored in the database' : 'Extracted from the textbook, not stored yet')}
             {stored
               ? ` · ${stored.topics + stored.subtopics} topics, ${stored.concepts} concepts in the chapter (this textbook stored ${stored.textbook_topics} topics, ${stored.textbook_concepts} concepts)`
               : ''}
