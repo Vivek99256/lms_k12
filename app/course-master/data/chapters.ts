@@ -98,6 +98,19 @@ export interface ChapterSemantic {
   };
   full_intelligence_json?: ChapterSemantic['full_intelegance_json'];
   md_content?: string;
+  // Some Course Master API versions place the full entry directly on a
+  // concept's semantic object instead of nesting it in `concepts[]`.
+  concept?: ConceptIntelEntry['concept'];
+  textbook_source?: ConceptIntelEntry['textbook_source'];
+  knowledge_items?: ConceptIntelEntry['knowledge_items'];
+  skills?: ConceptIntelEntry['skills'];
+  competencies?: ConceptIntelEntry['competencies'];
+  blooms?: ConceptIntelEntry['blooms'];
+  pedagogy_recommendations?: ConceptIntelEntry['pedagogy_recommendations'];
+  concept_relationships?: ConceptIntelEntry['concept_relationships'];
+  evidence?: ConceptIntelEntry['evidence'];
+  assessment_rubrics?: ConceptIntelEntry['assessment_rubrics'];
+  agent_reasoning?: ConceptIntelEntry['agent_reasoning'];
 }
 
 /**
@@ -109,6 +122,10 @@ export interface ChapterTopic {
   title: string;
   description: string;
   sortOrder: number;
+  parentId?: string | null;
+  sourceDocumentId?: string | null;
+  sourceChapterKey?: string | null;
+  sourceOrder?: number | null;
 }
 
 export interface ChapterConcept {
@@ -117,16 +134,11 @@ export interface ChapterConcept {
   description: string;
   /** topic_master.id this concept sits under, or null when it predates the topic split. */
   topicId: string | null;
+  sourceDocumentId?: string | null;
+  sourceChapterKey?: string | null;
+  sourceOrder?: number | null;
   learningObjective?: string;
-  semantic?: {
-    learning_objective?: string;
-    total_concepts?: number | string;
-    full_intelegance_json?: {
-      chapter_summary?: string;
-      concepts?: unknown[];
-      assessments?: unknown[];
-    };
-  };
+  semantic?: ChapterSemantic;
 }
 
 interface ApiChapterSource {
@@ -169,7 +181,10 @@ interface ApiChapterConceptSource {
   topic_id?: number | string | null;
   concept_name?: string;
   concept_description?: string;
-  semantic?: ChapterConcept['semantic'];
+  textbook_document_id?: number | string | null;
+  textbook_chapter_key?: string | null;
+  textbook_order?: number | string | null;
+  semantic?: ChapterSemantic;
 }
 
 interface ApiChapterTopicSource {
@@ -177,6 +192,10 @@ interface ApiChapterTopicSource {
   topic_name?: string;
   topic_description?: string | null;
   topic_sort_order?: number | string | null;
+  main_topic_id?: number | string | null;
+  textbook_document_id?: number | string | null;
+  textbook_chapter_key?: string | null;
+  textbook_order?: number | string | null;
 }
 
 export interface SubjectWithChapters {
@@ -193,10 +212,19 @@ function mapChapterConcepts(concepts: ApiChapterConceptSource[] | undefined): Ch
       title: concept.concept_name ?? `Concept ${index + 1}`,
       description: concept.concept_description ?? '',
       topicId: normaliseTopicId(concept.topic_id),
+      sourceDocumentId: normaliseTopicId(concept.textbook_document_id),
+      sourceChapterKey: concept.textbook_chapter_key ?? null,
+      sourceOrder: normaliseOrder(concept.textbook_order),
       learningObjective: concept.semantic?.learning_objective,
       semantic: concept.semantic,
     }))
     .filter((concept) => concept.title.trim());
+}
+
+function normaliseOrder(value: number | string | null | undefined): number | null {
+  if (value === null || value === undefined || value === '') return null;
+  const order = Number(value);
+  return Number.isInteger(order) && order >= 0 ? order : null;
 }
 
 /** 0 and '' are "no topic" in the payload, so they normalise to null alongside null itself. */
@@ -219,6 +247,10 @@ function mapChapterTopics(topics: ApiChapterTopicSource[] | undefined): ChapterT
       title: topic.topic_name ?? `Topic ${index + 1}`,
       description: topic.topic_description ?? '',
       sortOrder: Number(topic.topic_sort_order) || index + 1,
+      parentId: normaliseTopicId(topic.main_topic_id),
+      sourceDocumentId: normaliseTopicId(topic.textbook_document_id),
+      sourceChapterKey: topic.textbook_chapter_key ?? null,
+      sourceOrder: normaliseOrder(topic.textbook_order),
     }))
     .filter((topic) => topic.title.trim());
 }
@@ -346,6 +378,8 @@ export interface ConceptIntelAssessment {
 }
 
 export interface ConceptIntelEntry {
+  /** Set on entries written by the textbook extraction (document, pages, which sections it wrote). */
+  textbook_source?: Record<string, unknown>;
   concept?: { concept_id?: string; concept_name?: string; [key: string]: unknown };
   knowledge_items?: ConceptIntelKnowledge[];
   abilities?: ConceptIntelAbility[];
@@ -475,29 +509,56 @@ export function extractTeachingMethodologies(
 
 export function getConceptIntelligenceData(
   chapter: Chapter,
-  conceptTitle: string
+  conceptTitle: string,
+  conceptId?: string
 ): ConceptIntelligenceData {
   const semantic = chapter.semantic ?? {};
-  const concept = (chapter.concepts ?? []).find((item) => item.title === conceptTitle);
+  const concept = (chapter.concepts ?? []).find((item) => conceptId && item.id === conceptId)
+    ?? (chapter.concepts ?? []).find((item) => item.title === conceptTitle);
+  const conceptSemantic = concept?.semantic as ChapterSemantic | undefined;
 
   // new_chapter_master now returns the concept list beside the chapter semantic
   // payload. Prefer a legacy concept-level payload when present, then fall back
   // to the chapter-level intelligence returned by the new response shape.
+  const directEntry = conceptSemantic && (
+    conceptSemantic.textbook_source ||
+    conceptSemantic.concept ||
+    conceptSemantic.knowledge_items ||
+    conceptSemantic.abilities ||
+    conceptSemantic.skills ||
+    conceptSemantic.competencies ||
+    conceptSemantic.blooms ||
+    conceptSemantic.dok ||
+    conceptSemantic.learning_objectives ||
+    conceptSemantic.learning_outcomes
+  ) ? conceptSemantic as ConceptIntelEntry : undefined;
   const entries = asArray<ConceptIntelEntry>(
-    concept?.semantic?.full_intelegance_json?.concepts ?? semantic.full_intelegance_json?.concepts
+    conceptSemantic?.full_intelegance_json?.concepts ??
+      conceptSemantic?.full_intelligence_json?.concepts ??
+      semantic.full_intelegance_json?.concepts ??
+      semantic.full_intelligence_json?.concepts
   );
-  const entry =
-    entries.find((item) => item?.concept?.concept_name === conceptTitle) ?? entries[0] ?? {};
+  // Match by name (trimmed, case-insensitive). The old "first entry" fallback stays only for a single generator-written
+  // entry; a textbook-extracted entry (it carries textbook_source) is never shown under a different concept.
+  const norm = (v: unknown) => String(v ?? '').trim().toLowerCase();
+  const only = entries.length === 1 && !entries[0]?.textbook_source ? entries[0] : undefined;
+  const entry = directEntry ??
+    (conceptId ? entries.find((item) => String(item?.concept?.concept_id ?? '') === conceptId) : undefined) ??
+    entries.find((item) => item?.concept?.concept_name === conceptTitle) ??
+    entries.find((item) => norm(item?.concept?.concept_name) === norm(conceptTitle)) ??
+    only ??
+    {};
 
   const knowledgeFromItems = asTextList(entry.knowledge_items, 'knowledge');
-  const knowledge =
-    knowledgeFromItems.length > 0 ? knowledgeFromItems : asTextList(semantic.knowledge, 'knowledge');
+  const knowledge = knowledgeFromItems.length > 0
+    ? knowledgeFromItems
+    : asTextList(conceptSemantic?.knowledge ?? semantic.knowledge, 'knowledge');
 
   const prerequisitesFromEntry = asTextList(entry.prerequisites, 'concept_name');
   const prerequisites =
     prerequisitesFromEntry.length > 0
       ? prerequisitesFromEntry
-      : asTextList(semantic.prerequisites, 'concept_name');
+      : asTextList(conceptSemantic?.prerequisites ?? semantic.prerequisites, 'concept_name');
 
   // Each list prefers the concept-level entry and falls back to the chapter-level
   // payload, so an entry that is present but empty must not mask the fallback.
@@ -507,21 +568,21 @@ export function getConceptIntelligenceData(
   };
 
   return {
-    learningObjective: asText(semantic.learning_objective) || asText(semantic.full_intelegance_json?.chapter_summary),
-    totalConcepts: Number(semantic.total_concepts) || (chapter.concepts ?? []).length || 0,
+    learningObjective: asText(conceptSemantic?.learning_objective) || asText(semantic.learning_objective) || asText(semantic.full_intelegance_json?.chapter_summary),
+    totalConcepts: Number(conceptSemantic?.total_concepts ?? semantic.total_concepts) || (chapter.concepts ?? []).length || 0,
     knowledge,
-    abilities: pick(entry.abilities, semantic.abilities),
-    skills: pick(entry.skills, semantic.skill),
-    competencies: pick(entry.competencies, semantic.competency),
-    learningObjectives: pick(entry.learning_objectives, semantic.learning_objectives),
-    learningOutcomes: pick(entry.learning_outcomes, semantic.learning_outcomes),
-    blooms: pick(entry.blooms, semantic.blooms_level),
-    dok: pick(entry.dok, semantic.dok),
+    abilities: pick(entry.abilities, conceptSemantic?.abilities ?? semantic.abilities),
+    skills: pick(entry.skills, conceptSemantic?.skill ?? semantic.skill),
+    competencies: pick(entry.competencies, conceptSemantic?.competency ?? semantic.competency),
+    learningObjectives: pick(entry.learning_objectives, conceptSemantic?.learning_objectives ?? semantic.learning_objectives),
+    learningOutcomes: pick(entry.learning_outcomes, conceptSemantic?.learning_outcomes ?? semantic.learning_outcomes),
+    blooms: pick(entry.blooms, conceptSemantic?.blooms_level ?? semantic.blooms_level),
+    dok: pick(entry.dok, conceptSemantic?.dok ?? semantic.dok),
     prerequisites,
-    misconceptions: pick(entry.misconceptions, semantic.misconceptions),
-    realWorld: pick(entry.real_world_applications, semantic.real_world_applications),
-    pedagogy: pick(entry.pedagogy_recommendations, semantic.pedagogy),
-    assessmentBlueprint: pick(entry.assessment_blueprint, semantic.assessment_blueprint),
+    misconceptions: pick(entry.misconceptions, conceptSemantic?.misconceptions ?? semantic.misconceptions),
+    realWorld: pick(entry.real_world_applications, conceptSemantic?.real_world_applications ?? semantic.real_world_applications),
+    pedagogy: pick(entry.pedagogy_recommendations, conceptSemantic?.pedagogy ?? semantic.pedagogy),
+    assessmentBlueprint: pick(entry.assessment_blueprint, conceptSemantic?.assessment_blueprint ?? semantic.assessment_blueprint),
   };
 }
 
@@ -1540,7 +1601,7 @@ export async function deleteQuestionBankQuestion(
 export async function getSubjectAndChapters(
   subjectId: string,
   standardId?: string,
-  options?: { resolveDisplayNames?: boolean }
+  options?: { resolveDisplayNames?: boolean; subInstituteId?: number }
 ): Promise<SubjectWithChapters> {
   // Display-name resolution calls fetchLmsCourses, which pulls the whole course
   // catalog (~1.3MB / several seconds). It only supplies cosmetic subject/standard
@@ -1554,15 +1615,45 @@ export async function getSubjectAndChapters(
   try {
     const numericSubjectId = Number(subjectId);
     const numericStandardId = standardId != null && standardId !== '' ? Number(standardId) : numericSubjectId;
+    const explicitSubInstituteId =
+      options?.subInstituteId != null && Number.isFinite(options.subInstituteId) && options.subInstituteId > 0
+        ? Number(options.subInstituteId)
+        : undefined;
+    let effectiveSubInstituteId = explicitSubInstituteId ?? requestContext.sub_institute_id;
 
-    const response = await fetchNewChapterMaster({
-      sub_institute_id: requestContext.sub_institute_id,
-      standard_id: numericStandardId,
-      subject_id: numericSubjectId,
-    });
+    const tryFetchChapters = async (
+      subInstituteId: number,
+      targetStandardId = numericStandardId,
+      targetSubjectId = numericSubjectId
+    ) => {
+      try {
+        return await fetchNewChapterMaster({
+          sub_institute_id: subInstituteId,
+          standard_id: targetStandardId,
+          subject_id: targetSubjectId,
+        });
+      } catch {
+        return null;
+      }
+    };
+
+    let response = await tryFetchChapters(effectiveSubInstituteId);
+
+    // When school_setup shares content from sub_institute_id = 1 into another institute,
+    // /lms/new_chapter_master may return empty or an error for the signed-in institute.
+    // Fall back to sub_institute_id = 1 immediately before doing a full catalog lookup.
+    if ((!response || response.data.length === 0) && effectiveSubInstituteId !== 1) {
+      const sharedResponse = await tryFetchChapters(1);
+      if (sharedResponse && sharedResponse.data.length > 0) {
+        effectiveSubInstituteId = 1;
+        response = sharedResponse;
+      }
+    }
 
     let matchedCourse: LmsSubject | undefined;
-    if (resolveDisplayNames) {
+    const shouldLookupCatalog =
+      resolveDisplayNames || !response || response.data.length === 0;
+    if (shouldLookupCatalog) {
       try {
         const coursesResponse = await fetchLmsCourses({
           type: 'API',
@@ -1578,41 +1669,96 @@ export async function getSubjectAndChapters(
             Number(course.subject_id) === numericSubjectId &&
             Number(course.standard_id) === numericStandardId
         );
+
+        const catalogSubInstituteId = Number(matchedCourse?.sub_institute_id);
+        if (
+          (!response || response.data.length === 0) &&
+          Number.isFinite(catalogSubInstituteId) &&
+          catalogSubInstituteId > 0 &&
+          catalogSubInstituteId !== effectiveSubInstituteId &&
+          catalogSubInstituteId !== 1
+        ) {
+          const catalogResponse = await tryFetchChapters(catalogSubInstituteId);
+          if (catalogResponse && catalogResponse.data.length > 0) {
+            effectiveSubInstituteId = catalogSubInstituteId;
+            response = catalogResponse;
+          }
+        }
+
+        // If the catalog's chapters carry a different source subject_id/standard_id
+        // (e.g. mapped from sub_institute_id = 1), try fetching chapter_master with those IDs.
+        const firstCatalogChapter = matchedCourse?.chapters?.[0];
+        if ((!response || response.data.length === 0) && firstCatalogChapter) {
+          const mappedSubjectId = Number(firstCatalogChapter.subject_id ?? numericSubjectId);
+          const mappedStandardId = Number(firstCatalogChapter.standard_id ?? numericStandardId);
+          const mappedSubInstituteId =
+            Number.isFinite(catalogSubInstituteId) && catalogSubInstituteId > 0
+              ? catalogSubInstituteId
+              : 1;
+          if (mappedSubjectId !== numericSubjectId || mappedStandardId !== numericStandardId) {
+            const mappedResponse = await tryFetchChapters(
+              mappedSubInstituteId,
+              mappedStandardId,
+              mappedSubjectId
+            );
+            if (mappedResponse && mappedResponse.data.length > 0) {
+              effectiveSubInstituteId = mappedSubInstituteId;
+              response = mappedResponse;
+            }
+          }
+        }
       } catch {
         // Chapter data remains usable if the course catalog is temporarily unavailable.
       }
     }
 
-    const firstChapter = response.data[0];
-    const subject: LmsSubject | null = firstChapter
-      ? {
-          // The catalog is scoped to the signed-in user, so it can lack a row for a
-          // subject that exists; the chapter API's own names come next, and the id
-          // is only the last resort.
-          standard_name:
-            matchedCourse?.standard_name ?? response.standard_name ?? String(firstChapter.standard_id ?? numericStandardId),
-          subject_name:
-            matchedCourse?.subject_name ?? response.subject_name ?? String(firstChapter.subject_id ?? numericSubjectId),
-          subject_id: firstChapter.subject_id ?? numericSubjectId,
-          standard_id: firstChapter.standard_id ?? numericStandardId,
-          section_id: matchedCourse?.section_id,
-          section_name: matchedCourse?.section_name,
-          division_id: matchedCourse?.division_id,
-          division_name: matchedCourse?.division_name,
-          display_image: matchedCourse?.display_image ?? '',
-          content_category: matchedCourse?.content_category ?? '',
-          sub_institute_id: requestContext.sub_institute_id,
-          chapters: response.data as ApiChapter[],
-          // Subject-level concept totals from the catalog, so screens can fall back
-          // to the API's own count when chapter rows don't carry their concepts.
-          key_concepts_count: matchedCourse?.key_concepts_count,
-          key_concept_count: matchedCourse?.key_concept_count,
-          concepts_count: matchedCourse?.concepts_count,
-          total_concepts: matchedCourse?.total_concepts,
-        }
-      : null;
+    const rawChapters =
+      response && Array.isArray(response.data) && response.data.length > 0
+        ? response.data
+        : Array.isArray(matchedCourse?.chapters)
+          ? (matchedCourse.chapters as unknown as ApiChapterSource[])
+          : [];
 
-    const rawChapters = Array.isArray(response.data) ? response.data : [];
+    if (!matchedCourse && rawChapters.length === 0) {
+      return { subject: null, chapters: [] };
+    }
+
+    const firstChapter = rawChapters[0];
+    const subject: LmsSubject | null =
+      firstChapter || matchedCourse
+        ? {
+            // The catalog is scoped to the signed-in user, so it can lack a row for a
+            // subject that exists; the chapter API's own names come next, and the id
+            // is only the last resort.
+            standard_name:
+              matchedCourse?.standard_name ??
+              response?.standard_name ??
+              String(firstChapter?.standard_id ?? numericStandardId),
+            subject_name:
+              matchedCourse?.subject_name ??
+              response?.subject_name ??
+              String(firstChapter?.subject_id ?? numericSubjectId),
+            subject_id: matchedCourse?.subject_id ?? firstChapter?.subject_id ?? numericSubjectId,
+            standard_id: matchedCourse?.standard_id ?? firstChapter?.standard_id ?? numericStandardId,
+            section_id: matchedCourse?.section_id,
+            section_name: matchedCourse?.section_name,
+            division_id: matchedCourse?.division_id,
+            division_name: matchedCourse?.division_name,
+            display_image: matchedCourse?.display_image ?? '',
+            content_category: matchedCourse?.content_category ?? '',
+            sub_institute_id:
+              effectiveSubInstituteId !== requestContext.sub_institute_id
+                ? effectiveSubInstituteId
+                : Number(matchedCourse?.sub_institute_id) || effectiveSubInstituteId,
+            chapters: rawChapters as ApiChapter[],
+            // Subject-level concept totals from the catalog, so screens can fall back
+            // to the API's own count when chapter rows don't carry their concepts.
+            key_concepts_count: matchedCourse?.key_concepts_count,
+            key_concept_count: matchedCourse?.key_concept_count,
+            concepts_count: matchedCourse?.concepts_count,
+            total_concepts: matchedCourse?.total_concepts,
+          }
+        : null;
 
     const chapters: Chapter[] = rawChapters.map((chapter, index) => {
       const concepts = mapChapterConcepts(chapter.concepts);
@@ -1691,11 +1837,12 @@ export async function resolveSubjectDisplayName(
 export async function fetchChapterSemantic(
   subjectId: string | number,
   standardId: string | number,
-  chapterId: string | number
+  chapterId: string | number,
+  subInstituteId?: number
 ): Promise<ChapterSemantic | null> {
   try {
     const response = await fetchNewChapterMaster({
-      sub_institute_id: getRequestContext()?.sub_institute_id ?? 0,
+      sub_institute_id: subInstituteId ?? getRequestContext()?.sub_institute_id ?? 0,
       standard_id: Number(standardId),
       subject_id: Number(subjectId),
     });

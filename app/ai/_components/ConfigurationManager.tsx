@@ -379,7 +379,7 @@ export function ConfigurationManager() {
   }
 
   return (
-    <section className="mt-6">
+    <section className="mt-8">
       <header className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 className="text-base font-semibold text-foreground">Provider &amp; model configuration</h2>
@@ -826,17 +826,11 @@ function providerOptionLabel(p: AiCompatibleProvider): string {
   const credential =
     p.credential.status === 'ready'
       ? 'key connected'
-      : p.credential.status === 'expired'
-        ? 'key expired'
-        : p.credential.status === 'exhausted'
-          ? 'quota ended'
-          : p.credential.status === 'ended'
-            ? 'key ended'
-            : p.credential.status === 'invalid'
-              ? 'key expired / invalid'
-              : p.credential.status === 'present'
-                ? 'key not verified'
-                : 'missing credential';
+      : p.credential.status === 'invalid'
+        ? 'key rejected'
+        : p.credential.status === 'present'
+          ? 'key not verified'
+          : 'missing credential';
 
   return `${place}${p.label} — ${role} · ${credential}`;
 }
@@ -887,18 +881,11 @@ function Relationship({
           </li>
         ))}
       </ol>
-      {compat &&
-        provider &&
-        provider.capable &&
-        (provider.credential.status === 'invalid' ||
-          provider.credential.status === 'expired' ||
-          provider.credential.status === 'exhausted') && (
-          <p className="mt-2 text-xs text-destructive">
-            {provider.credential.status === 'exhausted'
-              ? `The usage quota or credits for ${provider.label} have ended. Paste a key with available quota to replace it.`
-              : `The key currently stored for ${provider.label} has expired or was rejected by the provider. Paste a working key to replace it.`}
-          </p>
-        )}
+      {compat && provider && provider.capable && provider.credential.status === 'invalid' && (
+        <p className="mt-2 text-xs text-destructive">
+          The key currently stored for {provider.label} was rejected by the provider. Paste a working key to replace it.
+        </p>
+      )}
     </div>
   );
 }
@@ -1018,7 +1005,7 @@ function SavedConfigurations({
                           : 'bg-muted text-muted-foreground'
                       }`}
                     >
-                      {row.status === 1 ? 'Active' : 'Ended'}
+                      {row.status === 1 ? 'Active' : 'Retired'}
                     </span>
                   </Td>
                   <Td>
@@ -1083,26 +1070,19 @@ const SOURCE_LABELS: Record<string, string> = {
   config: 'Nothing configured',
 };
 
-/** A credential's verdict as a badge — green when connected, red/orange when expired or quota ended. */
+/** A credential's verdict as a badge — green only when the provider accepted the key. */
 function CredentialBadge({ status }: { status: AiCredentialStatus }) {
-  const style =
+  const tone =
     status.status === 'ready'
-      ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-400'
+      ? 'text-emerald-700 dark:text-emerald-400'
       : status.status === 'present'
-        ? 'bg-amber-500/10 text-amber-700 dark:text-amber-400'
-        : status.status === 'exhausted'
-          ? 'bg-orange-500/10 text-orange-700 dark:text-orange-400'
-          : status.status === 'ended'
-            ? 'bg-muted text-muted-foreground'
-            : status.status === 'not_required'
-              ? 'text-muted-foreground'
-              : 'bg-destructive/10 text-destructive';
+        ? 'text-amber-700 dark:text-amber-400'
+        : status.status === 'not_required'
+          ? 'text-muted-foreground'
+          : 'text-destructive';
 
   return (
-    <span
-      className={`inline-flex rounded-full px-2 py-0.5 text-[11px] font-medium ${style}`}
-      title={status.detail ?? undefined}
-    >
+    <span className={`text-xs font-medium ${tone}`} title={status.detail ?? undefined}>
       {status.label}
     </span>
   );

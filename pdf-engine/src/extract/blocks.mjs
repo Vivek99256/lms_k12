@@ -37,8 +37,10 @@ export function buildBlocks(lines, ctx) {
 
     // ---- heading ----
     let heading = false, hConf = 0;
+    const prevWrappedBoldTitle = prev && prev.boldFraction > 0.9 && Math.abs(prev.size - line.size) < 0.6 && pitchBefore < 1.6 * line.size && /[.;,]$/.test(prev.text);
+    const letteredSubheading = mk0 && mk0.ordered && /^\(?[a-zA-Z][.)]\s+\p{Lu}/u.test(line.text) && boldLine && ratio >= 1.04;
     if (ratio >= 1.15 && line.chars <= 220) { heading = true; hConf = Math.min(0.95, 0.6 + (ratio - 1.15)); }
-    else if (boldLine && ratio >= 0.95 && line.chars <= 120 && !/[.;,]$/.test(line.text) && !mk0 && pitchBefore >= 1.2 * pitch && !(next && next.boldFraction > 0.9 && pitchAfter < 1.3 * pitch)) { heading = true; hConf = 0.6; }
+    else if (boldLine && ratio >= 0.95 && line.chars <= 120 && !/[.;,]$/.test(line.text) && !line.text.includes('=') && !prevWrappedBoldTitle && (!mk0 || letteredSubheading) && pitchBefore >= 1.2 * pitch && !(next && next.boldFraction > 0.9 && pitchAfter < 1.3 * pitch)) { heading = true; hConf = 0.6; }
     if (heading) {
       if (cur && cur.type === 'heading' && Math.abs(cur.size - line.size) < 0.5 && pitchBefore < 1.6 * line.size && cur.lines.length < 3) { grow(cur, line); continue; }
       flush(); cur = mk('heading', line); cur.confidence = hConf; continue;

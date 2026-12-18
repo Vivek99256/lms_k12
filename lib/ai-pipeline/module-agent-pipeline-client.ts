@@ -616,58 +616,6 @@ export interface ExamAssessmentQueueStandardProgress {
   status: 'completed' | 'processing' | 'pending';
 }
 
-export interface ExamAssessmentQueuePriority {
-  chapter_id: number;
-  chapter_name: string;
-  standard: string;
-  subject: string;
-  state: 'queued' | 'running' | 'completed' | 'skipped' | 'failed' | 'cancelled';
-  note: string;
-  requested_at: string;
-  finished_at: string | null;
-  run_id?: string | null;
-  papers_saved?: number;
-  agents?: ExamAssessmentQueueAgentStatus[];
-  batches?: ExamAssessmentQueueBatch[];
-}
-
-export interface ExamAssessmentPausedLoop {
-  status: 'paused';
-  index: number;
-  total: number;
-  current_chapter?: ExamAssessmentQueueChapter | null;
-  progress: ExamAssessmentQueueProgress['chapters'];
-}
-
-export interface ExamAssessmentPaperBackfill {
-  status: 'queued' | 'running' | 'completed' | 'stopped';
-  chapters: Array<{
-    id: number;
-    name: string;
-    standard?: string;
-    subject?: string;
-    state: 'pending' | 'running' | 'completed' | 'failed' | 'skipped';
-    papers_saved: number;
-    missing_types: string[];
-    note: string | null;
-  }>;
-  index: number;
-  current_chapter?: ExamAssessmentPaperBackfill['chapters'][number] | null;
-  progress: {
-    total: number;
-    processed: number;
-    completed: number;
-    failed: number;
-    skipped: number;
-    pending: number;
-    processing: number;
-    papers_saved: number;
-  };
-  note?: string | null;
-  started_at: string | null;
-  finished_at?: string | null;
-}
-
 export interface ExamAssessmentQueue {
   status: 'running' | 'waiting' | 'stopped' | 'completed' | 'failed';
   chapters: ExamAssessmentQueueChapter[];
@@ -679,9 +627,6 @@ export interface ExamAssessmentQueue {
   agents?: ExamAssessmentQueueAgentStatus[];
   progress?: ExamAssessmentQueueProgress;
   standards?: ExamAssessmentQueueStandardProgress[];
-  priority?: ExamAssessmentQueuePriority | null;
-  paused_loop?: ExamAssessmentPausedLoop | null;
-  backfill?: ExamAssessmentPaperBackfill | null;
   /** The pipeline run the agents' stored steps belong to (for the agent panels). */
   run_id: string | null;
   waiting: { kind: 'generation' | 'publish'; value: number | string; text: string } | null;
@@ -704,7 +649,5 @@ async function queuePost(context: IntelligenceContext, action: string, body: Rec
 }
 
 export const startExamAssessmentQueue = (context: IntelligenceContext, body: { chapter_ids: number[]; easy_pct: number; hard_pct: number; auto_approve: boolean }) => queuePost(context, 'queue-start', body);
-export const backfillMissingExamAssessmentPapers = (context: IntelligenceContext) => queuePost(context, 'queue-backfill', {});
-export const prioritizeExamAssessmentQueueChapter = (context: IntelligenceContext, chapterId: number) => queuePost(context, 'queue-priority', { chapter_id: chapterId });
 export const stopExamAssessmentQueue = (context: IntelligenceContext) => queuePost(context, 'queue-stop', {});
 export const approveExamAssessmentQueue = (context: IntelligenceContext, kind: 'generation' | 'publish') => queuePost(context, 'queue-approve', { kind });

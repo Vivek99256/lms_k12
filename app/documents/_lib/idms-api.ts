@@ -3,6 +3,17 @@
 import { buildSessionContext, createAuthHeaders } from '@/lib/erp-client';
 import { choicesQuery } from './curriculum-helpers';
 import type { CurriculumChoices, CurriculumPlan, CurriculumReview, CurriculumRow } from './curriculum-helpers';
+import type { TextbookReviewEdits } from './textbook-helpers';
+import {
+  approveResultSchema,
+  parseResponse,
+  textbookApprovalPlanSchema,
+  textbookLimitsSchema,
+  storedTreeSchema,
+  textbookReviewSchema,
+  textbookRowSchema,
+} from './textbook-schemas';
+import { z } from 'zod';
 
 export interface DocumentPermission {
   type: 'user' | 'role' | 'department';
@@ -62,6 +73,27 @@ export type PdfExtractionStatus =
   | 'failed'
   | 'cancelled';
 
+/** Page-range progress of a large textbook (the server reads it in ranges and saves each one). */
+export interface ExtractionBatchRange {
+  no: number;
+  start: number;
+  end: number;
+  status: 'pending' | 'running' | 'completed' | 'failed';
+  attempts: number;
+  error: string | null;
+}
+
+export interface ExtractionBatchProgress {
+  size: number;
+  total: number;
+  completed: number;
+  running: number | null;
+  failed: number[];
+  retried: number;
+  eta_seconds: number | null;
+  ranges: ExtractionBatchRange[];
+}
+
 export interface PdfExtractionSummary {
   job_uuid: string;
   version_number: number;
@@ -71,6 +103,7 @@ export interface PdfExtractionSummary {
   total_pages: number | null;
   processed_pages: number;
   current_page: number | null;
+  batch?: ExtractionBatchProgress | null;
   progress_percent: number;
   warning_count: number;
   technical_status: string | null;
@@ -96,6 +129,11 @@ export interface PdfExtractionSummary {
   started_at: string | null;
   finished_at: string | null;
   updated_at: string | null;
+  /** Present on status polling responses. */
+  pipeline?: 'curriculum' | 'textbook';
+  textbook_status?: string | null;
+  /** A TextbookStage for textbooks, null otherwise. */
+  stage_ui?: string | null;
 }
 
 export interface PdfExtractionStatusBatchItem {
@@ -120,6 +158,8 @@ export interface PdfExtractionPreviewPage {
   languages: string[];
   ocr_languages: string[];
   selected_text: string;
+  /** That page only, with headings and GFM tables. Null when the Markdown artifact is missing, absent on older extractions. */
+  markdown?: string | null;
   text_layer_text?: string | null;
   ocr_text?: string | null;
   tables: Array<{
@@ -253,13 +293,27 @@ export class ApiError extends Error {
   status: number;
   /** Seconds the server asked us to wait (Retry-After), when it sent one. */
   retryAfter?: number;
+  /** Per-key messages from a 422, e.g. textbook chapter key -> reasons. */
+  errors?: Record<string, string[]>;
 
-  constructor(message: string, status: number, retryAfter?: number) {
+  constructor(message: string, status: number, retryAfter?: number, errors?: Record<string, string[]>) {
     super(message);
     this.name = 'ApiError';
     this.status = status;
     this.retryAfter = retryAfter;
+    this.errors = errors;
   }
+}
+
+/** Keeps only `{ key: string[] }` entries of a server `errors` object. */
+export function readErrorMap(value: unknown): Record<string, string[]> | undefined {
+  if (typeof value !== 'object' || value === null) return undefined;
+  const out: Record<string, string[]> = {};
+  for (const [k, v] of Object.entries(value)) {
+    if (Array.isArray(v)) out[k] = v.filter((m): m is string => typeof m === 'string');
+    else if (typeof v === 'string') out[k] = [v];
+  }
+  return Object.keys(out).length > 0 ? out : undefined;
 }
 
 async function requestApi<T>(path: string, options: RequestInit = {}): Promise<T> {
@@ -278,7 +332,7 @@ async function requestApi<T>(path: string, options: RequestInit = {}): Promise<T
 
   const json = await response.json().catch(() => ({}));
   if (!response.ok || json.status === 0) {
-    throw new Error(json.message || `Request failed with code ${response.status}`);
+    throw new ApiError(json.message || `Request failed with code ${response.status}`, response.status, undefined, readErrorMap(json.errors));
   }
   return json as T;
 }
@@ -292,7 +346,12 @@ export const IdmsApi = {
     return requestApi<{ status: number; data: DocumentItem[]; pagination: DocumentPagination }>(`/documents?${q.toString()}`);
   },
 
-  async uploadDocument(file: File, visibility: string = 'organization', declaredType?: 'curriculum' | 'general' | 'textbook') {
+  async uploadDocument(
+    file: File,
+    visibility: string = 'organization',
+    declaredType?: 'curriculum' | 'general' | 'textbook',
+    options: { parentDocumentId?: number; singleChapterId?: number; standardId?: number; subjectId?: number; syear?: number } = {},
+  ) {
     const session = buildSessionContext();
     const base = session.baseUrl || '';
     const form = new FormData();
@@ -300,6 +359,11 @@ export const IdmsApi = {
     form.append('visibility', visibility);
     // Recorded as what the uploader said; the analysis pipeline behaves the same for every type.
     if (declaredType) form.append('declared_type', declaredType);
+    if (options.parentDocumentId) form.append('parent_document_id', String(options.parentDocumentId));
+    if (options.singleChapterId) form.append('single_chapter_id', String(options.singleChapterId));
+    if (options.standardId) form.append('standard_id', String(options.standardId));
+    if (options.subjectId) form.append('subject_id', String(options.subjectId));
+    if (options.syear) form.append('syear', String(options.syear));
     if (session.subInstituteId) form.append('sub_institute_id', session.subInstituteId);
     if (session.userId) form.append('user_id', session.userId);
 
@@ -491,6 +555,137 @@ export const IdmsApi = {
     return requestApi<{ status: number; message: string; data: CurriculumPlan }>(`/documents/${id}/curriculum/approve${q ? `?${q}` : ''}`, {
       method: 'POST',
     });
+  },
+
+  /** Standalone textbooks uploaded directly without a curriculum document. */
+  async listStandaloneTextbooks() {
+    const res = await requestApi<{ status: number; data: unknown; migration_pending?: boolean; limits?: unknown }>(
+      '/documents/textbooks',
+    );
+    const limits = textbookLimitsSchema.safeParse(res.limits);
+    return {
+      status: res.status,
+      data: parseResponse(z.array(textbookRowSchema), res.data, 'the textbook list'),
+      migrationPending: Boolean(res.migration_pending),
+      limits: limits.success ? limits.data : null,
+    };
+  },
+
+  /** Available standards, mapped subjects, existing chapters, default year and stored curriculums for textbook uploads. */
+  async getTextbookTargets(standardId?: number, subjectId?: number) {
+    const params = new URLSearchParams();
+    if (standardId) params.set('standard_id', String(standardId));
+    if (subjectId) params.set('subject_id', String(subjectId));
+    const q = params.toString() ? `?${params.toString()}` : '';
+    return requestApi<{
+      status: number;
+      data: {
+        standards: Array<{ id: number; name: string }>;
+        subjects: Array<{ id: number; name: string }>;
+        chapters: Array<{ id: number; name: string }>;
+        syear: number | null;
+        curriculums: Array<{
+          id: number;
+          title: string;
+          standard_id: number;
+          standard_name: string | null;
+          subject_id: number;
+          subject_name: string | null;
+          syear: number | null;
+        }>;
+      };
+    }>(`/documents/textbook/targets${q}`);
+  },
+
+  /** Sets standard, subject and year on a standalone textbook and returns the refreshed review. */
+  async updateTextbookTarget(textbookId: number, target: { standard_id?: number | null; subject_id?: number | null; syear?: number | null }) {
+    const res = await requestApi<{ status: number; message?: string; data: unknown }>(`/documents/${textbookId}/textbook/target`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(target),
+    });
+    return { status: res.status, message: res.message, data: parseResponse(textbookReviewSchema, res.data, 'the textbook review') };
+  },
+
+  /** Starts offline textbook extraction on an already-uploaded PDF in the Library. */
+  async extractAsTextbook(documentId: number, target?: { standard_id?: number; subject_id?: number; syear?: number }) {
+    return requestApi<{ status: number; message?: string; data: PdfExtractionSummary | null }>(`/documents/${documentId}/textbook/extract`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(target ?? {}),
+    });
+  },
+
+  /** Textbooks attached to one stored curriculum. */
+  async listTextbooks(curriculumId: number) {
+    const res = await requestApi<{ status: number; data: unknown; migration_pending?: boolean; limits?: unknown; chapter_options?: unknown }>(
+      `/documents/${curriculumId}/textbooks`,
+    );
+    const limits = textbookLimitsSchema.safeParse(res.limits);
+    return {
+      status: res.status,
+      data: parseResponse(z.array(textbookRowSchema), res.data, 'the textbook list'),
+      migrationPending: Boolean(res.migration_pending),
+      // null when the server sent no usable limits: the dialog then states the server decides.
+      limits: limits.success ? limits.data : null,
+      chapters: z.array(z.object({ id: z.number(), name: z.string() })).safeParse(res.chapter_options).success
+        ? z.array(z.object({ id: z.number(), name: z.string() })).parse(res.chapter_options)
+        : [],
+    };
+  },
+
+  /** Reads topics and concepts again after the structure build failed; the text extraction is kept. */
+  async rebuildTextbook(textbookId: number) {
+    return requestApi<{ status: number; message?: string }>(`/documents/${textbookId}/textbook/rebuild`, { method: 'POST' });
+  },
+
+  async getTextbookReview(textbookId: number) {
+    const res = await requestApi<{ status: number; data: unknown }>(`/documents/${textbookId}/textbook/review`);
+    return { status: res.status, data: parseResponse(textbookReviewSchema, res.data, 'the textbook review') };
+  },
+
+  /** Saves the reviewer's edits; the server re-validates and returns the review again. */
+  async saveTextbookReview(textbookId: number, edits: TextbookReviewEdits) {
+    const res = await requestApi<{ status: number; message?: string; data: unknown }>(`/documents/${textbookId}/textbook/review`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(edits),
+    });
+    return { status: res.status, message: res.message, data: parseResponse(textbookReviewSchema, res.data, 'the saved review') };
+  },
+
+  async approveTextbook(textbookId: number, body: { approve_all_validated?: boolean; chapter_keys?: string[]; preview_fingerprint: string }) {
+    const res = await requestApi<{ status: number; message?: string; data: unknown }>(`/documents/${textbookId}/textbook/approve`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+    return { status: res.status, message: res.message, data: parseResponse(approveResultSchema, res.data, 'the approval result') };
+  },
+
+  async previewTextbookApproval(textbookId: number, body: { approve_all_validated?: boolean; chapter_keys?: string[] } = {}) {
+    const res = await requestApi<{ status: number; message?: string; data: unknown }>(`/documents/${textbookId}/textbook/approve`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ...body, preview: true }),
+    });
+    return { status: res.status, message: res.message, data: parseResponse(textbookApprovalPlanSchema, res.data, 'the proposed textbook changes') };
+  },
+
+  /** Completes the curriculum mapping of a chapter that was stored before it had a curriculum chapter. */
+  async mapTextbookChapter(textbookId: number, chapterKey: string, curriculumChapterId: number) {
+    const res = await requestApi<{ status: number; message?: string; data: unknown }>(`/documents/${textbookId}/textbook/map-chapter`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ chapter_key: chapterKey, curriculum_chapter_id: curriculumChapterId }),
+    });
+    return { status: res.status, message: res.message, data: parseResponse(textbookReviewSchema, res.data, 'the textbook review') };
+  },
+
+  /** Stored records only, with counts read back from the database. */
+  async getTextbookTree(textbookId: number) {
+    const res = await requestApi<{ status: number; data: unknown }>(`/documents/${textbookId}/textbook/tree`);
+    return { status: res.status, data: parseResponse(storedTreeSchema, res.data, 'the stored chapters') };
   },
 
   async updateDocumentType(id: number, declaredType: 'curriculum' | 'general' | 'textbook') {

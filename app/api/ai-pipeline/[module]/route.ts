@@ -126,7 +126,7 @@ export async function POST(request: NextRequest, { params }: Ctx) {
   try {
     const body = await request.json().catch(() => ({}));
     const requested = request.nextUrl.searchParams.get('action');
-    const path = requested === 'start' || requested === 'stop' || requested === 'interval' ? requested : requested === 'decide-action' ? 'actions/decide' : requested === 'queue-start' ? 'queue/start' : requested === 'queue-backfill' ? 'queue/backfill' : requested === 'queue-priority' ? 'queue/priority' : requested === 'queue-stop' ? 'queue/stop' : requested === 'queue-approve' ? 'queue/approve' : 'pipeline';
+    const path = requested === 'start' || requested === 'stop' || requested === 'interval' ? requested : requested === 'decide-action' ? 'actions/decide' : requested === 'queue-start' ? 'queue/start' : requested === 'queue-stop' ? 'queue/stop' : requested === 'queue-approve' ? 'queue/approve' : 'pipeline';
     const { upstream, json } = await forward(request, module, path, 'POST', body);
     if (path !== 'pipeline') return NextResponse.json(json, { status: upstream.status });
 

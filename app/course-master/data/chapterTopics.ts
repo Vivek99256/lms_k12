@@ -17,10 +17,16 @@ export type ChapterTopicRef = {
   id: string;
   title: string;
   description: string;
+  parentId?: string | null;
+  sourceDocumentId?: string | null;
+  sourceChapterKey?: string | null;
+  sortOrder?: number;
 };
 
 export type TopicGroup<TConcept> = ChapterTopicRef & {
   concepts: TConcept[];
+  children: TopicGroup<TConcept>[];
+  totalConcepts: number;
 };
 
 /**
@@ -28,10 +34,8 @@ export type TopicGroup<TConcept> = ChapterTopicRef & {
  *
  * Chapters extracted before the topic split have no topic_master rows, and even
  * where topics exist some concepts still carry no topic_id. No case may hide a
- * concept: partly-tagged chapters collect the rest under an "Other concepts" row,
- * while a chapter whose topics hold no concepts at all (no topic rows, or none of
- * its concepts tagged) returns an empty list, so the caller lists its concepts
- * directly rather than burying them behind a screen of empty topics.
+ * concept: partly-tagged chapters collect the rest under an "Other concepts" row.
+ * Textbook-owned topics remain visible even when the approved topic has no concepts.
  */
 export function groupConceptsByTopic<TConcept>(
   topics: ReadonlyArray<ChapterTopicRef> | undefined,
@@ -40,12 +44,15 @@ export function groupConceptsByTopic<TConcept>(
 ): Array<TopicGroup<TConcept>> {
   if (!topics || topics.length === 0) return [];
 
-  const rows = new Map<string, TopicGroup<TConcept>>(
-    topics.map((topic) => [
-      topic.id,
-      { id: topic.id, title: topic.title, description: topic.description, concepts: [] },
-    ])
-  );
+  const rows = new Map<string, TopicGroup<TConcept>>();
+  topics.forEach((topic) => {
+    rows.set(topic.id, {
+      ...topic,
+      concepts: [],
+      children: [],
+      totalConcepts: 0,
+    });
+  });
 
   const ungrouped: TConcept[] = [];
   concepts.forEach((concept) => {
@@ -55,17 +62,33 @@ export function groupConceptsByTopic<TConcept>(
     else ungrouped.push(concept);
   });
 
-  // Topics that account for none of the chapter's concepts would be nothing but
-  // dead ends, so the topic level only appears once the data backs it.
-  if (ungrouped.length === concepts.length) return [];
+  const roots: TopicGroup<TConcept>[] = [];
+  rows.forEach((row) => {
+    const parent = row.parentId ? rows.get(row.parentId) : undefined;
+    if (parent && parent.id !== row.id) parent.children.push(row);
+    else roots.push(row);
+  });
 
-  const result = Array.from(rows.values());
+  const hasTextbookTopics = topics.some((topic) => topic.sourceDocumentId !== null && topic.sourceDocumentId !== undefined);
+  const hasGroupedConcepts = concepts.length > ungrouped.length;
+  if (!hasTextbookTopics && !hasGroupedConcepts) return [];
+
+  const countTree = (topic: TopicGroup<TConcept>): number => {
+    topic.children.sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0));
+    topic.totalConcepts = topic.concepts.length + topic.children.reduce((sum, child) => sum + countTree(child), 0);
+    return topic.totalConcepts;
+  };
+  roots.forEach(countTree);
+
+  const result = roots;
   if (ungrouped.length > 0) {
     result.push({
       id: UNGROUPED_TOPIC_ID,
       title: 'Other concepts',
       description: 'Concepts that are not mapped to a topic yet.',
       concepts: ungrouped,
+      children: [],
+      totalConcepts: ungrouped.length,
     });
   }
 

@@ -1,10 +1,10 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 
 import { DocumentsDashboard } from '@/app/documents/_components/documents-dashboard';
-import { canAccessDocuments } from '@/app/documents/_lib/document-access';
+import { useDocumentAccess } from '@/app/documents/_lib/use-document-access';
 
 /**
  * Document module — the card dashboard.
@@ -21,16 +21,11 @@ import { canAccessDocuments } from '@/app/documents/_lib/document-access';
  */
 export default function DocumentsPage() {
   const router = useRouter();
-  const [state, setState] = useState<'checking' | 'allowed' | 'denied'>('checking');
+  const state = useDocumentAccess();
 
   useEffect(() => {
-    if (canAccessDocuments()) {
-      setState('allowed');
-    } else {
-      setState('denied');
-      router.replace('/dashboard');
-    }
-  }, [router]);
+    if (state === 'denied') router.replace('/dashboard');
+  }, [state, router]);
 
   if (state !== 'allowed') return null;
 

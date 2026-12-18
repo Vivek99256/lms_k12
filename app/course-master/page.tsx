@@ -7,7 +7,6 @@ import { isStudentSession } from '@/app/pal/data/pal-lookups';
 import {
   BookOpen,
   Briefcase,
-  ClipboardList,
   Compass,
   Cpu,
   Dumbbell,
@@ -48,11 +47,6 @@ const CATEGORY_ICON_MAP: Record<string, LucideIcon> = {
   Library: Library,
 };
 const SECTION_BADGES = ['Section A', 'Section A', 'Section B', 'Section B'] as const;
-const LEARNING_TABS = [
-  { key: 'learn', label: 'Learn', icon: BookOpen },
-  { key: 'test', label: 'Exams', icon: ClipboardList },
-] as const;
-
 const SUBJECT_ICON_MAP: Record<Course['icon'], LucideIcon> = {
   'book-open': BookOpen,
   'flask-conical': FlaskConical,
@@ -89,19 +83,31 @@ function getSubjectCardPalette(subjectId: number | string) {
   return SUBJECT_CARD_PALETTES[index];
 }
 
-function getCourseRoutes(courseId: number | string, standardId?: number | string) {
+function getCourseRoutes(
+  courseId: number | string,
+  standardId?: number | string,
+  subInstituteId?: number | string
+) {
   const id = standardId != null && standardId !== '' ? `${courseId}-${standardId}` : courseId;
+  const subQuery =
+    subInstituteId != null && subInstituteId !== ''
+      ? `?sub_institute_id=${encodeURIComponent(String(subInstituteId))}`
+      : '';
+  const subAmp =
+    subInstituteId != null && subInstituteId !== ''
+      ? `&sub_institute_id=${encodeURIComponent(String(subInstituteId))}`
+      : '';
   return {
-    chapters: `/course-master/${id}/chapters`,
-    lessonPlan: `/course-master/lesson-plan/${id}`,
-    curriculum: `/course-master/lesson-plan/${id}/curriculum`,
+    chapters: `/course-master/${id}/chapters${subQuery}`,
+    lessonPlan: `/course-master/lesson-plan/${id}${subQuery}`,
+    curriculum: `/course-master/lesson-plan/${id}/curriculum${subQuery}`,
     // A view of the chapters screen rather than its own route, matching the other
     // sub-views there (question-bank, concept-intelligence, content).
-    coherenceMap: `/course-master/${id}/chapters?view=coherence-map`,
+    coherenceMap: `/course-master/${id}/chapters?view=coherence-map${subAmp}`,
     // Read-only chapter-wise Lesson Plan document (lms_lesson_plan). Deliberately a
     // different route from `lessonPlan` above, which is the AI Lesson Intelligence
     // calendar - two unrelated features that happen to share the words "lesson plan".
-    planDocument: `/course-master/lesson-plan-doc/${id}`,
+    planDocument: `/course-master/lesson-plan-doc/${id}${subQuery}`,
   };
 }
 
@@ -163,71 +169,119 @@ export default function CourseMasterPage() {
   const [data, setData] = useState<LmsCoursesResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [activeLearningTab, setActiveLearningTab] = useState<(typeof LEARNING_TABS)[number]['key']>('learn');
   const [search, setSearch] = useState('');
   const [standardFilter, setStandardFilter] = useState('all');
   const [categoryFilter, setCategoryFilter] = useState('all');
+  const [instituteScope, setInstituteScope] = useState<'my-institute' | 'general'>('my-institute');
 
   const PAGE_SIZE = 20;
   const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
+  const pendingCatalog = useRef<{ key: string; promise: Promise<LmsCoursesResponse> } | null>(null);
   const sentinelRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    const requestContext = getRequestContext() ?? menuContext ?? getStoredMenuContext();
-    if (!requestContext) {
-      setError('Course master session data is missing.');
-      setLoading(false);
-      return;
-    }
-
     let cancelled = false;
-    setLoading(true);
-    setError(null);
+    queueMicrotask(() => {
+      if (cancelled) return;
+      const requestContext = getRequestContext() ?? menuContext ?? getStoredMenuContext();
+      if (!requestContext) {
+        setError('Course master session data is missing.');
+        setLoading(false);
+        return;
+      }
 
-    fetchLmsCourses({
-      type: 'API',
-      sub_institute_id: requestContext.sub_institute_id,
-      syear: getSyear(),
-      user_id: requestContext.user_id,
-      user_profile_name: requestContext.user_profile_name,
-      user_profile_id: requestContext.user_profile_id,
-      client_id: requestContext.client_id,
-    })
-      .then((response) => {
-        if (!cancelled) setData(response);
-      })
-      .catch((err: unknown) => {
-        if (!cancelled) setError(err instanceof Error ? err.message : 'Unknown error');
-      })
-      .finally(() => {
-        if (!cancelled) setLoading(false);
-      });
+      setLoading(true);
+      setError(null);
+
+      const request = {
+        type: 'API' as const,
+        catalog_only: true,
+        sub_institute_id: requestContext.sub_institute_id,
+        syear: getSyear(),
+        user_id: requestContext.user_id,
+        user_profile_name: requestContext.user_profile_name,
+        user_profile_id: requestContext.user_profile_id,
+        client_id: requestContext.client_id,
+      };
+      // Share only an in-flight request for this mounted page and the same session parameters.
+      const key = JSON.stringify(request);
+      if (pendingCatalog.current?.key !== key) {
+        const promise = fetchLmsCourses(request).finally(() => {
+          if (pendingCatalog.current?.promise === promise) pendingCatalog.current = null;
+        });
+        pendingCatalog.current = { key, promise };
+      }
+      pendingCatalog.current.promise
+        .then((response) => {
+          if (!cancelled) setData(response);
+        })
+        .catch((err: unknown) => {
+          if (!cancelled) setError(err instanceof Error ? err.message : 'Unknown error');
+        })
+        .finally(() => {
+          if (!cancelled) setLoading(false);
+        });
+    });
 
     return () => {
       cancelled = true;
     };
   }, [menuContext]);
 
-  const standardOptions = useMemo(() => {
+  const ownSubInstituteId = useMemo(() => {
+    return (
+      data?.sub_institute_id ??
+      getRequestContext()?.sub_institute_id ??
+      menuContext?.sub_institute_id ??
+      getStoredMenuContext()?.sub_institute_id ??
+      0
+    );
+  }, [data?.sub_institute_id, menuContext?.sub_institute_id]);
+
+  const hasSharedLibrary = useMemo(() => {
+    if (!data || !ownSubInstituteId || Number(ownSubInstituteId) === 1) return false;
+    return data.lms_subject.some(
+      (subject) => subject.sub_institute_id != null && Number(subject.sub_institute_id) !== Number(ownSubInstituteId)
+    );
+  }, [data, ownSubInstituteId]);
+
+  const scopedSubjects = useMemo(() => {
     if (!data) return [];
+    if (!hasSharedLibrary) return data.lms_subject;
+    return data.lms_subject.filter((subject) => {
+      const isShared = Number(subject.sub_institute_id) !== Number(ownSubInstituteId);
+      return instituteScope === 'general' ? isShared : !isShared;
+    });
+  }, [data, hasSharedLibrary, instituteScope, ownSubInstituteId]);
+
+  const standardOptions = useMemo(() => {
     const standards = new Set<string>();
-    for (const subject of data.lms_subject) {
+    for (const subject of scopedSubjects) {
       standards.add(subject.standard_name);
     }
     return Array.from(standards).sort((a, b) => Number(a) - Number(b));
-  }, [data]);
+  }, [scopedSubjects]);
 
   // "My Course" is the learner's own list, so its chip sits first, next to
   // "All categories"; the rest keep the order the API gave them.
   const categoryOptions = useMemo(() => {
-    const categories = data?.categories ?? [];
+    const present = new Set<string>();
+    for (const subject of scopedSubjects) {
+      const cat = (subject.category_name || subject.content_category || '').trim();
+      if (cat) present.add(cat);
+    }
+    const ordered = (data?.categories ?? []).filter((cat) => present.has(cat));
+    for (const cat of present) {
+      if (!ordered.includes(cat)) ordered.push(cat);
+    }
     const isMine = (name: string) => name.trim().toLowerCase() === 'my course';
 
-    return [...categories.filter(isMine), ...categories.filter((name) => !isMine(name))];
-  }, [data]);
+    return [...ordered.filter(isMine), ...ordered.filter((name) => !isMine(name))];
+  }, [data?.categories, scopedSubjects]);
 
   const studentSubjects = useMemo(() => {
-    return (data?.lms_subject ?? []).map((subject, index) => {
+    if (isStaff) return [];
+    return scopedSubjects.map((subject, index) => {
       const fallbackSectionName = SECTION_BADGES[index % SECTION_BADGES.length];
       const sectionName =
         subject.section_name ||
@@ -286,12 +340,12 @@ export default function CourseMasterPage() {
         coverage,
       };
     });
-  }, [data]);
+  }, [isStaff, scopedSubjects]);
 
   const groupedByStandard = useMemo(() => {
     if (!data) return [];
-    return groupCoursesByStandard(data.lms_subject);
-  }, [data]);
+    return groupCoursesByStandard(scopedSubjects);
+  }, [data, scopedSubjects]);
 
   const filteredGroups = useMemo(() => {
     const searchLower = search.toLowerCase();
@@ -364,7 +418,7 @@ export default function CourseMasterPage() {
     return result;
   }, [filteredGroups, visibleCount, totalSubjects]);
 
-  const hasMore = visibleCount < totalSubjects;
+  const hasMore = visibleCount < (isStaff ? totalSubjects : filteredStudentSubjects.length);
 
   /*
    * Tell the assistant what the catalogue is showing.
@@ -461,12 +515,6 @@ export default function CourseMasterPage() {
 
 
   useEffect(() => {
-    if (effectiveAudienceMode === 'Student') {
-      setActiveLearningTab('learn');
-    }
-  }, [effectiveAudienceMode]);
-
-  useEffect(() => {
     const sentinel = sentinelRef.current;
     if (!sentinel) return;
 
@@ -483,10 +531,10 @@ export default function CourseMasterPage() {
 
     observer.observe(sentinel);
     return () => observer.disconnect();
-  }, [hasMore, visibleCount]);
+  }, [hasMore, visibleCount, loading, error, isStaff]);
 
   function renderSubjectCard(subject: LmsSubject) { 
-    const routes = getCourseRoutes(subject.subject_id, subject.standard_id);
+    const routes = getCourseRoutes(subject.subject_id, subject.standard_id, subject.sub_institute_id);
     const category = subject.category_name || subject.content_category;
     const SubjectIcon = CATEGORY_ICON_MAP[category] ?? BookOpen;
     const { accent, soft } = getSubjectCardPalette(subject.subject_id);
@@ -698,13 +746,48 @@ export default function CourseMasterPage() {
     <div className="min-h-full px-6 py-5">
       <div className="mx-auto max-w-[1800px]">
         <div className="flex flex-col gap-4">
-          <div className="flex flex-col gap-4 xl:flex-row xl:items-start xl:justify-between">
+          <div className="flex flex-col gap-4 xl:flex-row xl:items-center xl:justify-between">
             <div>
               <h1 className=" text-[28px] font-semibold tracking-[-0.03em] text-[#172554] sm:text-[34px]">
                 Learning management
               </h1>
             </div>
 
+            {hasSharedLibrary && (
+              <div
+                className="inline-flex w-fit items-center gap-1 rounded-full border border-[#D8E0EB] bg-white p-1 shadow-[0_2px_6px_rgba(15,23,42,0.05)]"
+                role="tablist"
+                aria-label="Course library scope"
+              >
+                {[
+                  { key: 'my-institute' as const, label: 'My Institute' },
+                  { key: 'general' as const, label: 'General for All' },
+                ].map((tab) => {
+                  const selected = instituteScope === tab.key;
+                  return (
+                    <button
+                      key={tab.key}
+                      type="button"
+                      role="tab"
+                      aria-selected={selected}
+                      onClick={() => {
+                        setInstituteScope(tab.key);
+                        setStandardFilter('all');
+                        setCategoryFilter('all');
+                        setVisibleCount(PAGE_SIZE);
+                      }}
+                      className={`rounded-full px-5 py-2 text-[14px] font-semibold transition ${
+                        selected
+                          ? 'bg-[#5648E8] text-white shadow-[0_3px_8px_rgba(86,72,232,0.22)]'
+                          : 'text-[#52637A] hover:text-[#172554]'
+                      }`}
+                    >
+                      {tab.label}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
           </div>
 
          
@@ -799,7 +882,7 @@ export default function CourseMasterPage() {
                         type="button"
                         role="tab"
                         aria-selected={selected}
-                        onClick={() => setStandardFilter(standard)}
+                        onClick={() => { setStandardFilter(standard); setVisibleCount(PAGE_SIZE); }}
                         className={`shrink-0 rounded-full border px-4 py-2 text-[14px] font-semibold transition ${
                           selected
                             ? 'border-[#5648E8] bg-[#5648E8] text-white shadow-[0_3px_8px_rgba(86,72,232,0.22)]'
@@ -824,7 +907,7 @@ export default function CourseMasterPage() {
                         type="button"
                         role="tab"
                         aria-selected={selected}
-                        onClick={() => setCategoryFilter(category)}
+                        onClick={() => { setCategoryFilter(category); setVisibleCount(PAGE_SIZE); }}
                         className={`shrink-0 rounded-full border px-4 py-2 text-[14px] font-semibold transition ${
                           selected
                             ? 'border-[#172554] bg-[#172554] text-white shadow-[0_3px_8px_rgba(23,37,84,0.18)]'
@@ -883,28 +966,23 @@ export default function CourseMasterPage() {
                       ))}
                     </div>
 
-                    {hasMore && (
-                      <div
-                        ref={sentinelRef}
-                        className="mt-10 flex items-center justify-center"
-                      >
-                        <div className="h-8 w-8 animate-spin rounded-full border-4 border-[#C8D3E3] border-t-[#5648E8]" />
-                      </div>
-                    )}
                   </>
                 )}
               </>
-            ) : activeLearningTab === 'learn' ? (
-              filteredStudentSubjects.length === 0 ? (
+            ) : filteredStudentSubjects.length === 0 ? (
                 <div className="mt-8 rounded-[18px] border border-[#D9E1EE] bg-white px-6 py-16 text-center text-[#64748B] shadow-[0_2px_10px_rgba(15,23,42,0.05)]">
                   No subjects found for the selected filters.
                 </div>
               ) : (
                 <div className="mt-6 grid grid-cols-[repeat(auto-fill,154px)] justify-start gap-4">
-                  {filteredStudentSubjects.map((subject) => renderStudentSubjectCard(subject))}
+                  {filteredStudentSubjects.slice(0, visibleCount).map(renderStudentSubjectCard)}
                 </div>
-              )
-            ) : null}
+            )}
+            {hasMore && (
+              <div ref={sentinelRef} className="mt-10 flex items-center justify-center">
+                <div className="h-8 w-8 animate-spin rounded-full border-4 border-[#C8D3E3] border-t-[#5648E8]" />
+              </div>
+            )}
           </>
         )}
       </div>

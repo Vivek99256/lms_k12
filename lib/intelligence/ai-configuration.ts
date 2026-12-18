@@ -34,9 +34,9 @@ export interface AiModuleOption {
   gap: string | null;
 }
 
-/** How usable a stored credential is, as judged by asking the provider and runtime governor. */
+/** How usable a stored credential is, as judged by asking the provider. */
 export interface AiCredentialStatus {
-  status: 'ready' | 'present' | 'invalid' | 'expired' | 'exhausted' | 'ended' | 'absent' | 'not_required';
+  status: 'ready' | 'present' | 'invalid' | 'absent' | 'not_required';
   label: string;
   detail: string | null;
 }

@@ -31,12 +31,10 @@ import {
 } from 'lucide-react';
 
 import {
-  backfillMissingExamAssessmentPapers,
   getExamAssessmentQueue,
   getPipelineEso,
   getPipelineRun,
   getPipelineState,
-  prioritizeExamAssessmentQueueChapter,
   startExamAssessmentQueue,
   stopExamAssessmentQueue,
   type ExamAssessmentQueue,
@@ -46,7 +44,6 @@ import {
   type PipelineState,
   type PipelineTable,
 } from '@/lib/ai-pipeline/module-agent-pipeline-client';
-import { chaptersForExamAssessmentQueue } from '@/lib/exam-assessment/exam-assessment-queue-scope';
 import { readModuleWorkspaceSession } from '@/lib/module-ai/module-ai-stack';
 import { AgentPanel, DataTable, Handoff, toStepState, type Status } from './module-agent-pipeline-card';
 
@@ -145,7 +142,6 @@ function fallbackProgress(chapters: ExamAssessmentQueue['chapters']): ExamAssess
 }
 
 export function ExamAssessmentWorkflow({ onRan }: { onRan?: () => void }) {
-  const preset = Number(useSearchParams().get('chapter') ?? 0);
   const context = useMemo(() => {
     const s = readModuleWorkspaceSession();
     return { token: s.token ?? undefined, instituteId: s.instituteId ?? undefined, academicYear: s.academicYear ?? undefined, baseUrl: s.baseUrl ?? undefined };
@@ -155,17 +151,16 @@ export function ExamAssessmentWorkflow({ onRan }: { onRan?: () => void }) {
   const [live, setLive] = useState<PipelineState | null>(null);
   const [queue, setQueue] = useState<ExamAssessmentQueue | null>(null);
   const [serverRun, setServerRun] = useState<PipelineRunDetail | null>(null);
-  const [priorityRun, setPriorityRun] = useState<PipelineRunDetail | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [acting, setActing] = useState(false);
 
   const [standard, setStandard] = useState('');
   const [subject, setSubject] = useState('');
-  const [chapterId, setChapterId] = useState<number | null>(() => (Number.isInteger(preset) && preset > 0 ? preset : null));
+  const [chapterId, setChapterId] = useState<number | null>(null);
   const [easy, setEasy] = useState(30);
   const [hard, setHard] = useState(20);
   const [customMix, setCustomMix] = useState(false);
-  const [followOn, setFollowOn] = useState(!(Number.isInteger(preset) && preset > 0));
+  const [followOn, setFollowOn] = useState(true);
   const [open, setOpen] = useState<Record<number, boolean>>({ 1: true });
   const [now, setNow] = useState(() => Date.now());
   const [offset, setOffset] = useState(0);
@@ -175,10 +170,11 @@ export function ExamAssessmentWorkflow({ onRan }: { onRan?: () => void }) {
     onRanRef.current = onRan;
   }, [onRan]);
   const lastStatus = useRef<string | null>(null);
-  const lastBackfillStatus = useRef<'queued' | 'running' | 'completed' | 'stopped' | null>(null);
   const pollInFlight = useRef(false);
   const pollFailures = useRef(0);
-  const priorityRunFetchKey = useRef<string | null>(null);
+
+  // Teach/Learn sends the chapter it just filled: /…/ai-stack?tab=automations&chapter=<id>.
+  const preset = Number(useSearchParams().get('chapter') ?? 0);
 
   const syncQueueState = useCallback(async (q: ExamAssessmentQueue | null) => {
     setQueue(q);
@@ -191,21 +187,6 @@ export function ExamAssessmentWorkflow({ onRan }: { onRan?: () => void }) {
       }
     } else {
       setServerRun(null);
-    }
-    const priorityRunId = q?.priority?.run_id ?? null;
-    if (!priorityRunId) {
-      priorityRunFetchKey.current = null;
-      setPriorityRun(null);
-    } else {
-      const fetchKey = `${priorityRunId}:${q?.priority?.state ?? ''}`;
-      if (q?.priority?.state === 'running' || priorityRunFetchKey.current !== fetchKey) {
-        try {
-          setPriorityRun((await getPipelineRun(MODULE, context, priorityRunId)).run);
-          priorityRunFetchKey.current = fetchKey;
-        } catch {
-          priorityRunFetchKey.current = null;
-        }
-      }
     }
     pollFailures.current = 0;
     setError(null);
@@ -236,13 +217,7 @@ export function ExamAssessmentWorkflow({ onRan }: { onRan?: () => void }) {
         void refreshLive();
         onRanRef.current?.();
       }
-      const backfillStatus = q?.backfill?.status ?? null;
-      if (lastBackfillStatus.current !== null && lastBackfillStatus.current !== backfillStatus && ['completed', 'stopped'].includes(backfillStatus ?? '')) {
-        void refreshLive();
-        onRanRef.current?.();
-      }
       lastStatus.current = q?.status ?? null;
-      lastBackfillStatus.current = backfillStatus;
     } catch (e) {
       pollFailures.current += 1;
       if (!background || pollFailures.current >= 2) {
@@ -268,12 +243,6 @@ export function ExamAssessmentWorkflow({ onRan }: { onRan?: () => void }) {
   // Follow the server sequentially: wait for each poll to finish before scheduling the next so requests never pile up.
   const status = queue?.status ?? null;
   const active = status === 'running' || status === 'waiting';
-  const backfillPending = queue?.backfill?.status === 'queued' || queue?.backfill?.status === 'running';
-  const workerActive = active || backfillPending;
-  const priorityInProgress = queue?.priority?.state === 'queued' || queue?.priority?.state === 'running';
-  const priorityFinished = queue?.priority !== null
-    && queue?.priority !== undefined
-    && ['completed', 'skipped', 'failed', 'cancelled'].includes(queue.priority.state);
   useEffect(() => {
     const clock = setInterval(() => setNow(Date.now()), 1000);
     let stopped = false;
@@ -283,7 +252,7 @@ export function ExamAssessmentWorkflow({ onRan }: { onRan?: () => void }) {
       timer = setTimeout(async () => {
         await refreshQueue(true);
         scheduleNext();
-      }, active || backfillPending ? 4000 : 15000);
+      }, active ? 4000 : 15000);
     };
     scheduleNext();
     return () => {
@@ -291,19 +260,21 @@ export function ExamAssessmentWorkflow({ onRan }: { onRan?: () => void }) {
       clearInterval(clock);
       if (timer) clearTimeout(timer);
     };
-  }, [refreshQueue, active, backfillPending]);
+  }, [refreshQueue, active]);
 
   const chapters = useMemo(() => live?.chapters ?? [], [live]);
   const standards = useMemo(() => Array.from(new Set(chapters.map((c) => c.standard))), [chapters]);
   const subjects = useMemo(() => Array.from(new Set(chapters.filter((c) => !standard || c.standard === standard).map((c) => c.subject))), [chapters, standard]);
   const options = useMemo(() => chapters.filter((c) => (!standard || c.standard === standard) && (!subject || c.subject === subject)), [chapters, standard, subject]);
-  const queuePreview = useMemo(
-    () => chaptersForExamAssessmentQueue(options, chapterId, followOn),
-    [options, chapterId, followOn],
-  );
-  const effectiveChapterId = queuePreview[0]?.id ?? null;
+  // Nothing has to be chosen: with no chapter picked (and none sent from Teach/Learn) the run starts at the first chapter of the list.
+  const effectiveChapterId = chapterId ?? (preset > 0 && chapters.some((c) => c.id === preset) ? preset : (options[0]?.id ?? null));
   const chosen = chapters.find((c) => c.id === effectiveChapterId) ?? null;
-  const completedQueueChapters = queue?.chapters.filter((chapter) => chapter.state === 'done').length ?? 0;
+  const queuePreview = useMemo(() => {
+    const at = options.findIndex((c) => c.id === effectiveChapterId);
+    if (at < 0) return [];
+
+    return followOn ? options.slice(at) : options.slice(at, at + 1);
+  }, [options, effectiveChapterId, followOn]);
 
   const act = useCallback(async (fn: () => Promise<ExamAssessmentQueue | null>) => {
     setActing(true);
@@ -312,7 +283,6 @@ export function ExamAssessmentWorkflow({ onRan }: { onRan?: () => void }) {
       const nextQueue = await fn();
       await syncQueueState(nextQueue);
       lastStatus.current = nextQueue?.status ?? null;
-      lastBackfillStatus.current = nextQueue?.backfill?.status ?? null;
       onRanRef.current?.();
     } catch (e) {
       setError(e instanceof Error ? e.message : 'The request failed.');
@@ -321,37 +291,18 @@ export function ExamAssessmentWorkflow({ onRan }: { onRan?: () => void }) {
     }
   }, [syncQueueState]);
 
-  const runSelectedChapter = useCallback(() => {
-    if (chapterId === null || chosen?.id !== chapterId) {
-      setError('Select a chapter from the current standard and subject first.');
-      return;
-    }
-
-    return act(() => active
-      ? prioritizeExamAssessmentQueueChapter(context, chapterId)
-      : startExamAssessmentQueue(context, {
-        chapter_ids: [chapterId],
-        easy_pct: easy,
-        hard_pct: hard,
-        auto_approve: true,
-      }));
-  }, [act, active, chapterId, chosen, context, easy, hard]);
-
-  const start = useCallback(() => {
-    if (queuePreview.length === 0) {
-      setError('No chapters match the selected standard, subject and chapter.');
-      return;
-    }
-
-    return act(() =>
+  const start = useCallback(
+    () =>
+      act(() =>
         startExamAssessmentQueue(context, {
           chapter_ids: queuePreview.map((c) => c.id),
           easy_pct: easy,
           hard_pct: hard,
           auto_approve: true,
         }),
-    );
-  }, [act, context, queuePreview, easy, hard]);
+      ),
+    [act, context, queuePreview, easy, hard],
+  );
 
   // Clicking Run on one of the 4 tool agent cards below starts the automatic sequence.
   useEffect(() => {
@@ -393,17 +344,8 @@ export function ExamAssessmentWorkflow({ onRan }: { onRan?: () => void }) {
     [queue],
   );
   const chapterMap = useMemo(() => new Map(chapters.map((c) => [c.id, c])), [chapters]);
-  const doneChapters = progress?.chapters.done ?? 0;
-  const skippedChapters = progress?.chapters.skipped ?? 0;
-  const failedChapters = progress?.chapters.failed ?? 0;
-  const processingChapters = progress?.chapters.processing ?? 0;
-  const pendingChapters = progress?.chapters.pending ?? 0;
-  const processedChapters = doneChapters + skippedChapters + failedChapters;
+  const doneChapters = progress?.chapters.completed ?? 0;
   const papersSaved = progress?.chapters.papers_saved ?? 0;
-  const laterMatchingChapters = Math.max(
-    0,
-    chaptersForExamAssessmentQueue(options, chapterId, true).length - (chapterId === null ? 0 : 1),
-  );
   const currentChapter = queue?.current_chapter ?? (queue && queue.chapters.length > 0 ? queue.chapters[Math.min(queue.index, queue.chapters.length - 1)] : null);
   const currentMeta = currentChapter ? chapterMap.get(currentChapter.id) : null;
   const currentStd = currentChapter?.standard ?? currentMeta?.standard;
@@ -411,7 +353,7 @@ export function ExamAssessmentWorkflow({ onRan }: { onRan?: () => void }) {
   const sinceUpdate = queue && active ? Math.max(0, Math.round((now + offset - new Date(queue.updated_at).getTime()) / 1000)) : 0;
   const workingAgent = active && queue?.current_agent ? agents.find((a) => a.order === queue.current_agent) ?? null : null;
   const chain = agents.map((a) => shortName(a.name)).join(' ➔ ');
-  const field = 'rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-2';
+  const field = 'rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900';
   const finalNote = serverRun?.final?.headline ?? queue?.note ?? null;
 
   return (
@@ -432,24 +374,20 @@ export function ExamAssessmentWorkflow({ onRan }: { onRan?: () => void }) {
             <div>
               <div className="flex flex-wrap items-center gap-2">
                 <h3 className="text-lg font-bold text-slate-900">Exam &amp; Assessment agents: make the question papers</h3>
-                <span className={`inline-flex items-center gap-1.5 rounded-full px-3 py-0.5 text-xs font-semibold ${workerActive ? 'border border-emerald-200 bg-emerald-50 text-emerald-700' : queue?.status === 'completed' ? 'border border-emerald-200 bg-emerald-50 text-emerald-700' : 'border border-slate-200 bg-slate-50 text-slate-600'}`}>
-                  <span className={`size-2 rounded-full ${workerActive ? 'animate-pulse bg-emerald-500' : queue?.status === 'completed' ? 'bg-emerald-500' : 'bg-slate-400'}`} />
-                  {priorityInProgress
-                    ? (queue?.priority?.state === 'queued' ? 'Selected chapter queued' : 'Selected chapter running · loop paused')
-                    : backfillPending
-                      ? (queue?.backfill?.status === 'queued' ? 'Missing papers queued' : 'Adding missing papers')
-                      : queue ? QUEUE_LABEL[queue.status] : 'Stopped / Idle'}
+                <span className={`inline-flex items-center gap-1.5 rounded-full px-3 py-0.5 text-xs font-semibold ${active ? 'border border-emerald-200 bg-emerald-50 text-emerald-700' : queue?.status === 'completed' ? 'border border-emerald-200 bg-emerald-50 text-emerald-700' : 'border border-slate-200 bg-slate-50 text-slate-600'}`}>
+                  <span className={`size-2 rounded-full ${active ? 'animate-pulse bg-emerald-500' : queue?.status === 'completed' ? 'bg-emerald-500' : 'bg-slate-400'}`} />
+                  {queue ? QUEUE_LABEL[queue.status] : 'Stopped / Idle'}
                 </span>
                 {chain && <span className="rounded-md border border-indigo-100 bg-indigo-50/70 px-2 py-0.5 text-[11px] font-medium text-indigo-700">{chain}</span>}
               </div>
               <p className="mt-1 max-w-3xl text-xs leading-relaxed text-slate-500">
-                Choose a chapter to run it by itself, or opt in to continuing through later matching chapters. Run selected now pauses the current loop, shows the selected chapter&apos;s progress, then resumes the loop automatically.
+                Click Start Agent once: all 4 agents run automatically, one by one, without manual approval—reading every Paper Type, generating missing questions in batches of 10, building papers, and saving them in the Exam module, chapter after chapter across the server.
               </p>
             </div>
           </div>
 
           <div className="flex flex-wrap items-center gap-2.5">
-            {workerActive ? (
+            {active ? (
               <button
                 type="button"
                 disabled={acting}
@@ -460,35 +398,21 @@ export function ExamAssessmentWorkflow({ onRan }: { onRan?: () => void }) {
                 Stop Agent
               </button>
             ) : (
-              (chapterId === null || followOn) && (
-                <button
-                  type="button"
-                  disabled={live === null || acting || queuePreview.length === 0}
-                  onClick={() => void start()}
-                  className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-emerald-600 px-4 text-xs font-semibold text-white shadow-sm shadow-emerald-200 transition hover:bg-emerald-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-60"
-                >
-                  {acting ? <Loader2 className="size-3.5 animate-spin" /> : <Play className="size-3.5 fill-current" />}
-                  Start sequence ({queuePreview.length})
-                </button>
-              )
-            )}
-            {completedQueueChapters > 0 && (
               <button
                 type="button"
-                disabled={acting || backfillPending || priorityInProgress}
-                onClick={() => void act(() => backfillMissingExamAssessmentPapers(context))}
-                className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-indigo-200 bg-indigo-50 px-3 text-xs font-semibold text-indigo-800 shadow-sm transition hover:bg-indigo-100 disabled:cursor-not-allowed disabled:opacity-60"
+                disabled={live === null || acting}
+                onClick={() => void start()}
+                className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-emerald-600 px-4 text-xs font-semibold text-white shadow-sm shadow-emerald-200 transition hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-60"
               >
-                {acting || backfillPending ? <Loader2 className="size-3.5 animate-spin" /> : <RefreshCw className="size-3.5" />}
-                {backfillPending ? 'Adding missing papers' : `Add missing papers (${completedQueueChapters} completed)`}
+                {acting ? <Loader2 className="size-3.5 animate-spin" /> : <Play className="size-3.5 fill-current" />}
+                Start Agent
               </button>
             )}
             <button
               type="button"
-              aria-label="Refresh current state"
               onClick={() => void Promise.all([refreshLive(), refreshQueue()])}
               title="Refresh current state"
-              className="flex size-9 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-2"
+              className="flex size-9 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 hover:text-slate-900"
             >
               <RefreshCw className="size-3.5" />
             </button>
@@ -531,13 +455,6 @@ export function ExamAssessmentWorkflow({ onRan }: { onRan?: () => void }) {
                   <p className="mt-0.5 text-slate-600">
                     {queue?.current_activity || workingAgent?.tasks[0] || 'Processing chapters and paper types sequentially on the server.'}
                   </p>
-                  {queue && (
-                    <p className="mt-1 font-medium text-amber-800">
-                      {priorityInProgress
-                        ? 'The original loop is paused at a safe checkpoint. This view now tracks only the selected chapter; the original loop resumes automatically when it finishes.'
-                        : 'Select a chapter and choose Run selected now. It runs only that chapter, then the original loop resumes automatically.'}
-                    </p>
-                  )}
                 </div>
               </div>
             ) : queue?.status === 'completed' ? (
@@ -548,18 +465,7 @@ export function ExamAssessmentWorkflow({ onRan }: { onRan?: () => void }) {
             ) : (
               <p className="flex items-center gap-2 text-slate-600">
                 <Clock className="size-4 shrink-0 text-slate-400" />
-                <span>
-                  Ready. {chapterId !== null && !followOn
-                    ? <>Click <b>Generate selected chapter</b> to run this chapter only.</>
-                    : <>Click <b>Start sequence</b> to run the {queuePreview.length} chapter{queuePreview.length === 1 ? '' : 's'} in scope.</>}
-                  {' '}The agents run in order and update the status below.
-                </span>
-              </p>
-            )}
-            {queue?.priority && (
-              <p className={`mt-2 border-t border-slate-100 pt-2 font-medium ${queue.priority.state === 'failed' || queue.priority.state === 'cancelled' ? 'text-red-700' : queue.priority.state === 'completed' || queue.priority.state === 'skipped' ? 'text-emerald-800' : 'text-indigo-800'}`}>
-                Priority chapter · {queue.priority.chapter_name} ({queue.priority.standard} · {queue.priority.subject}) · {queue.priority.state}
-                {queue.priority.note ? ` — ${queue.priority.note}` : ''}
+                <span>Idle. Click <b>Start Agent</b> once and every agent runs sequentially across all chapters and paper types until completed or stopped.</span>
               </p>
             )}
           </div>
@@ -569,22 +475,22 @@ export function ExamAssessmentWorkflow({ onRan }: { onRan?: () => void }) {
         <div className="grid gap-3 rounded-xl border border-slate-200 bg-slate-50/50 p-4 md:grid-cols-3">
           <label className="text-xs font-medium text-slate-600">
             Standard
-            <select className={`${field} mt-1 w-full`} value={standard} onChange={(e) => { setStandard(e.target.value); setSubject(''); setChapterId(null); setFollowOn(true); setError(null); }}>
+            <select className={`${field} mt-1 w-full`} value={standard} onChange={(e) => { setStandard(e.target.value); setSubject(''); setChapterId(null); }}>
               <option value="">All standards</option>
               {standards.map((s) => <option key={s} value={s}>{s}</option>)}
             </select>
           </label>
           <label className="text-xs font-medium text-slate-600">
             Subject
-            <select className={`${field} mt-1 w-full`} value={subject} onChange={(e) => { setSubject(e.target.value); setChapterId(null); setFollowOn(true); setError(null); }}>
+            <select className={`${field} mt-1 w-full`} value={subject} onChange={(e) => { setSubject(e.target.value); setChapterId(null); }}>
               <option value="">All subjects</option>
               {subjects.map((s) => <option key={s} value={s}>{s}</option>)}
             </select>
           </label>
           <label className="text-xs font-medium text-slate-600">
-            Chapter to generate (optional)
-            <select className={`${field} mt-1 w-full`} value={chapterId ?? ''} onChange={(e) => { const id = e.target.value ? Number(e.target.value) : null; setChapterId(id); setFollowOn(id === null); setError(null); }}>
-              <option value="">First matching chapter</option>
+            Chapter to start from (optional)
+            <select className={`${field} mt-1 w-full`} value={chapterId ?? ''} onChange={(e) => setChapterId(e.target.value ? Number(e.target.value) : null)}>
+              <option value="">First chapter in the list</option>
               {options.map((c) => (
                 <option key={c.id} value={c.id}>
                   {c.standard} · {c.subject} — {c.name} ({c.valid} of {c.target} questions{c.concepts === 0 ? ', no concepts' : ''})
@@ -606,19 +512,8 @@ export function ExamAssessmentWorkflow({ onRan }: { onRan?: () => void }) {
           </div>
           <div className="space-y-2 text-xs text-slate-700">
             <label className="flex items-start gap-2">
-              <input
-                type="checkbox"
-                className="mt-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-2"
-                checked={followOn}
-                disabled={live === null || (chapterId !== null && laterMatchingChapters === 0)}
-                onChange={(e) => setFollowOn(e.target.checked)}
-              />
-              <span>
-                {chapterId !== null
-                  ? `Also continue through ${laterMatchingChapters} later matching chapter${laterMatchingChapters === 1 ? '' : 's'}`
-                  : 'Continue after the first matching chapter'}
-                {' '}· {live === null ? 'loading' : `${queuePreview.length} chapter${queuePreview.length === 1 ? '' : 's'} in this run`}
-              </span>
+              <input type="checkbox" className="mt-0.5" checked={followOn} onChange={(e) => setFollowOn(e.target.checked)} />
+              <span>Continue sequentially across remaining chapters ({live === null ? 'loading…' : `${queuePreview.length} chapter${queuePreview.length === 1 ? '' : 's'} in run`})</span>
             </label>
           </div>
           <p className="text-[11px] leading-5 text-slate-500 md:col-span-3">
@@ -626,59 +521,8 @@ export function ExamAssessmentWorkflow({ onRan }: { onRan?: () => void }) {
             {live ? ` School scope: ${live.standards_count ?? standards.length} standard(s), ${chapters.length} chapter(s).` : ''}
             {live?.live ? ` ${String(live.live.papers ?? 0)} question paper(s) this year (${String(live.live.agent_made ?? 0)} made by agents).` : ''}
             {live?.exam_types?.length ? ` Paper Types: ${live.exam_types.join(', ')}.` : ''}
-            {' '}Run selected now always starts only the chosen chapter, regardless of the continuation setting.
           </p>
         </div>
-
-        {chosen && (
-          <div className="grid gap-3 rounded-xl border border-indigo-100 bg-indigo-50/40 p-4 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center">
-            <div className="min-w-0">
-              <p className="text-[11px] font-semibold uppercase tracking-wide text-indigo-700">
-                {chapterId !== null ? 'Selected chapter' : 'Next chapter'}
-              </p>
-              <p className="mt-1 truncate text-sm font-semibold text-slate-900">{chosen.name}</p>
-              <p className="mt-0.5 text-xs text-slate-600">{chosen.standard} · {chosen.subject}</p>
-              {chosen.concepts === 0 ? (
-                <p className="mt-2 text-xs text-amber-800">No concepts are mapped to this chapter; the pipeline may skip generation until concepts are available.</p>
-              ) : (
-                <p className="mt-2 text-xs text-slate-600">
-                  {chosen.valid} of {chosen.target} valid questions in the chapter bank
-                  {chosen.valid >= chosen.target
-                    ? ' · target met; existing questions are available for paper building'
-                    : ` · ${Math.max(0, chosen.target - chosen.valid)} more needed to reach the target`}
-                </p>
-              )}
-            </div>
-            <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-              <div className="rounded-lg border border-indigo-100 bg-white px-4 py-2 text-center">
-                <span className="block text-[10px] font-semibold uppercase tracking-wide text-slate-500">Sequence scope</span>
-                <span className="mt-0.5 block text-sm font-bold text-indigo-800">
-                  {queuePreview.length} chapter{queuePreview.length === 1 ? '' : 's'}
-                </span>
-                <span className="block text-[10px] text-slate-500">{followOn ? 'sequential run' : 'selected only'}</span>
-              </div>
-              {chapterId !== null && (
-                <button
-                  type="button"
-                  disabled={live === null || acting || backfillPending || (active && priorityInProgress)}
-                  onClick={() => void runSelectedChapter()}
-                  className="inline-flex h-10 items-center justify-center gap-2 rounded-xl bg-emerald-600 px-4 text-xs font-semibold text-white shadow-sm transition hover:bg-emerald-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-60"
-                >
-                  {acting || backfillPending || (active && priorityInProgress)
-                    ? <Loader2 className="size-3.5 animate-spin" />
-                    : <Play className="size-3.5 fill-current" />}
-                  {queue?.priority?.state === 'queued'
-                    ? 'Selected chapter queued'
-                    : queue?.priority?.state === 'running'
-                      ? 'Selected chapter running'
-                      : active
-                        ? 'Run selected now'
-                        : 'Generate this chapter'}
-                </button>
-              )}
-            </div>
-          </div>
-        )}
 
         {error && (
           <p className="flex items-start gap-2 rounded-lg bg-red-50 px-4 py-3 text-sm text-red-800">
@@ -686,61 +530,6 @@ export function ExamAssessmentWorkflow({ onRan }: { onRan?: () => void }) {
           </p>
         )}
       </div>
-
-        {queue?.backfill && (
-          <div className="space-y-2 rounded-xl border border-indigo-200 bg-indigo-50/60 p-4" aria-live="polite">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <p className="flex items-center gap-2 text-sm font-semibold text-indigo-950">
-                {backfillPending ? <Loader2 className="size-4 animate-spin text-indigo-700" /> : <CheckCircle2 className="size-4 text-indigo-700" />}
-                Missing papers for completed chapters
-              </p>
-              <span className="text-xs text-indigo-900">
-                {queue.backfill.progress.processed} of {queue.backfill.progress.total} checked · {queue.backfill.progress.papers_saved} new paper(s) saved
-                {queue.backfill.progress.failed > 0 ? ` · ${queue.backfill.progress.failed} failed` : ''}
-                {queue.backfill.progress.skipped > 0 ? ` · ${queue.backfill.progress.skipped} skipped` : ''}
-              </span>
-            </div>
-            {queue.backfill.current_chapter?.state === 'running' && (
-              <p className="text-xs text-indigo-900">
-                Checking {queue.backfill.current_chapter.name}
-                {queue.backfill.current_chapter.standard || queue.backfill.current_chapter.subject
-                  ? ` (${[queue.backfill.current_chapter.standard, queue.backfill.current_chapter.subject].filter(Boolean).join(' · ')})`
-                  : ''}
-                {queue.backfill.current_chapter.missing_types.length > 0
-                  ? ` · adding ${queue.backfill.current_chapter.missing_types.join(', ')}`
-                  : ''}
-              </p>
-            )}
-            {queue.backfill.progress.total > 0 && (
-              <div className="h-1.5 overflow-hidden rounded-full bg-indigo-100" role="progressbar" aria-label="Missing-paper backfill progress" aria-valuemin={0} aria-valuemax={queue.backfill.progress.total} aria-valuenow={queue.backfill.progress.processed}>
-                <div className="h-full rounded-full bg-indigo-600" style={{ width: `${(queue.backfill.progress.processed / queue.backfill.progress.total) * 100}%` }} />
-              </div>
-            )}
-            {queue.backfill.note && <p className="text-xs text-indigo-900">{queue.backfill.note}</p>}
-          </div>
-        )}
-
-      {queue?.paused_loop && (
-        <div className="space-y-2 rounded-xl border border-amber-200 bg-amber-50/70 p-4" aria-live="polite">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <p className="flex items-center gap-2 text-sm font-semibold text-amber-950">
-              <Pause className="size-4" /> Continuous loop paused
-            </p>
-            <span className="text-xs text-amber-900">
-              {queue.paused_loop.progress.completed + queue.paused_loop.progress.failed} of {queue.paused_loop.total} chapters processed · {queue.paused_loop.progress.papers_saved} paper(s) saved
-              {queue.paused_loop.progress.failed > 0 ? ` · ${queue.paused_loop.progress.failed} failed` : ''}
-            </span>
-          </div>
-          <p className="text-xs text-amber-900">
-            {queue.paused_loop.current_chapter
-              ? `Will resume at ${queue.paused_loop.current_chapter.name} (${queue.paused_loop.current_chapter.standard ?? 'Standard'} · ${queue.paused_loop.current_chapter.subject ?? 'Subject'}), chapter ${queue.paused_loop.index + 1} of ${queue.paused_loop.total}.`
-              : `The original sequence will resume after this selected run (${queue.paused_loop.total} chapters in its queue).`}
-          </p>
-          <div className="h-1.5 overflow-hidden rounded-full bg-amber-100" role="progressbar" aria-label="Paused loop progress" aria-valuemin={0} aria-valuemax={queue.paused_loop.total} aria-valuenow={queue.paused_loop.progress.completed + queue.paused_loop.progress.failed}>
-            <div className="h-full rounded-full bg-amber-500" style={{ width: `${((queue.paused_loop.progress.completed + queue.paused_loop.progress.failed) / Math.max(1, queue.paused_loop.total)) * 100}%` }} />
-          </div>
-        </div>
-      )}
 
       {/* Standards & Chapters progress + Queue table */}
       {queue && progress && (
@@ -758,11 +547,10 @@ export function ExamAssessmentWorkflow({ onRan }: { onRan?: () => void }) {
             <div className="rounded-xl border border-slate-200 bg-slate-50/70 px-4 py-3">
               <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500">Chapters progress</p>
               <div className="mt-1.5 flex flex-wrap items-baseline gap-x-4 gap-y-1 text-xs text-slate-700">
-                <span>Completed: <b className="text-emerald-700 tabular-nums">{doneChapters}</b></span>
-                <span>Processing: <b className="text-amber-700 tabular-nums">{processingChapters}</b></span>
-                <span>Pending: <b className="text-slate-900 tabular-nums">{pendingChapters}</b></span>
-                {skippedChapters > 0 && <span>Skipped: <b className="text-slate-600 tabular-nums">{skippedChapters}</b></span>}
-                {failedChapters > 0 && <span>Failed: <b className="text-red-700 tabular-nums">{failedChapters}</b></span>}
+                <span>Completed: <b className="text-emerald-700 tabular-nums">{progress.chapters.completed}</b></span>
+                <span>Processing: <b className="text-amber-700 tabular-nums">{progress.chapters.processing}</b></span>
+                <span>Pending: <b className="text-slate-900 tabular-nums">{progress.chapters.pending}</b></span>
+                {progress.chapters.failed > 0 && <span>Failed: <b className="text-red-700 tabular-nums">{progress.chapters.failed}</b></span>}
                 <span className="text-slate-400">Total: {progress.chapters.total} · {papersSaved} paper(s) saved</span>
               </div>
             </div>
@@ -770,21 +558,11 @@ export function ExamAssessmentWorkflow({ onRan }: { onRan?: () => void }) {
 
           <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
             <span className="font-semibold text-slate-900">
-              {QUEUE_LABEL[queue.status]} · {doneChapters} completed · {processingChapters} processing · {pendingChapters} pending
-              {skippedChapters > 0 ? ` · ${skippedChapters} skipped` : ''}
-              {failedChapters > 0 ? ` · ${failedChapters} failed` : ''}
-              {' '}· {papersSaved} paper(s) saved
+              {QUEUE_LABEL[queue.status]} · {doneChapters} of {queue.chapters.length} chapter(s) completed · {papersSaved} paper(s) saved
             </span>
           </div>
-          <div
-            className="h-2 overflow-hidden rounded-full bg-slate-100"
-            role="progressbar"
-            aria-label="Chapter processing progress"
-            aria-valuemin={0}
-            aria-valuemax={queue.chapters.length}
-            aria-valuenow={Math.min(processedChapters, queue.chapters.length)}
-          >
-            <div className="h-full rounded-full bg-emerald-500 transition-all" style={{ width: `${(processedChapters / Math.max(1, queue.chapters.length)) * 100}%` }} />
+          <div className="h-2 overflow-hidden rounded-full bg-slate-100">
+            <div className="h-full rounded-full bg-emerald-500 transition-all" style={{ width: `${(doneChapters / Math.max(1, queue.chapters.length)) * 100}%` }} />
           </div>
           {queue.note && <p className="text-xs text-slate-600">{queue.note}</p>}
 
@@ -817,85 +595,6 @@ export function ExamAssessmentWorkflow({ onRan }: { onRan?: () => void }) {
               </tbody>
             </table>
           </div>
-        </div>
-      )}
-
-      {queue?.priority && (priorityInProgress || priorityFinished) && (
-        <div className={`space-y-3 rounded-xl border p-4 ${queue.priority.state === 'failed' || queue.priority.state === 'cancelled' ? 'border-red-200 bg-red-50/50' : queue.priority.state === 'completed' || queue.priority.state === 'skipped' ? 'border-emerald-200 bg-emerald-50/50' : 'border-indigo-200 bg-indigo-50/50'}`} aria-live="polite">
-          <div className="flex flex-wrap items-start justify-between gap-2">
-            <div>
-              <p className="text-sm font-semibold text-slate-900">
-                {priorityInProgress ? 'Selected chapter run' : 'Selected chapter result'}
-              </p>
-              <p className="mt-0.5 text-xs text-slate-700">
-                {queue.priority.standard} · {queue.priority.subject} — {queue.priority.chapter_name}
-              </p>
-            </div>
-            <span className="rounded-full bg-white px-2.5 py-1 text-xs font-semibold capitalize text-slate-800">
-              {queue.priority.state === 'running' ? <Loader2 className="mr-1 inline size-3 animate-spin" /> : null}
-              {queue.priority.state}
-            </span>
-          </div>
-          <p className="text-xs text-slate-700">
-            {priorityRun?.final?.headline ?? queue.priority.note}
-            {queue.priority.papers_saved !== undefined ? ` · ${queue.priority.papers_saved} paper(s) saved` : ''}
-            {queue.priority.run_id ? <> · Run <code className="font-mono">{queue.priority.run_id}</code></> : ''}
-          </p>
-          {queue.priority.agents && queue.priority.agents.length > 0 && (
-            <div className="flex flex-wrap gap-2">
-              {queue.priority.agents.map((agent) => (
-                <span key={agent.order} className={`rounded-md px-2 py-1 text-[11px] font-medium ${agent.status === 'failed' ? 'bg-red-100 text-red-800' : agent.status === 'completed' ? 'bg-emerald-100 text-emerald-800' : agent.status === 'running' ? 'bg-amber-100 text-amber-800' : 'bg-white text-slate-600'}`}>
-                  Agent {agent.order}: {agent.name} · {agent.status}
-                </span>
-              ))}
-            </div>
-          )}
-          {queue.priority.batches && queue.priority.batches.length > 0 && (
-            <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white">
-              <table className="w-full text-left text-xs">
-                <thead className="bg-slate-50 text-slate-500">
-                  <tr>{['Question type', 'Batch', 'Asked', 'Saved', 'Duplicates', 'Invalid', 'Still required'].map((heading) => <th key={heading} className="px-2.5 py-2 font-semibold">{heading}</th>)}</tr>
-                </thead>
-                <tbody>
-                  {queue.priority.batches.map((batch, i) => (
-                    <tr key={`${batch.at}-${i}`} className="border-t border-slate-100 tabular-nums text-slate-700">
-                      <td className="px-2.5 py-1.5">{batch.type}</td>
-                      <td className="px-2.5 py-1.5">{batch.batch}</td>
-                      <td className="px-2.5 py-1.5">{batch.asked}</td>
-                      <td className="px-2.5 py-1.5 font-semibold text-emerald-700">{batch.stored}</td>
-                      <td className="px-2.5 py-1.5">{batch.duplicates}</td>
-                      <td className="px-2.5 py-1.5">{batch.invalid}</td>
-                      <td className="px-2.5 py-1.5">{batch.remaining}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-          {priorityRun?.steps.length ? (
-            <details className="rounded-lg border border-slate-200 bg-white px-3 py-2">
-              <summary className="cursor-pointer text-xs font-semibold text-indigo-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500">
-                View selected run agent results
-              </summary>
-              <div className="mt-3 space-y-3">
-                {priorityRun.steps.map((step, index) => {
-                  const stepState = toStepState(step, priorityRun.steps[index + 1], priorityRun.steps[index - 1]);
-                  return (
-                    <div key={`${step.step}-${step.agent_id}`} className="rounded-lg border border-slate-100 p-3">
-                      <p className="text-xs font-semibold text-slate-900">Agent {step.step}: {step.agent_name} · {step.status}</p>
-                      {step.records && <p className="mt-1 text-xs text-slate-600">Fetched {step.records.fetched} · Processed {step.records.processed} · Produced {step.records.produced}</p>}
-                      {stepState.result.findings.length > 0 && (
-                        <ul className="mt-2 list-inside list-disc space-y-1 text-xs text-slate-700">
-                          {stepState.result.findings.map((finding, i) => <li key={`${step.step}-finding-${i}`}>{finding}</li>)}
-                        </ul>
-                      )}
-                      {step.tables.map((table) => <div key={`${step.step}-${table.key}`} className="mt-2"><DataTable table={table} /></div>)}
-                    </div>
-                  );
-                })}
-              </div>
-            </details>
-          ) : null}
         </div>
       )}
 
