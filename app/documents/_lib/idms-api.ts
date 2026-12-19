@@ -688,6 +688,17 @@ export const IdmsApi = {
     return { status: res.status, data: parseResponse(storedTreeSchema, res.data, 'the stored chapters') };
   },
 
+  async getExtractionWorkerStatus() {
+    return requestApi<{ status: number; data: PdfExtractionWorkerStatus }>('/documents/extraction-worker/status');
+  },
+
+  async startExtractionWorker() {
+    return requestApi<{ status: number; message?: string; data: PdfExtractionWorkerStatus & { started?: boolean; already_running?: boolean } }>(
+      '/documents/extraction-worker/start',
+      { method: 'POST' },
+    );
+  },
+
   async updateDocumentType(id: number, declaredType: 'curriculum' | 'general' | 'textbook') {
     return requestApi<{ status: number; message: string; data: DocumentItem }>(`/documents/${id}`, {
       method: 'PATCH',
@@ -696,3 +707,14 @@ export const IdmsApi = {
     });
   },
 };
+
+export interface PdfExtractionWorkerStatus {
+  state: 'active' | 'busy' | 'starting' | 'not_detected' | 'inline';
+  running: boolean;
+  waiting: number;
+  reserved: number;
+  queue: string;
+  connection: string;
+  last_beat_at: number | null;
+  can_start: boolean;
+}

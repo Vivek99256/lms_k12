@@ -39,10 +39,14 @@ type Props = {
   originalName: string;
   fileType: string;
   hasAnnotated: boolean;
+  /** True when the sheet already has scored answers, so Marked up can be drawn on demand even without a saved copy. */
+  hasAnswers?: boolean;
   /** Ask for a page. `nonce` lets the same page be asked for twice in a row. */
   jump: { page: number; nonce: number } | null;
   /** Marks typed but not saved, valid ones only. Empty when the screen matches what is saved. */
   edits: PreviewEdit[];
+  /** Optional printed labels from the active paper template (question_no -> "Q.1(A)"). */
+  paperLabels?: Record<number, string> | null;
   /** Changes each time the sheet is (re)loaded from the server, so a freshly saved copy is fetched. */
   version: number;
 };
@@ -56,7 +60,7 @@ const ZOOM_STEP = 25;
 /** How long the marks must sit still before the preview is redrawn. */
 const PREVIEW_DELAY_MS = 600;
 
-export default function SheetPdfPane({ sheetId, originalName, fileType, hasAnnotated, jump, edits, version }: Props) {
+export default function SheetPdfPane({ sheetId, originalName, fileType, hasAnnotated, hasAnswers = false, jump, edits, paperLabels = null, version }: Props) {
   // Until the teacher chooses, show the marked-up copy whenever there is something to show.
   const [choice, setChoice] = useState<'marked' | 'original' | null>(null);
   const [attempt, setAttempt] = useState(0);
@@ -68,16 +72,23 @@ export default function SheetPdfPane({ sheetId, originalName, fileType, hasAnnot
   const shownUrls = useRef<string[]>([]);
 
   const editKey = previewKey(edits);
+  const labelsKey = paperLabels
+    ? Object.entries(paperLabels)
+        .sort(([a], [b]) => Number(a) - Number(b))
+        .map(([k, v]) => `${k}=${v}`)
+        .join('|')
+    : '';
   const hasEdits = edits.length > 0;
-  // A sheet with no saved marked-up copy can still be drawn on demand, once there is a mark to draw.
-  const canMarkUp = hasAnnotated || hasEdits;
+  // A sheet with no saved marked-up copy can still be drawn on demand once it has marks or edits.
+  const canMarkUp = hasAnnotated || hasEdits || hasAnswers;
   const markedUp = (choice ? choice === 'marked' : canMarkUp) && canMarkUp;
-  const source: Source = !markedUp ? 'original' : hasEdits || !hasAnnotated ? 'preview' : 'saved';
+  // Draw via preview when there are unsaved edits, no saved copy yet, or a paper template relabels the PDF.
+  const source: Source = !markedUp ? 'original' : hasEdits || !hasAnnotated || labelsKey !== '' ? 'preview' : 'saved';
   // The marked-up copy is always a PDF; the original is whatever was uploaded.
   const isPdf = markedUp || fileType === 'pdf';
 
   // Anything loaded for an older request is "still loading": derived, so no state is set in the effect.
-  const requestKey = `${sheetId}:${source}:${version}:${source === 'preview' ? editKey : ''}:${attempt}`;
+  const requestKey = `${sheetId}:${source}:${version}:${source === 'preview' ? `${editKey}#${labelsKey}` : ''}:${attempt}`;
   const current = loaded?.key === requestKey ? loaded : null;
   const updating = current === null;
   // Only a PDF drawn the same way is worth showing meanwhile: not the original in place of a marked-up copy.
@@ -91,7 +102,7 @@ export default function SheetPdfPane({ sheetId, originalName, fileType, hasAnnot
     const load = () => {
       const request =
         source === 'preview'
-          ? fetchSheetPreviewUrl(sheetId, edits, controller.signal)
+          ? fetchSheetPreviewUrl(sheetId, edits, controller.signal, paperLabels ?? undefined)
           : fetchSheetFileUrl(sheetId, source === 'saved');
 
       request
@@ -251,14 +262,18 @@ export default function SheetPdfPane({ sheetId, originalName, fileType, hasAnnot
         >
           {source === 'preview' ? (
             <>
-              <span className="font-semibold">Preview of your unsaved marks</span>
+              <span className="font-semibold">
+                {hasEdits ? 'Preview of your unsaved marks' : 'Marked-up copy (drawn on demand)'}
+              </span>
               <span>
                 {updating ? (
                   <span className="inline-flex items-center gap-1">
                     <Loader2 className="size-3 animate-spin" /> Updating…
                   </span>
-                ) : error ? null : (
+                ) : error ? null : hasEdits ? (
                   'Up to date. Save the draft to keep it.'
+                ) : (
+                  'Showing saved marks. Blue = your mark, grey = AI suggestion.'
                 )}
               </span>
             </>

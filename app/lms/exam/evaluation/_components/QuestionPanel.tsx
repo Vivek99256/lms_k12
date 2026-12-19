@@ -22,8 +22,18 @@ import {
   type FeedbackInputs,
   type MarkInputs,
 } from '@/lib/exam-evaluation/review-math';
+import {
+  summarizeItems,
+  type LayoutQuestionItem,
+  type PaperEvaluationLayout,
+} from '@/lib/exam-evaluation/paper-layout';
 
 type Filter = 'all' | 'attention' | 'unreviewed';
+
+export type LayoutOption = {
+  key: string;
+  label: string;
+};
 
 type Props = {
   answers: EvaluationAnswer[];
@@ -33,6 +43,12 @@ type Props = {
   locked: boolean;
   /** The question whose page was last asked for. */
   activeQuestion: number | null;
+  /** Printed paper layout (sections + grouped sub-questions). Null shows the flat list. */
+  paperLayout?: PaperEvaluationLayout | null;
+  /** Available paper templates the teacher can switch between. */
+  layoutOptions?: LayoutOption[];
+  selectedLayoutKey?: string;
+  onLayoutChange?: (key: string) => void;
   onMark: (questionNo: number, value: string) => void;
   onFeedback: (questionNo: number, value: string) => void;
   onAccept: (questionNo: number) => void;
@@ -46,6 +62,10 @@ export default function QuestionPanel({
   feedback,
   locked,
   activeQuestion,
+  paperLayout = null,
+  layoutOptions = [],
+  selectedLayoutKey = '',
+  onLayoutChange,
   onMark,
   onFeedback,
   onAccept,
@@ -53,6 +73,13 @@ export default function QuestionPanel({
   onJump,
 }: Props) {
   const [filter, setFilter] = useState<Filter>('all');
+
+  const matchesFilter = (answer: EvaluationAnswer) => {
+    const empty = (marks[answer.question_no] ?? '').trim() === '';
+    if (filter === 'attention') return answer.needs_attention && empty;
+    if (filter === 'unreviewed') return empty;
+    return true;
+  };
 
   const counts = useMemo(() => {
     const unreviewed = answers.filter((answer) => (marks[answer.question_no] ?? '').trim() === '');
@@ -64,14 +91,20 @@ export default function QuestionPanel({
     };
   }, [answers, marks]);
 
-  const visible = answers.filter((answer) => {
-    const empty = (marks[answer.question_no] ?? '').trim() === '';
+  const visible = answers.filter(matchesFilter);
 
-    if (filter === 'attention') return answer.needs_attention && empty;
-    if (filter === 'unreviewed') return empty;
+  const visibleSections = paperLayout
+    ? paperLayout.sections
+        .map((section) => ({
+          ...section,
+          visibleItems: section.items.filter((item) => matchesFilter(item.answer)),
+        }))
+        .filter((section) => section.visibleItems.length > 0)
+    : [];
 
-    return true;
-  });
+  const visibleUnplaced = paperLayout
+    ? paperLayout.unplaced.filter((item) => matchesFilter(item.answer))
+    : [];
 
   const tabs: Array<{ id: Filter; label: string; count: number }> = [
     { id: 'all', label: 'All', count: counts.all },
@@ -79,25 +112,64 @@ export default function QuestionPanel({
     { id: 'unreviewed', label: 'Not yet marked', count: counts.unreviewed },
   ];
 
+  const renderCard = (answer: EvaluationAnswer, overrideLabel?: string, fullLabel?: string, nested = false) => (
+    <AnswerRow
+      answer={answer}
+      displayLabel={overrideLabel}
+      fullLabel={fullLabel}
+      nested={nested}
+      fromPaperLayout={Boolean(overrideLabel)}
+      mark={marks[answer.question_no] ?? ''}
+      note={feedback[answer.question_no] ?? ''}
+      locked={locked}
+      active={activeQuestion === answer.question_no}
+      onMark={(value) => onMark(answer.question_no, value)}
+      onFeedback={(value) => onFeedback(answer.question_no, value)}
+      onAccept={() => onAccept(answer.question_no)}
+      onRequestReset={() => onRequestReset(answer.question_no)}
+      onJump={() => onJump(answer.question_no, answer.page)}
+    />
+  );
+
   return (
     <section aria-label="Question-wise evaluation" className="flex min-h-0 flex-col">
-      <div className="flex flex-wrap gap-1.5 pb-3" role="tablist" aria-label="Filter questions">
-        {tabs.map((tab) => (
-          <button
-            key={tab.id}
-            type="button"
-            role="tab"
-            aria-selected={filter === tab.id}
-            onClick={() => setFilter(tab.id)}
-            className={`rounded-full border px-3 py-1 text-xs font-semibold transition ${
-              filter === tab.id
-                ? 'border-primary bg-primary text-primary-foreground'
-                : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
-            }`}
-          >
-            {tab.label} <span className="tabular-nums opacity-80">{tab.count}</span>
-          </button>
-        ))}
+      <div className="flex flex-wrap items-center justify-between gap-2 pb-3">
+        <div className="flex flex-wrap gap-1.5" role="tablist" aria-label="Filter questions">
+          {tabs.map((tab) => (
+            <button
+              key={tab.id}
+              type="button"
+              role="tab"
+              aria-selected={filter === tab.id}
+              onClick={() => setFilter(tab.id)}
+              className={`rounded-full border px-3 py-1 text-xs font-semibold transition ${
+                filter === tab.id
+                  ? 'border-primary bg-primary text-primary-foreground'
+                  : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
+              }`}
+            >
+              {tab.label} <span className="tabular-nums opacity-80">{tab.count}</span>
+            </button>
+          ))}
+        </div>
+
+        {layoutOptions.length > 0 && onLayoutChange ? (
+          <label className="flex items-center gap-1.5 text-xs text-slate-500">
+            <span className="whitespace-nowrap">Paper layout</span>
+            <select
+              value={selectedLayoutKey}
+              onChange={(event) => onLayoutChange(event.target.value)}
+              className="h-7 max-w-[230px] rounded-md border border-slate-200 bg-white px-2 text-xs font-medium text-slate-700 focus:border-primary focus:outline-none"
+            >
+              {layoutOptions.map((option) => (
+                <option key={option.key} value={option.key}>
+                  {option.label}
+                </option>
+              ))}
+              <option value="flat">Flat list (paper order)</option>
+            </select>
+          </label>
+        ) : null}
       </div>
 
       {visible.length === 0 ? (
@@ -108,23 +180,93 @@ export default function QuestionPanel({
               ? 'Every question has a mark.'
               : 'There are no questions on this sheet.'}
         </p>
+      ) : paperLayout && (visibleSections.length > 0 || visibleUnplaced.length > 0) ? (
+        <div className="flex flex-col gap-4">
+          {visibleSections.map((section) => {
+            const summary = summarizeItems(section.items, marks);
+
+            return (
+              <div
+                key={section.id}
+                className="rounded-xl border border-slate-200 bg-slate-50/70 p-3 shadow-xs"
+              >
+                <div className="mb-3 flex flex-wrap items-start justify-between gap-2 border-b border-slate-200 pb-2">
+                  <div className="min-w-0">
+                    <h2 className="text-sm font-bold tracking-wide text-slate-900">
+                      {section.title}
+                      {section.subtitle ? (
+                        <span className="ml-2 font-normal tracking-normal text-slate-500">
+                          — {section.subtitle}
+                        </span>
+                      ) : null}
+                    </h2>
+                    {section.optionalLabel ? (
+                      <p className="mt-0.5 inline-flex items-center rounded-full border border-amber-200 bg-amber-50 px-2 py-0.5 text-[11px] font-medium text-amber-800">
+                        {section.optionalLabel}
+                      </p>
+                    ) : null}
+                  </div>
+                  <span className="shrink-0 rounded-full border border-slate-200 bg-white px-2.5 py-0.5 text-xs font-semibold tabular-nums text-slate-700">
+                    {formatMarks(summary.earned)} / {formatMarks(summary.max)} marks
+                  </span>
+                </div>
+
+                {section.isGrouped ? (
+                  <div className="rounded-lg border border-slate-200 bg-white/80 p-3">
+                    <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
+                      <p className="text-sm font-semibold text-slate-900">
+                        {section.groupLabel}
+                        <span className="ml-2 text-xs font-normal text-slate-500">
+                          {section.items.length} sub-question{section.items.length === 1 ? '' : 's'}
+                        </span>
+                      </p>
+                      <span className="text-xs font-medium tabular-nums text-slate-500">
+                        {formatMarks(summary.earned)} / {formatMarks(summary.max)}
+                      </span>
+                    </div>
+                    <ul className="flex flex-col gap-2.5 border-l-2 border-primary/25 pl-3">
+                      {section.visibleItems.map((item: LayoutQuestionItem) => (
+                        <li key={item.answer.question_no}>
+                          {renderCard(item.answer, item.shortLabel, item.displayLabel, true)}
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                ) : (
+                  <ul className="flex flex-col gap-3">
+                    {section.visibleItems.map((item: LayoutQuestionItem) => (
+                      <li key={item.answer.question_no}>
+                        {renderCard(item.answer, item.shortLabel, item.displayLabel, false)}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            );
+          })}
+
+          {visibleUnplaced.length > 0 ? (
+            <div className="rounded-xl border border-dashed border-slate-300 bg-slate-50/70 p-3">
+              <div className="mb-2.5 border-b border-slate-200 pb-2">
+                <h2 className="text-sm font-semibold text-slate-800">Other questions on this paper</h2>
+                <p className="text-xs text-slate-500">
+                  These questions were not matched by a section in the selected template.
+                </p>
+              </div>
+              <ul className="flex flex-col gap-3">
+                {visibleUnplaced.map((item: LayoutQuestionItem) => (
+                  <li key={item.answer.question_no}>
+                    {renderCard(item.answer, item.shortLabel, item.displayLabel, false)}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ) : null}
+        </div>
       ) : (
         <ul className="flex flex-col gap-3">
           {visible.map((answer) => (
-            <li key={answer.question_no}>
-              <AnswerRow
-                answer={answer}
-                mark={marks[answer.question_no] ?? ''}
-                note={feedback[answer.question_no] ?? ''}
-                locked={locked}
-                active={activeQuestion === answer.question_no}
-                onMark={(value) => onMark(answer.question_no, value)}
-                onFeedback={(value) => onFeedback(answer.question_no, value)}
-                onAccept={() => onAccept(answer.question_no)}
-                onRequestReset={() => onRequestReset(answer.question_no)}
-                onJump={() => onJump(answer.question_no, answer.page)}
-              />
-            </li>
+            <li key={answer.question_no}>{renderCard(answer)}</li>
           ))}
         </ul>
       )}
@@ -134,6 +276,10 @@ export default function QuestionPanel({
 
 function AnswerRow({
   answer,
+  displayLabel,
+  fullLabel,
+  nested = false,
+  fromPaperLayout = false,
   mark,
   note,
   locked,
@@ -145,6 +291,10 @@ function AnswerRow({
   onJump,
 }: {
   answer: EvaluationAnswer;
+  displayLabel?: string;
+  fullLabel?: string;
+  nested?: boolean;
+  fromPaperLayout?: boolean;
   mark: string;
   note: string;
   locked: boolean;
@@ -155,7 +305,8 @@ function AnswerRow({
   onRequestReset: () => void;
   onJump: () => void;
 }) {
-  const label = questionLabel(answer);
+  const label = displayLabel || questionLabel(answer);
+  const ariaLabel = fullLabel || label;
   const status = ANSWER_STATUS_STYLES[answer.status] ?? ANSWER_STATUS_STYLES.unattempted;
   const parsed = parseMarkInput(mark, answer.max_marks);
   const hasMark = mark.trim() !== '';
@@ -166,8 +317,8 @@ function AnswerRow({
 
   return (
     <article
-      aria-label={`Question ${label}`}
-      className={`rounded-xl border bg-white p-4 shadow-sm transition ${
+      aria-label={`Question ${ariaLabel}`}
+      className={`rounded-xl border bg-white ${nested ? 'p-3.5' : 'p-4'} shadow-sm transition ${
         waiting ? 'border-amber-300 bg-amber-50/40' : active ? 'border-primary/60' : 'border-slate-200'
       }`}
     >
@@ -175,9 +326,9 @@ function AnswerRow({
       <header className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between sm:gap-3">
         <div className="min-w-0">
           <h3 className="text-sm font-semibold text-slate-900">
-            {/* The number the SHEET printed, so it matches what the teacher sees in the scan. */}
+            {/* Exact printed paper number (or sub-part letter like "(A)" inside Q.1). */}
             {label}
-            {answer.label_from_sheet ? null : (
+            {fromPaperLayout || answer.label_from_sheet ? null : (
               <span
                 className="ml-2 rounded-full border border-slate-200 bg-slate-50 px-1.5 py-0.5 text-[10px] font-medium text-slate-500"
                 title={

@@ -24,6 +24,14 @@ import ConfirmActionDialog from '@/app/lms/exam/_exam-evaluation/ConfirmActionDi
 import StudentPicker from '@/app/lms/exam/_exam-evaluation/StudentPicker';
 import type { BatchDetail, EvaluationSheet, SheetDetail, SheetStatus } from '@/app/lms/exam/_exam-evaluation/types';
 import {
+  fetchPaperContext,
+  fetchTemplateIndex,
+  readSchoolBranding,
+} from '@/app/lms/exam/_question-paper-templates/api';
+import { resolvePaper } from '@/app/lms/exam/_question-paper-templates/resolve';
+import type { PaperContext, QuestionPaperTemplate } from '@/app/lms/exam/_question-paper-templates/types';
+import { buildPaperLayout } from '@/lib/exam-evaluation/paper-layout';
+import {
   confidenceLabel,
   identityBlocker,
   identityIssueMessage,
@@ -171,6 +179,9 @@ function ExamSheetReview({ batchId, sheetId }: { batchId: number; sheetId: numbe
 
   const [jump, setJump] = useState<{ page: number; nonce: number } | null>(null);
   const [activeQuestion, setActiveQuestion] = useState<number | null>(null);
+  const [templates, setTemplates] = useState<QuestionPaperTemplate[]>([]);
+  const [paperContext, setPaperContext] = useState<PaperContext | null>(null);
+  const [selectedLayoutKey, setSelectedLayoutKey] = useState('');
   // Safe to read the address here: this only renders on the client, after RequireStaff has mounted.
   const [backTarget] = useState(() =>
     typeof window === 'undefined' ? FALLBACK_BACK : safeBackTarget(new URLSearchParams(window.location.search).get('back'))
@@ -248,11 +259,98 @@ function ExamSheetReview({ batchId, sheetId }: { batchId: number; sheetId: numbe
   }, [applyDetail, batchId, inFlight, sheetId]);
 
   const answers = useMemo(() => detail?.answers ?? [], [detail]);
+  const paperId = detail?.context?.paper_id ?? null;
+
+  // Load the school's question paper templates and this exam's paper context so
+  // the review screen groups sections and sub-questions identically to the printed PDF.
+  useEffect(() => {
+    if (!paperId) return;
+
+    let cancelled = false;
+    const storageKey = `exam-eval-layout:${paperId}`;
+
+    Promise.all([fetchTemplateIndex(), fetchPaperContext(paperId)])
+      .then(([index, context]) => {
+        if (cancelled) return;
+
+        const all = [...index.templates, ...index.presets];
+        setTemplates(all);
+        setPaperContext(context);
+
+        let saved = '';
+        try {
+          saved = window.localStorage.getItem(storageKey) || '';
+        } catch {
+          saved = '';
+        }
+
+        const keyOf = (t: QuestionPaperTemplate) =>
+          t.is_preset ? `preset:${t.preset_key}` : `template:${t.id}`;
+        const matchesSaved =
+          saved === 'flat' || all.some((t) => keyOf(t) === saved);
+
+        setSelectedLayoutKey(matchesSaved ? saved : all[0] ? keyOf(all[0]) : 'flat');
+      })
+      .catch(() => {
+        // Non-blocking: falls back cleanly to the flat list if templates cannot be loaded.
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [paperId]);
+
+  const handleLayoutChange = useCallback(
+    (nextKey: string) => {
+      setSelectedLayoutKey(nextKey);
+      if (paperId) {
+        try {
+          window.localStorage.setItem(`exam-eval-layout:${paperId}`, nextKey);
+        } catch {
+          // Ignore storage quota / privacy-mode errors.
+        }
+      }
+    },
+    [paperId]
+  );
+
+  const layoutOptions = useMemo(
+    () =>
+      templates.map((t) => ({
+        key: t.is_preset ? `preset:${t.preset_key}` : `template:${t.id}`,
+        label: t.is_preset ? `${t.name} (example)` : t.name,
+      })),
+    [templates]
+  );
+
+  const selectedTemplate = useMemo(
+    () =>
+      selectedLayoutKey === 'flat'
+        ? null
+        : templates.find(
+            (t) => (t.is_preset ? `preset:${t.preset_key}` : `template:${t.id}`) === selectedLayoutKey
+          ) ?? null,
+    [selectedLayoutKey, templates]
+  );
+
+  const paperLayout = useMemo(() => {
+    if (!selectedTemplate || !paperContext || answers.length === 0) return null;
+    try {
+      const resolved = resolvePaper(selectedTemplate.blueprint, paperContext, readSchoolBranding());
+      return buildPaperLayout(resolved, answers);
+    } catch {
+      return null;
+    }
+  }, [answers, paperContext, selectedTemplate]);
+
   const totals = useMemo(() => computeTotals(answers, marks), [answers, marks]);
   // Marks typed since the last save that are valid: what the marked-up preview is redrawn from.
   const livePreviewEdits = useMemo(() => previewEdits(answers, marks), [answers, marks]);
-  // A question as the teacher knows it from the scan (Q.1(B)), by its paper position as the key.
+  // A question as the teacher knows it from the printed paper (e.g. Q.1(A)), else the scan/position.
   const questionName = (questionNo: number) => {
+    const fromLayout = paperLayout?.labelByQuestionNo[questionNo];
+    if (fromLayout) return fromLayout;
+
     const found = answers.find((answer) => answer.question_no === questionNo);
 
     return found ? questionLabel(found) : `Q${questionNo}`;
@@ -589,8 +687,10 @@ function ExamSheetReview({ batchId, sheetId }: { batchId: number; sheetId: numbe
                   originalName={detail.sheet.original_name}
                   fileType={detail.sheet.file_type}
                   hasAnnotated={detail.sheet.has_annotated}
+                  hasAnswers={detail.answers.length > 0}
                   jump={jump}
                   edits={locked ? [] : livePreviewEdits}
+                  paperLabels={paperLayout?.labelByQuestionNo ?? null}
                   version={loadVersion}
                 />
               </div>
@@ -599,7 +699,12 @@ function ExamSheetReview({ batchId, sheetId }: { batchId: number; sheetId: numbe
                 {/* First, and sticky: the total and percentage follow every mark typed, and stay in view while
                     the questions scroll. Solid, so the marks passing under it stay legible. */}
                 <div className="sticky top-0 z-20 -mx-1 bg-slate-50/95 px-1 pb-1 pt-1">
-                  <TotalsBar totals={totals} approved={approved} unsaved={dirty && livePreviewEdits.length > 0} />
+                  <TotalsBar
+                    totals={totals}
+                    approved={approved}
+                    unsaved={dirty && livePreviewEdits.length > 0}
+                    layoutName={paperLayout && selectedTemplate ? selectedTemplate.name : undefined}
+                  />
                 </div>
 
                 <section className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
@@ -667,6 +772,10 @@ function ExamSheetReview({ batchId, sheetId }: { batchId: number; sheetId: numbe
                   feedback={feedback}
                   locked={locked}
                   activeQuestion={activeQuestion}
+                  paperLayout={paperLayout}
+                  layoutOptions={layoutOptions}
+                  selectedLayoutKey={selectedLayoutKey}
+                  onLayoutChange={handleLayoutChange}
                   onMark={setMark}
                   onFeedback={setNote}
                   onAccept={accept}

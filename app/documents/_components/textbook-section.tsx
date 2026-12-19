@@ -13,6 +13,7 @@ import { isTextbookBusy, type TextbookRow } from '@/app/documents/_lib/textbook-
 import { TextbookReviewDialog } from './textbook-review-dialog';
 import { TextbookRowItem } from './textbook-row-item';
 import { TextbookUploadDialog } from './textbook-upload-dialog';
+import { ExtractionWorkerBanner } from './extraction-worker-banner';
 
 /**
  * Textbooks of one stored curriculum. The curriculum status and each textbook status are shown apart, because
@@ -98,6 +99,7 @@ export function TextbookSection({
           {migrationPending && (
             <InlineMessage type="info" text="Textbook extraction is not enabled on the server yet. Uploading is unavailable until it is." />
           )}
+          {busy && <ExtractionWorkerBanner hasQueued={busy} onStarted={() => void load()} />}
           {error && <InlineMessage type="error" text={error} />}
           {rows === null && !error && <Skeleton className="h-16 w-full" />}
           {rows !== null && rows.length === 0 && (
@@ -196,6 +198,7 @@ export function StandaloneTextbookSection({
       </div>
 
       <div className="p-4 space-y-3">
+        <ExtractionWorkerBanner hasQueued={busy} onStarted={() => void load()} />
         {error && <InlineMessage type="error" text={error} />}
         {rows === null && !error && <Skeleton className="h-16 w-full" />}
         {rows !== null && rows.length === 0 && (

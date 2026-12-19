@@ -31,6 +31,7 @@ import {
 import QuestionPaperSheet from './QuestionPaperSheet';
 import TemplateEditor from './TemplateEditor';
 import { splitSectionsByContent } from '@/lib/question-paper/sections';
+import { validateResolvedPaper } from '@/lib/question-paper/validation';
 import { generateQuestionPaperPdf } from './pdf';
 import { formatMarks, resolvePaper } from './resolve';
 import {
@@ -283,8 +284,18 @@ export default function QuestionPaperTemplates() {
     [resolved]
   );
 
+  const validation = useMemo(
+    () => (paperContext && resolved ? validateResolvedPaper(paperContext, resolved) : null),
+    [paperContext, resolved]
+  );
+
   const handleDownloadPdf = async () => {
     if (!draft || !paperContext) return;
+
+    if (validation && !validation.valid) {
+      setSaveError(`Cannot generate question paper PDF: ${validation.errors.join(' ')}`);
+      return;
+    }
 
     setPdfBusy(true);
     setSaveError('');
@@ -536,7 +547,12 @@ export default function QuestionPaperTemplates() {
                 <button
                   type="button"
                   onClick={() => window.print()}
-                  disabled={!resolved}
+                  disabled={!resolved || Boolean(validation && !validation.valid)}
+                  title={
+                    validation && !validation.valid
+                      ? 'Resolve the validation issues below before printing'
+                      : undefined
+                  }
                   className="inline-flex items-center gap-2 rounded-[10px] border border-[#CFD9E6] bg-white px-4 py-2.5 text-[13px] font-semibold text-[#334155] transition hover:border-[#B9C6DC] disabled:opacity-50"
                 >
                   <Printer size={15} />
@@ -546,7 +562,12 @@ export default function QuestionPaperTemplates() {
                 <button
                   type="button"
                   onClick={handleDownloadPdf}
-                  disabled={!resolved || pdfBusy}
+                  disabled={!resolved || pdfBusy || Boolean(validation && !validation.valid)}
+                  title={
+                    validation && !validation.valid
+                      ? 'Resolve the validation issues below before downloading PDF'
+                      : undefined
+                  }
                   className="inline-flex items-center gap-2 rounded-[10px] bg-[#5846EA] px-4 py-2.5 text-[13px] font-semibold text-white transition hover:bg-[#4738CE] disabled:opacity-50"
                 >
                   {pdfBusy ? (
@@ -644,18 +665,43 @@ export default function QuestionPaperTemplates() {
               <>
                 <div className="no-print mb-3 flex flex-wrap items-center gap-x-5 gap-y-1 text-[12px] text-[#5F7087]">
                   <span>
-                    <strong className="text-[#172554]">{resolved.totalQuestions}</strong> questions
-                    placed
+                    <strong className="text-[#172554]">{resolved.totalQuestions}</strong>
+                    {paperContext ? ` / ${paperContext.questions.length}` : ''} questions placed
                   </span>
                   <span>
-                    <strong className="text-[#172554]">{formatMarks(resolved.totalMarks)}</strong>{' '}
-                    total marks
+                    <strong className="text-[#172554]">{formatMarks(resolved.totalPrintedMarks)}</strong>{' '}
+                    printed question marks
                   </span>
+                  {resolved.maxObtainableMarks !== resolved.totalPrintedMarks ? (
+                    <span>
+                      <strong className="text-[#172554]">{formatMarks(resolved.maxObtainableMarks)}</strong>{' '}
+                      max obtainable marks
+                    </span>
+                  ) : null}
                   <span>
                     {resolved.sections.length}{' '}
                     {resolved.sections.length === 1 ? 'section' : 'sections'}
                   </span>
                 </div>
+
+                {validation && !validation.valid ? (
+                  <div
+                    role="alert"
+                    className="no-print mb-3 flex items-start gap-2 rounded-[12px] border border-red-200 bg-red-50 px-4 py-3 text-[12px] leading-5 text-[#B91C1C]"
+                  >
+                    <AlertTriangle size={15} className="mt-0.5 shrink-0" />
+                    <div>
+                      <p className="font-semibold">
+                        This paper cannot be printed or downloaded yet — validation failed:
+                      </p>
+                      <ul className="mt-1 list-disc space-y-0.5 pl-4">
+                        {validation.errors.map((message, index) => (
+                          <li key={index}>{message}</li>
+                        ))}
+                      </ul>
+                    </div>
+                  </div>
+                ) : null}
 
                 {emptySections.length > 0 ? (
                   <div className="no-print mb-3 flex items-start gap-2 rounded-[12px] border border-[#D8E5FF] bg-[#F5F8FF] px-4 py-3 text-[12px] leading-5 text-[#3C4E86]">
