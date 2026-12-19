@@ -72,13 +72,14 @@ function iso(v: string | null): string {
  */
 function aiBaseUrl(sessionBase: string | undefined): string {
   const candidate = (sessionBase || '').trim().replace(/\/$/, '');
-  if (candidate && !candidate.includes('erp.triz.co.in')) return candidate;
+  const env = (process.env.NEXT_PUBLIC_AI_BASE_URL || '').trim().replace(/\/$/, '');
+  const isLocalHost = (url: string) => url.includes('localhost') || url.includes('127.0.0.1');
+  if (candidate && !candidate.includes('erp.triz.co.in') && (!env || !isLocalHost(candidate))) return candidate;
+  if (env && !isLocalHost(env) && !env.includes('erp.triz.co.in')) return env;
   if (process.env.NODE_ENV !== 'production' || process.env.NEXT_PUBLIC_APP_ENV === 'development') {
     const dev = (process.env.NEXT_PUBLIC_API_BASE_URL_DEV || '').trim().replace(/\/$/, '');
     if (dev) return dev;
   }
-  const env = (process.env.NEXT_PUBLIC_AI_BASE_URL || '').trim().replace(/\/$/, '');
-  if (env && !env.includes('localhost') && !env.includes('127.0.0.1') && !env.includes('erp.triz.co.in')) return env;
 
   return 'https://dev.triz.co.in';
 }
