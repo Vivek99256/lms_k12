@@ -113,26 +113,36 @@ function selectQuestions(
       break;
   }
 
-  // "Any two out of three" means three questions are printed, so an optional
-  // group caps the section when no explicit limit was set.
-  const optionalCap = section.optional.enabled ? section.optional.outOf : 0;
-  const cap = source.limit > 0 ? source.limit : optionalCap;
+  // Optional attempt rules control how many questions a student must attempt,
+  // NEVER which stored questions are printed. Only an explicit source.limit
+  // caps placement (and completeness validation flags any omitted questions).
+  const cap = source.limit > 0 ? source.limit : 0;
 
   return cap > 0 ? chosen.slice(0, cap) : chosen;
 }
 
+const round2 = (value: number): number => Math.round(value * 100) / 100;
+
+/** Sum of marks for every question actually printed in the section. */
+function sectionPrintedMarks(questions: PlacedQuestion[]): number {
+  return round2(questions.reduce((sum, placed) => sum + placed.marks, 0));
+}
+
 /**
- * What the section is worth. With an optional group only the questions a
- * student must attempt count, which is what "any 2 of 3, 4 marks each" means
- * on a printed paper.
+ * Maximum obtainable marks in the section. When an explicit optional attempt
+ * rule is enabled ("any 2 of 5"), students can earn at most the highest
+ * `attempt` question marks in that section.
  */
 function sectionMarks(section: BlueprintSection, questions: PlacedQuestion[]): number {
-  const countable =
-    section.optional.enabled && section.optional.attempt > 0
-      ? questions.slice(0, Math.min(section.optional.attempt, questions.length))
-      : questions;
+  if (section.optional.enabled && section.optional.attempt > 0) {
+    const sorted = [...questions]
+      .map((placed) => placed.marks)
+      .sort((a, b) => b - a);
+    const take = Math.min(section.optional.attempt, sorted.length);
+    return round2(sorted.slice(0, take).reduce((sum, mark) => sum + mark, 0));
+  }
 
-  return countable.reduce((sum, placed) => sum + placed.marks, 0);
+  return sectionPrintedMarks(questions);
 }
 
 function resolveMetaFields(fields: MetaField[], values: Record<string, string>): MetaField[] {
@@ -185,10 +195,13 @@ export function resolvePaper(
   });
 
   const placedCount = placements.reduce((sum, entry) => sum + entry.questions.length, 0);
-  const totalMarks = placements.reduce(
-    (sum, entry) => sum + sectionMarks(entry.section, entry.questions),
-    0
+  const totalPrintedMarks = round2(
+    placements.reduce((sum, entry) => sum + sectionPrintedMarks(entry.questions), 0)
   );
+  const maxObtainableMarks = round2(
+    placements.reduce((sum, entry) => sum + sectionMarks(entry.section, entry.questions), 0)
+  );
+  const totalMarks = maxObtainableMarks;
 
   // --- Pass 2: resolve every string against the live data ----------------
   // Offline papers carry a time allowance without setting the online timer
@@ -211,13 +224,15 @@ export function resolvePaper(
     time_allowed: paper.time_allowed ? String(paper.time_allowed) : '',
     // Marks come from the questions the template actually laid out; the
     // paper's own stored total only stands in when nothing was placed.
-    total_marks: formatMarks(placedCount > 0 ? totalMarks : Number(paper.total_marks) || 0),
+    total_marks: formatMarks(placedCount > 0 ? maxObtainableMarks : Number(paper.total_marks) || 0),
+    printed_marks: formatMarks(placedCount > 0 ? totalPrintedMarks : Number(paper.total_marks) || 0),
     total_questions: String(placedCount > 0 ? placedCount : paper.total_ques || 0),
     section_title: '',
     section_marks: '',
   };
 
   const sections: ResolvedSection[] = placements.map(({ section, questions: placed, groupLabel }) => {
+    const printedMarks = sectionPrintedMarks(placed);
     const marks = sectionMarks(section, placed);
     const scoped: Record<string, string> = {
       ...values,
@@ -246,6 +261,7 @@ export function resolvePaper(
       optionalLabel,
       questions: placed,
       marks,
+      printedMarks,
     };
   });
 
@@ -272,6 +288,8 @@ export function resolvePaper(
       text: fillPlaceholders(blueprint.footer.text, values),
     },
     totalMarks,
+    totalPrintedMarks,
+    maxObtainableMarks,
     totalQuestions: placedCount,
     unplaced: questions.filter((question) => !taken.has(question.id)),
   };

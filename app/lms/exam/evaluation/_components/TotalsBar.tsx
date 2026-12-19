@@ -18,9 +18,11 @@ type Props = {
   approved: boolean;
   /** The marks on screen differ from what is saved: the figures are a live preview of the save. */
   unsaved?: boolean;
+  /** Name of the active question paper template providing section/sub-question labels. */
+  layoutName?: string;
 };
 
-export default function TotalsBar({ totals, approved, unsaved = false }: Props) {
+export default function TotalsBar({ totals, approved, unsaved = false, layoutName }: Props) {
   const changed = totals.teacherTotal !== totals.aiTotal;
 
   return (
@@ -54,7 +56,11 @@ export default function TotalsBar({ totals, approved, unsaved = false }: Props) 
         <span>
           <strong className="tabular-nums text-slate-800">{totals.unreviewedCount}</strong> still on the AI suggestion
         </span>
-        {totals.unlabelledCount > 0 ? (
+        {layoutName ? (
+          <span className="text-slate-500">
+            Grouped as printed paper: <strong className="font-medium text-slate-700">{layoutName}</strong>
+          </span>
+        ) : totals.unlabelledCount > 0 ? (
           <span className="text-slate-500">
             {totals.unlabelledCount === 1 ? '1 question’s number is' : `${totals.unlabelledCount} question numbers are`} inferred
             from the paper layout: the numbers on the sheet weren’t read

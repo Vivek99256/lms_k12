@@ -16,6 +16,7 @@
 import { createRoot } from 'react-dom/client';
 import QuestionPaperSheet from './QuestionPaperSheet';
 import { PAGE_SIZES_MM, PX_PER_MM, computePageCuts, marginToMm } from '@/lib/question-paper/pagination';
+import { validateResolvedPaper } from '@/lib/question-paper/validation';
 import {
   extractImageSrcs,
   isInlineableUrl,
@@ -224,12 +225,19 @@ export async function generateQuestionPaperPdf({
   // question or option HTML. html2canvas can only read back a canvas whose
   // pixels all came from somewhere this page may read, so a remote image left
   // remote is a blank gap in the PDF -- or an export that throws outright.
-  const resolved = await inlinePaperImages(
-    resolvePaper(blueprint, context, {
-      ...branding,
-      logoUrl: branding.logoUrl ? await fetchAsDataUri(branding.logoUrl) : null,
-    })
-  );
+  const rawResolved = resolvePaper(blueprint, context, {
+    ...branding,
+    logoUrl: branding.logoUrl ? await fetchAsDataUri(branding.logoUrl) : null,
+  });
+
+  // Mandatory completeness check: never export a PDF missing stored questions,
+  // duplicating questions, mismatching marks, or violating explicit optional rules.
+  const validation = validateResolvedPaper(context, rawResolved);
+  if (!validation.valid) {
+    throw new Error(`Cannot generate question paper PDF: ${validation.errors.join(' ')}`);
+  }
+
+  const resolved = await inlinePaperImages(rawResolved);
 
   const host = document.createElement('div');
   host.setAttribute('aria-hidden', 'true');

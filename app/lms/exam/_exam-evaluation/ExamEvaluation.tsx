@@ -36,6 +36,7 @@ import { useRouter } from 'next/navigation';
 import { sheetsAwaitingIdentity } from '@/lib/exam-evaluation/identity';
 import { canReprocess, describeBulkResult, eligibleSummary, rerunTitle, stalledMessage } from '@/lib/exam-evaluation/recovery';
 import ConfirmActionDialog from './ConfirmActionDialog';
+import EvaluationWorkerBanner from './EvaluationWorkerBanner';
 import IdentityReviewPanel from './IdentityReviewPanel';
 import { BATCH_STATUS_STYLES, SHEET_STATUS_LABELS, SHEET_STATUS_STYLES } from './status-styles';
 import {
@@ -548,6 +549,15 @@ export default function ExamEvaluation() {
         </button>
       </div>
 
+      <EvaluationWorkerBanner
+        hasQueued={pendingCount > 0}
+        onStarted={() => {
+          if (selectedId !== null) {
+            void loadDetail(selectedId, true);
+          }
+        }}
+      />
+
       {error ? (
         <div className="flex items-start justify-between gap-3 rounded-[14px] border border-red-200 bg-red-50 px-4 py-3 text-[13px] text-[#B91C1C]">
           <span>{error}</span>
@@ -637,6 +647,7 @@ export default function ExamEvaluation() {
           {creating ? (
             <NewEvaluationPanel
               papers={filteredPapers}
+              allPapersCount={papers.length}
               papersLoading={papersLoading}
               search={paperSearch}
               onSearch={setPaperSearch}
@@ -981,6 +992,7 @@ function SheetTable({
 
 function NewEvaluationPanel({
   papers,
+  allPapersCount,
   papersLoading,
   search,
   onSearch,
@@ -996,6 +1008,7 @@ function NewEvaluationPanel({
   onCreate,
 }: {
   papers: ExamPaperOption[];
+  allPapersCount: number;
   papersLoading: boolean;
   search: string;
   onSearch: (value: string) => void;
@@ -1046,12 +1059,21 @@ function NewEvaluationPanel({
             disabled={papersLoading}
             className="h-10 rounded-[10px] border border-[#E4E9F2] bg-white px-3 text-[13px] text-[#172554] disabled:bg-[#F8FAFC]"
           >
-            <option value="">{papersLoading ? 'Loading exams…' : 'Select an exam'}</option>
+            <option value="">
+              {papersLoading
+                ? 'Loading exams…'
+                : papers.length === 0
+                  ? allPapersCount === 0
+                    ? 'No online/offline exams found for your subjects this year'
+                    : 'No exams match this search'
+                  : 'Select an exam'}
+            </option>
             {papers.map((paper) => (
               <option key={paper.id} value={paper.id}>
                 {paper.paperName}
                 {paper.standardName ? ` — ${paper.standardName}` : ''}
                 {paper.subjectName ? ` · ${paper.subjectName}` : ''}
+                {paper.examType ? ` · ${paper.examType}` : ''}
               </option>
             ))}
           </select>
