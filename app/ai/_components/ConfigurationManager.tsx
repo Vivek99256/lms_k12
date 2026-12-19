@@ -27,13 +27,16 @@
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import Link from 'next/link';
 import {
   AlertCircle,
   AlertTriangle,
   ArrowDown,
   ArrowUp,
+  ArrowUpRight,
   Check,
   Cpu,
+  ExternalLink,
   Loader2,
   Pencil,
   Plus,
@@ -51,6 +54,7 @@ import {
   fetchAiCompatibility,
   fetchAiConfigurationOptions,
   fetchAiConfigurations,
+  fetchAiModels,
   reorderAiConfigurations,
   retireAiConfiguration,
   updateAiConfiguration,
@@ -60,8 +64,39 @@ import {
   type AiConfigurationOptions,
   type AiConfigurationRow,
   type AiCredentialStatus,
+  type AiModelOption,
   type AiModuleCompatibility,
 } from '@/lib/intelligence/ai-configuration';
+import { triggerKgModelSync } from '@/lib/intelligence/model-intelligence';
+import { ModelKnowledgeGraphCard } from './ModelKnowledgeGraphCard';
+
+/** Official public API-key console URLs used only when the backend omits `provider.docs`. */
+const PROVIDER_KEY_CONSOLE_URLS: Record<string, string> = {
+  openai: 'https://platform.openai.com/api-keys',
+  gemini: 'https://aistudio.google.com/apikey',
+  google: 'https://aistudio.google.com/apikey',
+  anthropic: 'https://console.anthropic.com/settings/keys',
+  claude: 'https://console.anthropic.com/settings/keys',
+  deepseek: 'https://platform.deepseek.com/api_keys',
+  mistral: 'https://console.mistral.ai/api-keys',
+  groq: 'https://console.groq.com/keys',
+  openrouter: 'https://openrouter.ai/keys',
+  xai: 'https://console.x.ai',
+  cohere: 'https://dashboard.cohere.com/api-keys',
+};
+
+function resolveProviderKeyUrl(providerKey: string | undefined, docs: string | null | undefined): string | null {
+  if (docs && /^https?:\/\//i.test(docs)) return docs;
+  if (!providerKey) return null;
+  return PROVIDER_KEY_CONSOLE_URLS[providerKey.trim().toLowerCase()] ?? null;
+}
+
+function formatCatalogueCostHint(model: AiModelOption | undefined): string | null {
+  if (!model) return null;
+  if (model.input_cost_per_1k === null && model.output_cost_per_1k === null) return null;
+  const fmt = (v: number | null) => (v === null ? '—' : `$${v.toFixed(6).replace(/0+$/, '').replace(/\.$/, '')}`);
+  return `${fmt(model.input_cost_per_1k)}/${fmt(model.output_cost_per_1k)} per 1K`;
+}
 
 interface FormState {
   /** The row being edited, or null when adding. */
@@ -98,6 +133,7 @@ function ordinal(n: number): string {
 export function ConfigurationManager() {
   const [options, setOptions] = useState<AiConfigurationOptions | null>(null);
   const [index, setIndex] = useState<AiConfigurationIndex | null>(null);
+  const [catalogueByProvider, setCatalogueByProvider] = useState<Record<string, AiModelOption[]>>({});
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -106,6 +142,7 @@ export function ConfigurationManager() {
   const [formError, setFormError] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string[]>>({});
   const [notice, setNotice] = useState<string | null>(null);
+  const [kgSyncTrigger, setKgSyncTrigger] = useState(0);
 
   // What the backend says can serve the module picked in the form, best first.
   const [compat, setCompat] = useState<AiModuleCompatibility | null>(null);
@@ -123,15 +160,43 @@ export function ConfigurationManager() {
   useEffect(() => {
     let cancelled = false;
 
-    // Both in flight together: the form is useless without the options and the table is useless
-    // without the rows, so there is nothing to show until both land.
-    Promise.all([fetchAiConfigurationOptions(), fetchAiConfigurations()])
-      .then(([nextOptions, nextIndex]) => {
+    // Load options, saved configurations, and the live Model Management catalogue together
+    // so both screens always display the exact same models.
+    Promise.all([
+      fetchAiConfigurationOptions(),
+      fetchAiConfigurations(),
+      fetchAiModels().catch(() => null),
+    ])
+      .then(([nextOptions, nextIndex, nextModels]) => {
         if (cancelled) return;
         setOptions(nextOptions);
         setIndex(nextIndex);
+        setCatalogueByProvider(nextModels?.models ?? {});
         setError(null);
         setLoading(false);
+
+        if (!prefillApplied.current && typeof window !== 'undefined') {
+          const params = new URLSearchParams(window.location.search);
+          const qModule = params.get('module')?.trim() ?? '';
+          const qProvider = params.get('provider')?.trim() ?? '';
+          const qModel = params.get('model')?.trim() ?? '';
+          if (qModule || qProvider || qModel) {
+            prefillApplied.current = true;
+            const matchedModule = qModule && nextOptions.modules.some((m) => m.key === qModule)
+              ? qModule
+              : nextOptions.modules[0]?.key ?? '';
+            if (qProvider || qModel) {
+              pendingPrefill.current = { provider: qProvider, model: qModel };
+            }
+            setForm({
+              ...EMPTY_FORM,
+              ai_module: matchedModule,
+              provider: qProvider,
+              model: qModel,
+            });
+            if (matchedModule) setCompatLoading(true);
+          }
+        }
       })
       .catch((cause: unknown) => {
         if (cancelled) return;
@@ -157,6 +222,9 @@ export function ConfigurationManager() {
   // arriving late must not overwrite a later one, hence the token.
   const compatRequest = useRef(0);
 
+  const prefillApplied = useRef(false);
+  const pendingPrefill = useRef<{ provider: string; model: string } | null>(null);
+
   useEffect(() => {
     if (!formModule) return;
 
@@ -169,6 +237,19 @@ export function ConfigurationManager() {
         setCompat(result);
         setCompatError(null);
         setCompatLoading(false);
+        const pending = pendingPrefill.current;
+        if (pending) {
+          pendingPrefill.current = null;
+          setForm((current) =>
+            current
+              ? {
+                  ...current,
+                  provider: pending.provider || current.provider,
+                  model: pending.model || current.model,
+                }
+              : current,
+          );
+        }
       })
       .catch((cause: unknown) => {
         if (cancelled || mine !== compatRequest.current) return;
@@ -272,6 +353,7 @@ export function ConfigurationManager() {
 
       closeForm();
       load();
+      void triggerKgModelSync({ scope: 'providers' }).then(() => setKgSyncTrigger((n) => n + 1));
     } catch (cause) {
       if (cause instanceof AiConfigurationError) {
         setFormError(cause.message);
@@ -300,6 +382,7 @@ export function ConfigurationManager() {
       await retireAiConfiguration(row.id);
       setNotice('Configuration retired.');
       load();
+      void triggerKgModelSync({ scope: 'providers' }).then(() => setKgSyncTrigger((n) => n + 1));
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'The request failed.');
     }
@@ -320,6 +403,7 @@ export function ConfigurationManager() {
       );
       setNotice(`${row.provider_label} key for ${row.module_label}: ${result.credential.label}.`);
       load();
+      void triggerKgModelSync({ scope: 'providers' }).then(() => setKgSyncTrigger((n) => n + 1));
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'The request failed.');
     }
@@ -345,6 +429,7 @@ export function ConfigurationManager() {
       setIndex((current) => (current ? { ...current, ...result } : current));
       setHighlight(row.ai_module);
       setNotice(`Provider order saved for ${row.module_label}.`);
+      void triggerKgModelSync({ scope: 'providers' }).then(() => setKgSyncTrigger((n) => n + 1));
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'The request failed.');
     }
@@ -432,6 +517,7 @@ export function ConfigurationManager() {
           compatLoading={compatLoading}
           compatError={compatError}
           provider={selectedCompat}
+          catalogueModels={form.provider ? (catalogueByProvider[form.provider] ?? []) : []}
           saving={saving}
           error={formError}
           fieldErrors={fieldErrors}
@@ -450,6 +536,13 @@ export function ConfigurationManager() {
         onMove={move}
       />
       <ResolvedModules rows={index?.resolved ?? []} highlight={highlight} />
+      <div className="mt-6">
+        <ModelKnowledgeGraphCard
+          scope="providers"
+          syncTrigger={kgSyncTrigger}
+          title="AI Providers & Knowledge Graph connection (Neo4j)"
+        />
+      </div>
     </section>
   );
 }
@@ -467,6 +560,7 @@ function ConfigurationForm({
   compatLoading,
   compatError,
   provider,
+  catalogueModels,
   saving,
   error,
   fieldErrors,
@@ -481,6 +575,7 @@ function ConfigurationForm({
   compatLoading: boolean;
   compatError: string | null;
   provider: AiCompatibleProvider | null;
+  catalogueModels: AiModelOption[];
   saving: boolean;
   error: string | null;
   fieldErrors: Record<string, string[]>;
@@ -493,7 +588,30 @@ function ConfigurationForm({
   const isEdit = form.id !== null;
 
   const models = provider?.models ?? [];
+  const compatIds = new Set(models.map((m) => m.model_id.trim().toLowerCase()));
+  const catalogueById = new Map(catalogueModels.map((m) => [m.model_id.trim().toLowerCase(), m]));
+  // Rank backend-confirmed compatible models first, then other compatible models (cost ascending when known).
+  const recommendedModels = models
+    .filter((m) => m.compatible)
+    .slice()
+    .sort((a, b) => {
+      if (a.verified !== b.verified) return a.verified ? -1 : 1;
+      const costA = catalogueById.get(a.model_id.trim().toLowerCase())?.input_cost_per_1k ?? Number.MAX_SAFE_INTEGER;
+      const costB = catalogueById.get(b.model_id.trim().toLowerCase())?.input_cost_per_1k ?? Number.MAX_SAFE_INTEGER;
+      return costA - costB;
+    });
+  // Keep Model Management strictly in sync: any selectable model added in `/ai/models` for
+  // this provider also appears here even if compatibility hasn't refreshed it yet.
+  const syncedCatalogueExtras = catalogueModels.filter(
+    (m) => m.status === 1 && !compatIds.has(m.model_id.trim().toLowerCase()),
+  );
   const chosenModel = models.find((m) => m.model_id === form.model) ?? null;
+  const chosenCatalogue = form.model ? (catalogueById.get(form.model.trim().toLowerCase()) ?? null) : null;
+  const apiKeyConsoleUrl = resolveProviderKeyUrl(provider?.provider ?? form.provider, provider?.docs);
+  const priorityProviders = (compat?.providers ?? [])
+    .filter((p) => p.selectable)
+    .slice()
+    .sort((a, b) => (a.rank ?? Number.MAX_SAFE_INTEGER) - (b.rank ?? Number.MAX_SAFE_INTEGER));
 
   return (
     <form onSubmit={onSubmit} className="mt-4 rounded-xl border border-border bg-card p-5 shadow-sm">
@@ -613,12 +731,62 @@ function ConfigurationForm({
             className={selectClass}
           >
             <option value="">{form.provider ? 'Provider default (recommended flagship model)' : 'Select a provider first'}</option>
-            {models.map((m) => (
-              <option key={m.id} value={m.model_id} disabled={!m.compatible}>
-                {m.label} ({m.model_id}){m.compatible ? (m.verified ? ' — confirmed by provider' : '') : ' — does not fit'}
-              </option>
-            ))}
+            {recommendedModels.length > 0 && (
+              <optgroup label="Recommended & compatible (priority order)">
+                {recommendedModels.map((m, idx) => {
+                  const cat = catalogueById.get(m.model_id.trim().toLowerCase());
+                  const costHint = formatCatalogueCostHint(cat);
+                  return (
+                    <option key={m.id} value={m.model_id}>
+                      #{idx + 1} {m.label} ({m.model_id}){m.verified ? ' · Confirmed' : ''}{costHint ? ` · ${costHint}` : ''}
+                    </option>
+                  );
+                })}
+              </optgroup>
+            )}
+            {syncedCatalogueExtras.length > 0 && (
+              <optgroup label="Synced from Model Management catalogue">
+                {syncedCatalogueExtras.map((m) => {
+                  const costHint = formatCatalogueCostHint(m);
+                  return (
+                    <option key={`cat-${m.id}`} value={m.model_id}>
+                      {m.label} ({m.model_id}){costHint ? ` · ${costHint}` : ''}
+                    </option>
+                  );
+                })}
+              </optgroup>
+            )}
+            {models.some((m) => !m.compatible) && (
+              <optgroup label="Does not fit this module">
+                {models
+                  .filter((m) => !m.compatible)
+                  .map((m) => (
+                    <option key={m.id} value={m.model_id} disabled>
+                      {m.label} ({m.model_id}) — does not fit
+                    </option>
+                  ))}
+              </optgroup>
+            )}
           </select>
+          <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2 text-[11px] text-muted-foreground">
+            <span>Synced with Model Management ({recommendedModels.length + syncedCatalogueExtras.length} selectable for this provider).</span>
+            <Link href="/ai/models" className="inline-flex items-center gap-0.5 font-medium text-[#0D6EFD] hover:underline">
+              Manage models <ArrowUpRight className="size-3" />
+            </Link>
+          </div>
+          {chosenCatalogue && !chosenModel && (
+            <div className="mt-2 rounded-lg border border-border/80 bg-muted/30 p-3 text-xs">
+              <p className="font-semibold text-foreground">
+                {chosenCatalogue.label}{' '}
+                <span className="font-mono text-[11px] font-normal text-muted-foreground">({chosenCatalogue.model_id})</span>
+              </p>
+              <p className="mt-0.5 text-[11px] text-muted-foreground">
+                Synced from Model Management catalogue
+                {formatCatalogueCostHint(chosenCatalogue) ? ` · ${formatCatalogueCostHint(chosenCatalogue)}` : ''}
+                {chosenCatalogue.max_output_tokens ? ` · max ${chosenCatalogue.max_output_tokens.toLocaleString()} output tokens` : ''}
+              </p>
+            </div>
+          )}
           {chosenModel ? (
             <div className="mt-3 rounded-lg border border-border/80 bg-muted/30 p-3.5 text-xs space-y-2.5">
               <div className="flex flex-wrap items-center justify-between gap-1.5 pb-2 border-b border-border/60">
@@ -702,13 +870,57 @@ function ConfigurationForm({
                 ))}
             </ul>
           )}
-          {provider && provider.capable && models.length === 0 && (
+          {provider && provider.capable && models.length === 0 && syncedCatalogueExtras.length === 0 && (
             <p className="mt-1.5 text-xs text-muted-foreground">
               No models in the catalogue for this provider. Add one in Model Management, or leave this
               blank to use the provider default.
             </p>
           )}
         </Field>
+
+        {priorityProviders.length > 0 && (
+          <div className="rounded-lg border border-indigo-200/70 bg-indigo-50/40 p-3 text-xs sm:col-span-2 dark:border-indigo-900/50 dark:bg-indigo-950/20">
+            <p className="font-semibold text-indigo-900 dark:text-indigo-300">
+              Suggested provider priority for {selectedModule?.label ?? 'this module'}
+            </p>
+            <div className="mt-2 flex flex-wrap gap-1.5">
+              {priorityProviders.slice(0, 5).map((p, idx) => {
+                const selected = form.provider === p.provider;
+                const keyUrl = resolveProviderKeyUrl(p.provider, p.docs);
+                return (
+                  <div
+                    key={p.provider}
+                    className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] ${
+                      selected
+                        ? 'border-[#0D6EFD] bg-[#0D6EFD] text-white'
+                        : 'border-border bg-card text-foreground'
+                    }`}
+                  >
+                    <button
+                      type="button"
+                      onClick={() => setForm({ ...form, provider: p.provider, model: '' })}
+                      className="font-medium"
+                    >
+                      #{p.rank ?? idx + 1} {p.label}
+                      {p.ready ? ' · Ready' : ' · Needs key'}
+                    </button>
+                    {!p.ready && keyUrl && (
+                      <a
+                        href={keyUrl}
+                        target="_blank"
+                        rel="noreferrer"
+                        title={`Get ${p.label} API key`}
+                        className={`inline-flex items-center hover:underline ${selected ? 'text-white/90' : 'text-[#0D6EFD]'}`}
+                      >
+                        <ExternalLink className="size-3" />
+                      </a>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
 
         {options.priority_supported ? (
           <Field label="Priority (1 = tried first)" error={fieldErrors.priority}>
@@ -745,14 +957,20 @@ function ConfigurationForm({
             placeholder={isEdit ? '••••••••' : 'Paste the provider API key'}
             className={inputClass}
           />
-          {provider?.docs && (
-            <p className="mt-1.5 text-xs text-muted-foreground">
-              The provider checks the key when you save.{' '}
-              <a href={provider.docs} target="_blank" rel="noreferrer" className="text-[#0D6EFD] hover:underline">
-                Get a key
+          <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
+            <span>The provider verifies the key automatically when you save.</span>
+            {apiKeyConsoleUrl && (
+              <a
+                href={apiKeyConsoleUrl}
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex items-center gap-1 rounded-full border border-[#0D6EFD]/30 bg-[#0D6EFD]/5 px-2.5 py-0.5 font-semibold text-[#0D6EFD] hover:bg-[#0D6EFD]/10"
+              >
+                Get {provider?.label ?? 'provider'} API key
+                <ExternalLink className="size-3" />
               </a>
-            </p>
-          )}
+            )}
+          </div>
         </Field>
 
         <Field label="Account email (optional)" error={fieldErrors.account_email}>

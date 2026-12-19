@@ -34,6 +34,7 @@ export async function proxyAiModelIntelligence({
 
   const headers: Record<string, string> = {
     Accept: 'application/json',
+    ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
   };
 
   // Forward the caller's bearer token so Laravel derives the tenant from it.
@@ -44,21 +45,39 @@ export async function proxyAiModelIntelligence({
     if (institute) headers['X-MCP-Institute-Id'] = institute;
   }
 
-  const response = await fetch(`${baseUrl}/api/ai${path}`, {
-    method,
-    cache: 'no-store',
-    headers,
-    ...(body ? { body: JSON.stringify(body) } : {}),
-  });
+  let response: Response;
+  try {
+    response = await fetch(`${baseUrl}/api/ai${path}`, {
+      method,
+      cache: 'no-store',
+      headers,
+      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+      signal: AbortSignal.timeout(30_000),
+    });
+  } catch (err) {
+    return NextResponse.json(
+      {
+        error: err instanceof Error ? err.message : 'Unable to reach the AI model intelligence backend.',
+        code: 'AI_UPSTREAM_UNREACHABLE',
+      },
+      { status: 502 },
+    );
+  }
 
   const text = await response.text();
   let payload: unknown;
   try {
     payload = text.trim() ? JSON.parse(text) : null;
   } catch {
+    const isMissingRoute = response.status === 404 || response.status === 405 || response.status === 501;
     return NextResponse.json(
-      { error: 'The AI model intelligence API returned a non-JSON response.', code: 'AI_NON_JSON' },
-      { status: 502 }
+      {
+        error: isMissingRoute
+          ? `Backend endpoint /api/ai${path} is not deployed yet on the connected server.`
+          : 'The AI model intelligence API returned a non-JSON response.',
+        code: isMissingRoute ? 'AI_ENDPOINT_NOT_DEPLOYED' : 'AI_NON_JSON',
+      },
+      { status: isMissingRoute ? 404 : 502 }
     );
   }
 

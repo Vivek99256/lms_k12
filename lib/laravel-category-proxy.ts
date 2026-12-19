@@ -26,6 +26,36 @@ function getDefaultBaseUrl() {
   return developmentBaseUrl || productionBaseUrl;
 }
 
+function isLocalBaseUrl(value: string) {
+  return value.includes('localhost') || value.includes('127.0.0.1');
+}
+
+function getRemoteFallbackBaseUrl() {
+  const candidates = [
+    (process.env.NEXT_PUBLIC_API_BASE_URL_PROD || '').trim().replace(/\/$/, ''),
+    (process.env.NEXT_PUBLIC_AI_BASE_URL || '').trim().replace(/\/$/, ''),
+  ];
+  for (const candidate of candidates) {
+    if (candidate && !isLocalBaseUrl(candidate)) {
+      return resolveBackendBaseUrl(candidate, '');
+    }
+  }
+  return '';
+}
+
+function buildUpstreamUrl(baseUrl: string, laravelPath: string, request: NextRequest, subInstituteId: string, userId: string, userProfileName: string, forwardParams: string[]) {
+  const url = new URL(`${baseUrl}${laravelPath}`);
+  url.searchParams.set('sub_institute_id', subInstituteId);
+  url.searchParams.set('user_id', userId);
+  if (userProfileName) url.searchParams.set('user_profile_name', userProfileName);
+
+  for (const name of forwardParams) {
+    const value = request.nextUrl.searchParams.get(name)?.trim();
+    if (value) url.searchParams.set(name, value);
+  }
+  return url;
+}
+
 function readHeader(request: NextRequest, name: string) {
   return request.headers.get(name)?.trim() || '';
 }
@@ -69,15 +99,7 @@ export async function proxyCategoryRequest(
     return jsonError('Session context is missing. Please reselect the institute and sign in again.', 400);
   }
 
-  const url = new URL(`${baseUrl}${laravelPath}`);
-  url.searchParams.set('sub_institute_id', subInstituteId);
-  url.searchParams.set('user_id', userId);
-  if (userProfileName) url.searchParams.set('user_profile_name', userProfileName);
-
-  for (const name of forwardParams) {
-    const value = request.nextUrl.searchParams.get(name)?.trim();
-    if (value) url.searchParams.set(name, value);
-  }
+  const url = buildUpstreamUrl(baseUrl, laravelPath, request, subInstituteId, userId, userProfileName, forwardParams);
 
   try {
     const headers = new Headers({
@@ -89,12 +111,33 @@ export async function proxyCategoryRequest(
     const cookieHeader = request.headers.get('cookie');
     if (cookieHeader) headers.set('Cookie', cookieHeader);
 
-    const response = await fetch(url.toString(), {
-      method: 'GET',
-      headers,
-      cache: 'no-store',
-      redirect: 'manual',
-    });
+    let response: Response;
+    try {
+      response = await fetch(url.toString(), {
+        method: 'GET',
+        headers,
+        cache: 'no-store',
+        redirect: 'manual',
+      });
+    } catch (localErr) {
+      const fallbackBase = process.env.NODE_ENV !== 'production' && isLocalBaseUrl(baseUrl)
+        ? getRemoteFallbackBaseUrl()
+        : '';
+      if (!fallbackBase) throw localErr;
+
+      const remoteHeaders = new Headers({
+        Accept: 'application/json',
+        'X-Requested-With': 'XMLHttpRequest',
+      });
+      if (token) remoteHeaders.set('Authorization', `Bearer ${token}`);
+      const fallbackUrl = buildUpstreamUrl(fallbackBase, laravelPath, request, subInstituteId, userId, userProfileName, forwardParams);
+      response = await fetch(fallbackUrl.toString(), {
+        method: 'GET',
+        headers: remoteHeaders,
+        cache: 'no-store',
+        redirect: 'manual',
+      });
+    }
 
     const contentType = response.headers.get('content-type') || '';
     const text = await response.text();
