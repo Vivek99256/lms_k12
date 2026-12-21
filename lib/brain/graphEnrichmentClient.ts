@@ -24,6 +24,21 @@ export async function listQuarantine(tenantId: string, token?: string): Promise<
   return json.data ?? [];
 }
 
+/** One quarantined entity's full detail — the "show" half of the list above. */
+export async function getQuarantineItem(
+  tenantId: string,
+  quarantineId: string,
+  token?: string,
+): Promise<unknown> {
+  const res = await fetch(
+    `${getBaseUrl()}/api/v1/graph/${encodeURIComponent(tenantId)}/quarantine/${encodeURIComponent(quarantineId)}`,
+    { headers: token ? { Authorization: `Bearer ${token}` } : {} },
+  );
+  if (!res.ok) throw new Error(`Failed to load quarantine record: ${res.status}`);
+  const json = await res.json();
+  return json.data ?? json;
+}
+
 export async function approveQuarantine(
   tenantId: string,
   quarantineId: string,
