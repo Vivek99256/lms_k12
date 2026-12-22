@@ -23,7 +23,7 @@ import { readModuleWorkspaceSession } from '@/lib/module-ai/module-ai-stack';
 
 import { SectionCard } from '../../_components/console-ui';
 import { AutomationManageActions } from './AutomationManageActions';
-import { AutomationSuggestion, createActivateAndRun, runExistingRequirement } from '@/lib/intelligence/auto-create-automation';
+import { type AutomationSuggestion, createActivateAndRun, isAutomationSuggestion, runExistingRequirement } from '@/lib/intelligence/auto-create-automation';
 import { AdvicePanel, ExistingAgentsPanel } from './ModuleUnderstanding';
 import { useAutomationModules } from './useAutomationModules';
 import { Notice } from '../../orchestration/_components/ui';
@@ -216,7 +216,7 @@ export function ModuleAutomationWizard({ preselect, menu, cards }: { preselect?:
         });
       } catch (e) {
         // The module already has something for this: ask the person, do not build a second agent set.
-        if (e instanceof AutomationSuggestion) { setSuggestion(e); setProposal(null); setAutoSteps([]); return; }
+        if (isAutomationSuggestion(e)) { setSuggestion(e); setProposal(null); setAutoSteps([]); return; }
         setAutoFailed(true);
         throw e;
       }
@@ -247,7 +247,7 @@ export function ModuleAutomationWizard({ preselect, menu, cards }: { preselect?:
   return (
     <SectionCard title="Create automation for a module" description="Pick a module, describe the manual work in your own words, and press one button. We build the agents, test them safely and run them on your data. Anything that would change your data waits for your approval first.">
       <div className="space-y-4">
-        <SimpleSteps module={!!module} ready={!!module && instruction.trim().length >= 10} running={busy === 'auto'} finished={!!completedNotice || started === 'completed' || proposal?.status === 'active'} />
+        <SimpleSteps module={!!module || !!completedNotice} ready={!!completedNotice || (!!module && instruction.trim().length >= 10)} running={busy === 'auto'} finished={!!completedNotice || started === 'completed' || proposal?.status === 'active'} />
         <div className="grid gap-3 md:grid-cols-[16rem_1fr]">
           <label className="text-xs font-medium text-foreground">
             Step 1 · Which module?

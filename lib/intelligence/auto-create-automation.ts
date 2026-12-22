@@ -32,6 +32,11 @@ export class AutomationSuggestion extends Error {
   }
 }
 
+/** By name, not instanceof: it keeps working when the module is duplicated or hot-reloaded by the bundler. */
+export function isAutomationSuggestion(e: unknown): e is AutomationSuggestion {
+  return typeof e === 'object' && e !== null && (e as { name?: string }).name === 'AutomationSuggestion' && 'match' in e;
+}
+
 export async function createActivateAndRun(
   context: IntelligenceContext,
   input: { module: string; instruction: string; /** Add the requirement to this existing automation instead of building a new one. */ extendOf?: string },
@@ -45,9 +50,8 @@ export async function createActivateAndRun(
     say('Checking what this module already has…');
     const m = await matchModuleAutomation(context, { module: input.module, instruction });
     if (m.kind === 'covered' || m.kind === 'extend') throw new AutomationSuggestion(m, input.module, instruction);
-    if (m.kind === 'other_agent') {
-      throw new Error(`This module already has built-in automation that covers this request, so nothing new was created: ${(m.reused_agents ?? []).map((a) => a.name).join(', ')}.`);
-    }
+    // 'other_agent' (a built-in agent of the module has similar words) never stops creation: a new automation is built and tested
+    // on the module's real tables. Only the same requirement of an existing generated automation is reused (covered / extend above).
     if (m.kind === 'blocked') throw new Error((m.notes ?? []).join(' ') || 'This module has no data an automation could work on.');
   }
 
