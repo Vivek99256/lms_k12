@@ -9,7 +9,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { Skeleton } from '@/components/ui/skeleton';
 import { Spinner } from '@/components/ui/spinner';
 import { toast } from '@/components/result/toast';
-import { ApiError, IdmsApi } from '@/app/documents/_lib/idms-api';
+import { ApiError, IdmsApi, type TextbookIntelligenceRun, type TextbookIntelligenceScope, type TextbookRegeneration } from '@/app/documents/_lib/idms-api';
 import type { TextbookApprovalPlan } from '@/app/documents/_lib/textbook-schemas';
 import {
   approveValidated,
@@ -34,6 +34,12 @@ import {
   type TextbookStage,
 } from '@/app/documents/_lib/textbook-helpers';
 import { SummaryCounts } from './textbook-coverage';
+import type { NewConceptFields } from './textbook-add-concept';
+import type { NewTopicFields } from './textbook-add-topic';
+import { TextbookCompletenessPanel } from './textbook-completeness-panel';
+import { IntelligenceActionsContext } from './textbook-intelligence-actions';
+import { TextbookIntelligenceScopes } from './textbook-intelligence-scopes';
+import { TextbookRegenerationPanel } from './textbook-regeneration-panel';
 import { TextbookReviewChapter } from './textbook-review-chapter';
 
 function effectiveStage(review: TextbookReview, dirty: boolean): TextbookStage {
@@ -72,7 +78,7 @@ export function TextbookReviewDialog({
   const [draft, setDraft] = useState<DraftChapter[]>([]);
   const [editingChapters, setEditingChapters] = useState<Record<string, boolean>>({});
   const [loading, setLoading] = useState(true);
-  const [busy, setBusy] = useState<'save' | 'approve' | 'map' | null>(null);
+  const [busy, setBusy] = useState<'save' | 'approve' | 'map' | 'generate' | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [chapterErrors, setChapterErrors] = useState<Record<string, string[]>>({});
   const [approvalPlan, setApprovalPlan] = useState<{
@@ -117,12 +123,58 @@ export function TextbookReviewDialog({
     void load(false);
   }, [load]);
 
+  const [run, setRun] = useState<TextbookIntelligenceRun | null>(null);
+  // The comparison from a regeneration that is waiting for a decision; nothing in it has been applied.
+  const [regen, setRegen] = useState<TextbookRegeneration | null>(null);
+  useEffect(() => {
+    let stop = false;
+    IdmsApi.getTextbookRegeneration(textbookId)
+      .then((p) => {
+        if (!stop) setRegen(p);
+      })
+      .catch(() => undefined);
+    return () => {
+      stop = true;
+    };
+  }, [textbookId]);
+  const [runFinished, setRunFinished] = useState(0);
+  const runActive = run?.status === 'queued' || run?.status === 'running';
+  useEffect(() => {
+    // The first look tells whether a run (started by extraction or earlier) is already going; then follow it while it is active.
+    let stop = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const tick = async () => {
+      try {
+        const next = await IdmsApi.getTextbookIntelligenceRun(textbookId);
+        if (stop) return;
+        setRun((prev) => {
+          if ((prev?.status === 'queued' || prev?.status === 'running') && next.status !== 'queued' && next.status !== 'running') setRunFinished((n) => n + 1);
+          return next.status === 'none' ? prev : next;
+        });
+        if (next.status === 'queued' || next.status === 'running') timer = setTimeout(() => void tick(), 3000);
+      } catch {
+        if (!stop) timer = setTimeout(() => void tick(), 8000);
+      }
+    };
+    void tick();
+    return () => {
+      stop = true;
+      if (timer) clearTimeout(timer);
+    };
+  }, [textbookId, runActive]);
+
   const edits = useMemo(() => (review ? buildReviewEdits(review.chapters, draft) : { chapters: [] }), [review, draft]);
   const dirtyChapterKeys = useMemo(() => new Set(edits.chapters.map((c) => c.key)), [edits]);
   const unmapped = useMemo(() => unmappedChapters(draft), [draft]);
   const badNames = useMemo(() => emptyNameKeys(draft), [draft]);
   const approval = useMemo(() => countApproved(draft), [draft]);
   const dirty = hasEdits(edits);
+  useEffect(() => {
+    // A finished run wrote suggestions beside the review; show them unless the reviewer has unsaved edits (those are never overwritten).
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- reload after the background run
+    if (runFinished > 0 && !dirty) void load(true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only a finished run reloads
+  }, [runFinished]);
   const targetMissing = Boolean(review?.standalone && (!review.target.standard_id || !review.target.subject_id || !review.target.syear));
   const blocked = badNames.size > 0 || targetMissing;
   const singleChapterNeedsMapping = Boolean(
@@ -154,6 +206,122 @@ export function TextbookReviewDialog({
       toast.error('Target not updated', message);
     } finally {
       setBusy(null);
+    }
+  }
+
+  async function addConcept(chapterKey: string, topicKey: string, fields: NewConceptFields): Promise<boolean> {
+    setBusy('generate');
+    try {
+      const res = await IdmsApi.addTextbookConcept(textbookId, {
+        chapter_key: chapterKey,
+        topic_key: topicKey,
+        name: fields.name,
+        description: fields.description || undefined,
+        definition: fields.definition || undefined,
+        evidence: fields.evidence || undefined,
+      });
+      setReview(res.data);
+      setDraft(res.data.chapters);
+      syncEditingDefaults(res.data.chapters, true);
+      toast.success('Concept added', 'Review its details, add the Concept Intelligence items it needs, then approve it.');
+      return true;
+    } catch (e) {
+      toast.error('Concept not added', e instanceof Error ? e.message : 'The concept could not be added.');
+      return false;
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  async function addTopic(chapterKey: string, fields: NewTopicFields): Promise<boolean> {
+    setBusy('generate');
+    try {
+      const res = await IdmsApi.addTextbookTopic(textbookId, {
+        chapter_key: chapterKey,
+        name: fields.name,
+        page: fields.page ? Number(fields.page) : undefined,
+        evidence: fields.evidence || undefined,
+      });
+      setReview(res.data);
+      setDraft(res.data.chapters);
+      syncEditingDefaults(res.data.chapters, true);
+      toast.success('Topic added', 'Add its concepts, then approve it.');
+      return true;
+    } catch (e) {
+      toast.error('Topic not added', e instanceof Error ? e.message : 'The topic could not be added.');
+      return false;
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  async function confirmSuggested(scope: TextbookIntelligenceScope) {
+    setBusy('generate');
+    try {
+      const res = await IdmsApi.confirmTextbookIntelligence(textbookId, scope);
+      setReview(res.data);
+      setDraft(res.data.chapters);
+      syncEditingDefaults(res.data.chapters, true);
+      toast.success('Suggested items confirmed', 'Nothing is stored until you approve and store.');
+    } catch (e) {
+      toast.error('Not confirmed', e instanceof Error ? e.message : 'The suggested items could not be confirmed.');
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  async function regenerate(scope: TextbookIntelligenceScope) {
+    setBusy('generate');
+    try {
+      const res = await IdmsApi.regenerateTextbookIntelligence(textbookId, scope);
+      setRegen(res.proposal);
+      if (res.with_changes > 0) {
+        toast.success('Comparison ready', `${res.added_items} new item(s) in ${res.with_changes} of ${res.checked} concept(s). Nothing was applied.`);
+      } else {
+        toast.success('Nothing new found', `${res.checked} concept(s) checked. Every existing item was kept.`);
+      }
+    } catch (e) {
+      toast.error('Not regenerated', e instanceof Error ? e.message : 'The comparison could not be prepared. Nothing was changed.');
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  async function acceptRegeneration(accept: { concept_key: string; section?: string; ref?: string }[]) {
+    setBusy('generate');
+    try {
+      const res = await IdmsApi.acceptTextbookRegeneration(textbookId, accept);
+      setReview(res.review);
+      setDraft(res.review.chapters);
+      syncEditingDefaults(res.review.chapters, true);
+      setRegen(await IdmsApi.getTextbookRegeneration(textbookId));
+      onChanged();
+      toast.success('Items accepted', `${res.accepted} item(s) need your review before they can be approved and stored.`);
+    } catch (e) {
+      toast.error('Not accepted', e instanceof Error ? e.message : 'The items could not be accepted. Nothing was changed.');
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  async function discardRegeneration(conceptKeys?: string[]) {
+    setBusy('generate');
+    try {
+      setRegen(await IdmsApi.discardTextbookRegeneration(textbookId, conceptKeys));
+    } catch (e) {
+      toast.error('Not discarded', e instanceof Error ? e.message : 'The comparison could not be discarded.');
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  async function generateMissing(scope: TextbookIntelligenceScope & { retryFailed?: boolean }) {
+    if (!review) return;
+    try {
+      // Queued and batched on the server: the review stays usable while it runs and this screen follows its progress.
+      setRun(await IdmsApi.startTextbookIntelligenceRun(textbookId, scope));
+    } catch (e) {
+      toast.error('Generation not started', e instanceof Error ? e.message : 'The suggestions could not be generated. You can enter the missing items by hand.');
     }
   }
 
@@ -248,10 +416,6 @@ export function TextbookReviewDialog({
 
   async function applyApproval() {
     if (!approvalPlan) return;
-    if (singleChapterNeedsMapping) {
-      setError('Choose the Course Master destination chapter for this single-chapter PDF before storing it.');
-      return;
-    }
     setBusy('approve');
     try {
       const res = await IdmsApi.approveTextbook(textbookId, {
@@ -373,8 +537,39 @@ export function TextbookReviewDialog({
               <InlineMessage
                 type="info"
                 text={singleChapterNeedsMapping
-                  ? `Choose the Course Master destination for ${unmapped.join(', ')} before storing this single-chapter PDF.`
+                  ? (review.chapter_options.length > 0
+                    ? `${unmapped.join(', ')} is not mapped to a Course Master chapter. Choose one, or store it under its own chapter and map it later.`
+                    : `The curriculum has no chapters yet, so ${unmapped.join(', ')} will be stored under its own chapter, created from the detected title. You can map it to a Course Master chapter later.`)
                   : `Not mapped to a curriculum chapter yet: ${unmapped.join(', ')}. They can still be stored under their own chapter and mapped later.`}
+              />
+            )}
+            {review.completeness && !approvalPlan && (
+              <TextbookCompletenessPanel
+                completeness={review.completeness}
+                busy={busy === 'generate' || runActive}
+                disabledReason={dirty ? 'Save your edits first so the suggestions are written for the saved review.' : busy !== null ? 'Another action is running.' : null}
+                onGenerate={(scope) => void generateMissing(scope)}
+                onConfirm={(scope) => void confirmSuggested(scope)}
+                run={run}
+                onRetryFailed={() => void generateMissing({ retryFailed: true })}
+              />
+            )}
+            {review.completeness && !approvalPlan && (
+              <TextbookIntelligenceScopes
+                chapters={draft}
+                busy={busy === 'generate' || runActive}
+                disabledReason={dirty ? 'Save your edits first so the comparison uses the saved review.' : busy !== null ? 'Another action is running.' : null}
+                onGenerate={(scope) => void generateMissing(scope)}
+                onRegenerate={(scope) => void regenerate(scope)}
+              />
+            )}
+            {regen && regen.concepts.length > 0 && !approvalPlan && (
+              <TextbookRegenerationPanel
+                proposal={regen}
+                busy={busy === 'generate' || runActive}
+                disabledReason={dirty ? 'Save your edits first, then accept items.' : busy !== null ? 'Another action is running.' : null}
+                onAccept={(accept) => void acceptRegeneration(accept)}
+                onDiscard={(keys) => void discardRegeneration(keys)}
               />
             )}
             {approvalPlan && (
@@ -388,6 +583,23 @@ export function TextbookReviewDialog({
                 <p className="text-slate-700">
                   Topics: {approvalPlan.data.summary.add_topics} to add, {approvalPlan.data.summary.adopt_topics} legacy textbook records to reuse, {approvalPlan.data.summary.update_topics} to update, {approvalPlan.data.summary.hide_topics} to hide, {approvalPlan.data.summary.unchanged_topics} unchanged. Concepts: {approvalPlan.data.summary.add_concepts} to add, {approvalPlan.data.summary.adopt_concepts} legacy textbook records to reuse, {approvalPlan.data.summary.update_concepts} to update, {approvalPlan.data.summary.hide_concepts} to hide, {approvalPlan.data.summary.unchanged_concepts} unchanged.
                 </p>
+                {approvalPlan.data.intelligence_pending.length > 0 && (
+                  <div className="rounded border border-sky-200 bg-sky-50 px-3 py-2 text-sm text-slate-800">
+                    <p className="font-medium">
+                      Stored now with {approvalPlan.data.intelligence_pending.length} concept{approvalPlan.data.intelligence_pending.length === 1 ? '' : 's'} still missing some Concept Intelligence sections.
+                    </p>
+                    <p className="mt-1 text-slate-600">
+                      Only confirmed items are stored. The pending sections stay visible and can be generated and confirmed later; nothing here blocks storing.
+                    </p>
+                    <ul className="mt-1 max-h-32 list-disc space-y-0.5 overflow-y-auto pl-5 text-xs">
+                      {approvalPlan.data.intelligence_pending.slice(0, 12).map((row) => (
+                        <li key={`${row.chapter}:${row.topic}:${row.concept}`}>
+                          {row.concept} ({row.populated}/{row.total}): pending {row.pending.slice(0, 5).map((p) => p.label).join(', ')}{row.pending.length > 5 ? `, and ${row.pending.length - 5} more` : ''}
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
                 {approvalPlanApprovedCount(approvalPlan.data) === 0 && (
                   <p className="rounded bg-amber-100 px-3 py-2 text-sm font-medium text-amber-900" role="alert">
                     No approved topics or concepts are included in this proposal. Cancel, approve the extracted items you want, then review the proposal again.
@@ -439,6 +651,14 @@ export function TextbookReviewDialog({
                 </div>
               </section>
             )}
+            <IntelligenceActionsContext.Provider
+              value={{
+                generate: (conceptKey) => void generateMissing({ conceptKeys: [conceptKey] }),
+                regenerate: (conceptKey) => void regenerate({ conceptKeys: [conceptKey] }),
+                busy: busy === 'generate' || runActive,
+                disabledReason: dirty ? 'Save your edits first.' : busy !== null ? 'Another action is running.' : null,
+              }}
+            >
             <div className="space-y-2">
               {draft.map((ch) => (
                 <TextbookReviewChapter
@@ -465,10 +685,14 @@ export function TextbookReviewDialog({
                   onMoveConceptOrder={(ok, ck, dir) => { setApprovalPlan(null); setDraft((d) => reorderConcept(d, ch.key, ok, ck, dir)); }}
                   onTopic={(tk, p) => { setApprovalPlan(null); setDraft((d) => patchTopic(d, ch.key, tk, p)); }}
                   onSubtopic={(tk, sk, p) => { setApprovalPlan(null); setDraft((d) => patchSubtopic(d, ch.key, tk, sk, p)); }}
+                  onAddConcept={(topicKey, fields) => addConcept(ch.key, topicKey, fields)}
+                  onAddTopic={(fields) => addTopic(ch.key, fields)}
+                  addDisabledReason={dirty ? 'Save your edits first.' : busy !== null ? 'Another action is running.' : null}
                   onConcept={(ck, p) => { setApprovalPlan(null); setDraft((d) => patchConcept(d, ch.key, ck, p)); }}
                 />
               ))}
             </div>
+            </IntelligenceActionsContext.Provider>
           </div>
         )}
 
@@ -482,7 +706,7 @@ export function TextbookReviewDialog({
                 <Button variant="outline" disabled={busy !== null} onClick={() => setApprovalPlan(null)}>
                   Cancel proposed changes
                 </Button>
-                <Button disabled={busy !== null || singleChapterNeedsMapping} onClick={() => void applyApproval()}>
+                <Button disabled={busy !== null} onClick={() => void applyApproval()}>
                   {busy === 'approve' ? <Spinner size="sm" /> : null} Apply proposed changes
                 </Button>
               </>
@@ -511,9 +735,12 @@ export function TextbookReviewDialog({
                 >
                   Approve all validated items
                 </Button>
-                <Button disabled={blocked || busy !== null} onClick={() => void approve(false)}>
-                  {busy === 'approve' ? <Spinner size="sm" /> : null} Approve and store
-                </Button>
+                {/* Nothing left to store: hidden until a new approved change (an edit or confirmed intelligence) exists. */}
+                {(review.textbook_status !== 'stored' || dirty) && (
+                  <Button disabled={blocked || busy !== null} onClick={() => void approve(false)}>
+                    {busy === 'approve' ? <Spinner size="sm" /> : null} Approve and store
+                  </Button>
+                )}
               </>
             )}
           </div>

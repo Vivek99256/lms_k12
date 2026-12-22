@@ -185,12 +185,15 @@ export function TextbookUploadDialog({
           </div>
           {curriculum && mode === 'chapter' && (
             <label className="block text-xs font-medium text-slate-700">
-              Curriculum chapter
+              Curriculum chapter (optional)
               <select className="mt-1 w-full rounded border border-slate-300 bg-white px-2 py-2 text-sm" value={chapterId} onChange={(event) => setChapterId(event.target.value)} disabled={uploading}>
-                <option value="">Choose the chapter this PDF contains</option>
+                <option value="">Detect the chapter from the PDF (review before storing)</option>
                 {chapters.map((chapter) => <option key={chapter.id} value={chapter.id}>{chapter.name}</option>)}
               </select>
-              {chapters.length === 0 && <span className="mt-1 block text-amber-800">Store curriculum chapters before selecting a chapter PDF.</span>}
+              <span className="mt-1 block text-slate-600">
+                {chapters.length === 0 ? 'No chapter exists for this standard and subject yet. ' : ''}
+                Without a chosen chapter the title is read from the PDF. You can correct it in review, and a chapter is created only after you approve and store it (an existing chapter with the same title is reused).
+              </span>
             </label>
           )}
           {!curriculum && mode === 'chapter' && (
@@ -266,7 +269,7 @@ export function TextbookUploadDialog({
           <Button variant="outline" onClick={onClose} disabled={uploading}>
             Cancel
           </Button>
-          <Button onClick={() => void upload()} disabled={files.length === 0 || uploading || (Boolean(curriculum) && mode === 'chapter' && !chapterId)}>
+          <Button onClick={() => void upload()} disabled={files.length === 0 || uploading}>
             {uploading ? <Spinner size="sm" /> : <Upload className="size-4" />}
             {mode === 'chapter' ? 'Upload chapter PDF' : files.length > 1 ? `Upload ${files.length} textbooks` : 'Upload textbook'}
           </Button>
