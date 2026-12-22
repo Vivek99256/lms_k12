@@ -46,7 +46,7 @@ export async function createActivateAndRun(
     const m = await matchModuleAutomation(context, { module: input.module, instruction });
     if (m.kind === 'covered' || m.kind === 'extend') throw new AutomationSuggestion(m, input.module, instruction);
     if (m.kind === 'other_agent') {
-      throw new Error(`This module already has built-in automation that covers this request, so nothing new was created: ${(m.reused_agents ?? []).map((a) => a.name).join(', ')}.`);
+      throw new Error(`Nothing new was needed: this module already has ready-made agents that do this work (${(m.reused_agents ?? []).map((a) => a.name).join(', ')}). Open this module's AI Stack → Automations and press Run on them. To build something different, describe work they do not already do.`);
     }
     if (m.kind === 'blocked') throw new Error((m.notes ?? []).join(' ') || 'This module has no data an automation could work on.');
   }
