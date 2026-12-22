@@ -247,7 +247,7 @@ export function ModuleAutomationWizard({ preselect, menu, cards }: { preselect?:
   return (
     <SectionCard title="Create automation for a module" description="Pick a module, describe the manual work in your own words, and press one button. We build the agents, test them safely and run them on your data. Anything that would change your data waits for your approval first.">
       <div className="space-y-4">
-        <SimpleSteps module={!!module} ready={!!module && instruction.trim().length >= 10} running={busy === 'auto'} finished={!!completedNotice || started === 'completed' || proposal?.status === 'active'} />
+        <SimpleSteps module={!!module || !!completedNotice} ready={!!completedNotice || (!!module && instruction.trim().length >= 10)} running={busy === 'auto'} finished={!!completedNotice || started === 'completed' || proposal?.status === 'active'} />
         <div className="grid gap-3 md:grid-cols-[16rem_1fr]">
           <label className="text-xs font-medium text-foreground">
             Step 1 · Which module?
