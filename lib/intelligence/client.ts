@@ -1330,10 +1330,14 @@ export type BlueprintAgent = {
 export type ValidationCheck = { check: string; passed: boolean; detail: string };
 export type SandboxScenario = { scenario: string; passed: boolean; detail: string };
 export type ModuleAutomationProposal = {
-  id: string; module: string; status: 'proposed' | 'rejected' | 'tested' | 'approved' | 'active';
+  id: string; module: string; status: 'proposed' | 'rejected' | 'tested' | 'approved' | 'active' | 'paused' | 'superseded';
+  /** Set when this proposal is an edited version of another one; activating it replaces that one. */
+  supersedes?: string; revision?: number;
   created_at: string;
   blueprint: {
     mode: 'generate' | 'reuse_existing' | 'blocked'; instruction: string; notes: string[]; agents: BlueprintAgent[];
+    /** Every requirement this automation serves (absent on an automation with a single one). The last is the newest. */
+    jobs?: Array<{ job_id: string; job_title?: string; instruction: string }>;
     reused_agents: Array<{ agent_key: string; name: string; covers: string[]; status: string }>;
     output_target: { table: string } | null;
   };
@@ -1365,12 +1369,58 @@ export type ModuleAdvice = {
 };
 /** How the module works today and what an automation could do. Reads and describes only; nothing is stored. */
 export const adviseModuleAutomation = (c: IntelligenceContext, body: { module: string }) => post<ModuleAdvice>(c, "/autonomous-dev/module-automation/advise", body);
-export const analyzeModuleForAutomation = (c: IntelligenceContext, body: { module: string; instruction: string }) =>
+/** What a module already has for a requirement: nothing (new), the same work (covered), other work in an automation that can take this too (extend), or a built-in agent. */
+export type ModuleAutomationMatch = {
+  kind: 'new' | 'covered' | 'extend' | 'other_agent' | 'blocked';
+  note?: string;
+  notes?: string[];
+  reused_agents?: Array<{ agent_key: string; name: string; covers: string[] }>;
+  automation?: { id: string; status: string };
+  /** covered: the requirement of that automation which already does this. */
+  job?: { id: string; title: string; instruction: string };
+  /** extend: what the automation already does, and the tables both share. */
+  jobs?: Array<{ id: string; title: string; instruction: string }>;
+  shared_tables?: string[];
+};
+export const matchModuleAutomation = (c: IntelligenceContext, body: { module: string; instruction: string }) => post<ModuleAutomationMatch>(c, "/autonomous-dev/module-automation/match", body);
+export const analyzeModuleForAutomation = (c: IntelligenceContext, body: { module: string; instruction: string; extend_of?: string }) =>
   post<ModuleAutomationProposal>(c, "/autonomous-dev/module-automation/analyze", body);
 export const testModuleAutomation = (c: IntelligenceContext, id: string) => post<ModuleAutomationProposal>(c, `/autonomous-dev/module-automation/${encodeURIComponent(id)}/test`, {});
 export const approveModuleAutomation = (c: IntelligenceContext, id: string) => post<ModuleAutomationProposal>(c, `/autonomous-dev/module-automation/${encodeURIComponent(id)}/approve`, {});
 export const activateModuleAutomation = (c: IntelligenceContext, id: string) => post<ModuleAutomationProposal>(c, `/autonomous-dev/module-automation/${encodeURIComponent(id)}/activate`, {});
-export const startModuleAutomation = (c: IntelligenceContext, id: string) => post<{ run: Record<string, unknown> }>(c, `/autonomous-dev/module-automation/${encodeURIComponent(id)}/start`, {});
+/** Start one run. `job` picks which requirement of the automation runs (the first when omitted). */
+export const startModuleAutomation = (c: IntelligenceContext, id: string, job?: string) => post<{ run: Record<string, unknown> }>(c, `/autonomous-dev/module-automation/${encodeURIComponent(id)}/start`, job ? { job } : {});
+/** Edit: proposes a NEW version of the automation from a changed requirement. The running version is untouched until the new one is tested, approved and activated. */
+export const reviseModuleAutomation = (c: IntelligenceContext, id: string, body: { instruction: string; job?: string }) => post<ModuleAutomationProposal>(c, `/autonomous-dev/module-automation/${encodeURIComponent(id)}/revise`, body);
+/** Pause: the agents stay registered but nothing can run. Reversible with resume. */
+export const pauseModuleAutomation = (c: IntelligenceContext, id: string) => post<ModuleAutomationProposal>(c, `/autonomous-dev/module-automation/${encodeURIComponent(id)}/pause`, {});
+export const resumeModuleAutomation = (c: IntelligenceContext, id: string) => post<ModuleAutomationProposal>(c, `/autonomous-dev/module-automation/${encodeURIComponent(id)}/resume`, {});
+/** Delete: an active automation must be paused first. Records it already wrote are not touched. */
+export const deleteModuleAutomation = (c: IntelligenceContext, id: string) => deleteDev<{ id: string; deleted: boolean; agents_removed: number }>(c, `/autonomous-dev/module-automation/${encodeURIComponent(id)}`);
+
+/** What a module's automation is doing: latest run, analysis of the real data, the draft waiting for approval, and the run log. Read only. */
+export type ModuleAutomationLatest = {
+  module: string;
+  automation: null | {
+    proposal: string | null; status: string; instruction: string; changes_data: boolean;
+    jobs: Array<{ id: string; title: string; instruction: string; changes_data: boolean }>;
+    agents: Array<{ name: string; role: string; tools: string[] }>;
+    conditions: Array<{ table: string; text: string }>;
+    preview: Array<{ table: string; conditions: string; table_rows: number; matched: number; sample: Array<Record<string, unknown>> }>;
+  };
+  last_run: null | {
+    status: string; summary: string; at: string; run_reference: string | null;
+    job?: { id: string; title: string };
+    stages: Array<{ step: number; agent_name: string; status: string; summary?: string; duration_ms?: number | null }>;
+    approval: null | { agent?: string; payload_fingerprint?: string; preview?: { title?: string; summary?: string } | null };
+    draft: null | {
+      title: string; summary: string;
+      analysis?: Array<{ table: string; conditions: string; matched: number; table_rows: number; focus_column: string | null; breakdown: Record<string, number>; missing_values: Record<string, number> }>;
+    };
+  };
+  run_log: Array<{ run_reference: string; job?: string; status: string; summary: string; at: string; stages_done: number; stages_total: number; matched: number }>;
+};
+export const getModuleAutomationLatest = (c: IntelligenceContext, module: string) => get<ModuleAutomationLatest>(c, "/autonomous-dev/module-automation/latest", { module });
 export const listModuleAutomationProposals = (c: IntelligenceContext) => get<ModuleAutomationProposal[]>(c, "/autonomous-dev/module-automation/proposals");
 export const getModuleAutomationProposal = (c: IntelligenceContext, id: string) => get<ModuleAutomationProposal>(c, `/autonomous-dev/module-automation/${encodeURIComponent(id)}`);
 /** Approve exactly the draft a generated automation prepared; the waiting run then continues from its checkpoint. */
