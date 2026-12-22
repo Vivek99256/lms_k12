@@ -32,6 +32,11 @@ export class AutomationSuggestion extends Error {
   }
 }
 
+/** By name, not instanceof: it keeps working when the module is duplicated or hot-reloaded by the bundler. */
+export function isAutomationSuggestion(e: unknown): e is AutomationSuggestion {
+  return typeof e === 'object' && e !== null && (e as { name?: string }).name === 'AutomationSuggestion' && 'match' in e;
+}
+
 export async function createActivateAndRun(
   context: IntelligenceContext,
   input: { module: string; instruction: string; /** Add the requirement to this existing automation instead of building a new one. */ extendOf?: string },

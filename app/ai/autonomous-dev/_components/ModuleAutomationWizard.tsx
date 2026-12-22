@@ -23,7 +23,7 @@ import { readModuleWorkspaceSession } from '@/lib/module-ai/module-ai-stack';
 
 import { SectionCard } from '../../_components/console-ui';
 import { AutomationManageActions } from './AutomationManageActions';
-import { AutomationSuggestion, createActivateAndRun, runExistingRequirement } from '@/lib/intelligence/auto-create-automation';
+import { type AutomationSuggestion, createActivateAndRun, isAutomationSuggestion, runExistingRequirement } from '@/lib/intelligence/auto-create-automation';
 import { AdvicePanel, ExistingAgentsPanel } from './ModuleUnderstanding';
 import { useAutomationModules } from './useAutomationModules';
 import { Notice } from '../../orchestration/_components/ui';
@@ -216,7 +216,7 @@ export function ModuleAutomationWizard({ preselect, menu, cards }: { preselect?:
         });
       } catch (e) {
         // The module already has something for this: ask the person, do not build a second agent set.
-        if (e instanceof AutomationSuggestion) { setSuggestion(e); setProposal(null); setAutoSteps([]); return; }
+        if (isAutomationSuggestion(e)) { setSuggestion(e); setProposal(null); setAutoSteps([]); return; }
         setAutoFailed(true);
         throw e;
       }
