@@ -44,8 +44,14 @@ import { Card, cellText, ErrorState, HeroHeader, humaniseKey, LoadingState, Pill
  * and runs again — independently — before any cross-product token is minted.
  */
 
-/** Keys shown as the record's own identity/status line; everything else renders generically. */
-const KNOWN_KEYS = ['id', 'quarantine_id', 'uuid', 'entity_label', 'label', 'name', 'entity_type', 'status', 'reason', 'created_at'];
+/** Keys shown as the record's own identity/status line; everything else renders generically.
+ *  `candidates` and `provenance` are listed here too — not to hide them, but because
+ *  confidenceOf()/sourceOf() below render them as their own labeled pills instead of letting
+ *  them fall into the generic extras dump. */
+const KNOWN_KEYS = [
+  'id', 'quarantine_id', 'uuid', 'entity_label', 'label', 'name', 'entity_type', 'status', 'reason',
+  'created_at', 'candidates', 'provenance',
+];
 
 function fieldOf(record: unknown, ...keys: string[]): string {
   if (!record || typeof record !== 'object') return '';
@@ -59,6 +65,43 @@ function fieldOf(record: unknown, ...keys: string[]): string {
 
 function idOf(record: unknown): string {
   return fieldOf(record, 'id', 'quarantine_id', 'uuid');
+}
+
+/**
+ * `candidates` and `provenance` are DB JSON columns read through the plain query builder
+ * (QuarantineRepository has no Eloquent casts), so they arrive here as JSON-encoded text, not
+ * already-parsed values — same reason cellText() in primitives.tsx unwraps JSON-shaped strings.
+ */
+function parseJsonField(value: unknown): unknown {
+  if (typeof value !== 'string') return value;
+  try {
+    return JSON.parse(value);
+  } catch {
+    return value;
+  }
+}
+
+/** The best entity-resolution match's score (EntityResolver's `candidates`), shown as this
+ *  quarantined record's merge confidence — there is no separate top-level confidence field. */
+function confidenceOf(record: unknown): number | null {
+  if (!record || typeof record !== 'object') return null;
+  const candidates = parseJsonField((record as Record<string, unknown>).candidates);
+  if (!Array.isArray(candidates)) return null;
+  const scores = candidates
+    .map((candidate) => Number((candidate as Record<string, unknown> | null)?.score))
+    .filter((score) => Number.isFinite(score));
+  return scores.length > 0 ? Math.max(...scores) : null;
+}
+
+/** Where this entity was extracted from (ProvenanceRecord::toArray()'s source_type/source_name) —
+ *  there is no separate top-level "source" or "validation status" field on a quarantine record;
+ *  `status` (pending/approved/rejected) already covers validation status and is rendered above. */
+function sourceOf(record: unknown): string {
+  if (!record || typeof record !== 'object') return '';
+  const provenance = parseJsonField((record as Record<string, unknown>).provenance);
+  if (!provenance || typeof provenance !== 'object') return '';
+  const { source_type: type, source_name: name } = provenance as Record<string, unknown>;
+  return [type, name].filter((part): part is string => typeof part === 'string' && part.trim() !== '').join(' · ');
 }
 
 export default function GraphQuarantinePage() {
@@ -190,6 +233,8 @@ export default function GraphQuarantinePage() {
             const subtitle = fieldOf(record, 'entity_type');
             const reason = fieldOf(record, 'reason', 'reasoning', 'note');
             const status = fieldOf(record, 'status');
+            const confidence = confidenceOf(record);
+            const source = sourceOf(record);
             const extras =
               record && typeof record === 'object'
                 ? Object.entries(record as Record<string, unknown>).filter(([key]) => !KNOWN_KEYS.includes(key))
@@ -204,6 +249,8 @@ export default function GraphQuarantinePage() {
                       <p className="truncate text-sm font-bold text-slate-900">{title}</p>
                       {subtitle && <Pill tone="gray">{subtitle}</Pill>}
                       {status && <Pill tone="amber">{status}</Pill>}
+                      {confidence !== null && <Pill tone="gray">{Math.round(confidence * 100)}% confidence</Pill>}
+                      {source && <Pill tone="gray">{source}</Pill>}
                     </div>
                     {reason && <p className="mt-1.5 max-w-2xl text-sm text-slate-500">{reason}</p>}
                     {extras.length > 0 && (
