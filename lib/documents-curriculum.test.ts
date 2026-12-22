@@ -10,7 +10,7 @@ import {
   isCurriculumBusy,
   progressText,
   retryKind,
-  unfinishedChapters,
+  hasStoredCurriculum,
   type CurriculumRow,
 } from '../app/documents/_lib/curriculum-helpers';
 
@@ -19,7 +19,7 @@ function row(patch: Partial<CurriculumRow> = {}): CurriculumRow {
     id: 66, title: 'SocialScience_SecP1IX_2026-27', file_name: 'SocialScience_SecP1IX_2026-27.pdf', size: 332616,
     uploaded_at: '2026-12-11T17:06:37+05:30', academic_year: '2026-27', standard: 9, subject: 'Social Science',
     processing_status: 'ready_for_review', processing_error: null, stage: 'awaiting_review', curriculum_status: 'detected',
-    extraction: null, chapters: { detected: 16, matched: null, stored: null, pending: 16, failed: 0 }, textbook: null, error: null, duplicate_of: null,
+    extraction: null, curriculum: { goals: 9, themes: 16, outcomes: 95, hours: 125, unmapped_outcomes: 31, needs_review: 6, stored: null, pending: 120 }, textbook: null, error: null, duplicate_of: null,
     ...patch,
   };
 }
@@ -43,8 +43,9 @@ describe('curriculum tab helpers', () => {
   it('shows a dash, not zero, for counts the server does not have yet', () => {
     assert.equal(countText(null), '–');
     assert.equal(countText(0), '0');
-    assert.equal(unfinishedChapters({ detected: null, matched: null, stored: null, pending: null, failed: null }), null);
-    assert.equal(unfinishedChapters({ detected: 16, matched: 9, stored: 6, pending: 1, failed: 0 }), 1);
+    assert.equal(hasStoredCurriculum(row()), false);
+    assert.equal(hasStoredCurriculum(row({ stage: 'partially_stored' })), true);
+    assert.equal(hasStoredCurriculum(row({ stage: 'completed' })), true);
   });
 
   it('offers retry for the failed part: storing when the structure was read, extraction when the read failed', () => {
@@ -69,7 +70,7 @@ describe('curriculum tab helpers', () => {
 
   it('sends only the choices the reviewer made', () => {
     assert.equal(choicesQuery({}), '');
-    assert.equal(choicesQuery({ standard_id: 42, subject_id: 4064, align_subject: true, merge_topics: false }), 'standard_id=42&subject_id=4064&align_subject=1');
+    assert.equal(choicesQuery({ standard_id: 42, subject_id: 4064, period_minutes: 40 }), 'standard_id=42&subject_id=4064&period_minutes=40');
   });
 
   it('formats sizes', () => {

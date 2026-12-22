@@ -15,9 +15,12 @@ import { IdmsApi, type PdfExtractionWorkerStatus } from '@/app/documents/_lib/id
  */
 export function ExtractionWorkerBanner({
   hasQueued = false,
+  alwaysShow = false,
   onStarted,
 }: {
   hasQueued?: boolean;
+  /** Keep a Running / Stopped line on screen even when nothing is queued. */
+  alwaysShow?: boolean;
   onStarted?: () => void;
 }) {
   const [status, setStatus] = useState<PdfExtractionWorkerStatus | null>(null);
@@ -96,7 +99,7 @@ export function ExtractionWorkerBanner({
         <div className="flex items-start gap-2">
           <AlertTriangle className="mt-0.5 size-4 shrink-0 text-amber-600" aria-hidden="true" />
           <div>
-            <p className="font-medium">PDF extraction worker is not running</p>
+            <p className="font-medium">PDF extraction worker: Stopped</p>
             <p className="mt-0.5 text-amber-800">
               {status.waiting > 0
                 ? `${status.waiting} job${status.waiting === 1 ? '' : 's'} waiting in the ${status.queue} queue.`
@@ -121,7 +124,7 @@ export function ExtractionWorkerBanner({
       >
         <Loader2 className="size-3.5 animate-spin text-sky-600" aria-hidden="true" />
         <span>
-          Starting PDF extraction worker…
+          PDF extraction worker: Starting…
           {status.waiting > 0 ? ` (${status.waiting} job${status.waiting === 1 ? '' : 's'} queued)` : ''}
         </span>
       </div>
@@ -129,7 +132,7 @@ export function ExtractionWorkerBanner({
   }
 
   // Only show the healthy pill when there's active/waiting work so idle screens stay quiet.
-  if (!hasQueued && status.waiting === 0 && status.reserved === 0 && status.state !== 'busy') {
+  if (!alwaysShow && !hasQueued && status.waiting === 0 && status.reserved === 0 && status.state !== 'busy') {
     return null;
   }
 
@@ -137,7 +140,7 @@ export function ExtractionWorkerBanner({
     <div className="flex items-center gap-2 rounded-md border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs text-emerald-900">
       <CheckCircle2 className="size-3.5 shrink-0 text-emerald-600" aria-hidden="true" />
       <span>
-        {status.state === 'busy' ? 'PDF extraction worker is processing' : 'PDF extraction worker is running'}
+        {status.state === 'busy' ? 'PDF extraction worker: Running, processing a document' : 'PDF extraction worker: Running'}
         {status.waiting > 0 ? ` · ${status.waiting} waiting` : ''}
         {status.reserved > 0 ? ` · ${status.reserved} active` : ''}
       </span>
