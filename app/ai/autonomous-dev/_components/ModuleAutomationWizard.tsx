@@ -22,17 +22,20 @@ import { sameModule, type MenuModule } from '@/lib/intelligence/simple-system';
 import { readModuleWorkspaceSession } from '@/lib/module-ai/module-ai-stack';
 
 import { SectionCard } from '../../_components/console-ui';
+import { AutomationManageActions } from './AutomationManageActions';
+import { AutomationSuggestion, createActivateAndRun, runExistingRequirement } from '@/lib/intelligence/auto-create-automation';
 import { AdvicePanel, ExistingAgentsPanel } from './ModuleUnderstanding';
 import { useAutomationModules } from './useAutomationModules';
 import { Notice } from '../../orchestration/_components/ui';
 import { errorMessage } from '../../orchestration/_components/useOrchestration';
 
 const STATUS_LABEL: Record<ModuleAutomationProposal['status'], string> = {
-  proposed: 'Proposed (not tested)', rejected: 'Did not pass validation', tested: 'Tested, waiting for approval', approved: 'Approved, not active yet', active: 'Active',
+  proposed: 'Proposed (not tested)', rejected: 'Did not pass validation', tested: 'Tested, waiting for approval', approved: 'Approved, not active yet', active: 'Active', paused: 'Paused', superseded: 'Replaced by a newer version',
 };
 const STATUS_CLASS: Record<ModuleAutomationProposal['status'], string> = {
   proposed: 'border-border bg-muted text-muted-foreground', rejected: 'border-destructive/40 bg-destructive/10 text-destructive',
   tested: 'border-amber-500/40 bg-amber-500/10 text-amber-800', approved: 'border-primary/40 bg-primary/10 text-primary', active: 'border-emerald-500/40 bg-emerald-500/10 text-emerald-700',
+  paused: 'border-amber-500/40 bg-amber-500/10 text-amber-800', superseded: 'border-border bg-muted text-muted-foreground',
 };
 const STEPS = ['Select module', 'Describe the work', 'Analyze', 'Proposed agents', 'Test results', 'Approve', 'Activate'] as const;
 
@@ -88,6 +91,9 @@ export function ModuleAutomationWizard({ preselect, menu, cards }: { preselect?:
   const [started, setStarted] = useState<string | null>(null);
   const [advice, setAdvice] = useState<ModuleAdvice | null>(null);
   const [completedNotice, setCompletedNotice] = useState<{ id: string; label: string } | null>(null);
+  const [autoStep, setAutoStep] = useState('');
+  const [autoNote, setAutoNote] = useState('');
+  const [suggestion, setSuggestion] = useState<AutomationSuggestion | null>(null);
 
   const loadRecent = useCallback(async () => {
     const list = await listModuleAutomationProposals(readModuleWorkspaceSession()).catch(() => []);
@@ -144,6 +150,42 @@ export function ModuleAutomationWizard({ preselect, menu, cards }: { preselect?:
     setStarted(startedIds()[p.id] ?? (p.status === 'active' ? 'active' : null));
   }
 
+  /**
+   * One click: analyze → isolated test → approve → activate → run, stopping at the first step that does not pass and saying why.
+   * The click is the administrator's approval of the PROPOSAL. A run that would change data still stops at its own approval gate
+   * and waits for the exact draft to be approved (module's AI Stack → Automations), so nothing is changed unseen.
+   */
+  async function createAndRun(extendOf?: string) {
+    await act('auto', async () => {
+      setStarted(null); setCompletedNotice(null); setAutoNote(''); setSuggestion(null);
+      let done;
+      try {
+        done = await createActivateAndRun(context, { module, instruction, extendOf }, {
+          onStep: setAutoStep,
+          onProposal: (x) => { setProposal(x); void loadRecent(); },
+        });
+      } catch (e) {
+        // The module already has something for this: ask the person, do not build a second agent set.
+        if (e instanceof AutomationSuggestion) { setSuggestion(e); setProposal(null); return; }
+        throw e;
+      }
+      const { proposal: p, runStatus } = done;
+      markStarted(p.id, runStatus);
+      void loadRecent();
+      if (runStatus === 'completed') {
+        setCompletedNotice({ id: p.id, label: selected?.label ?? p.module.replace(/_/g, ' ') });
+        closeProposal();
+      } else if (runStatus === 'awaiting_approval') {
+        setStarted(runStatus);
+        setAutoNote(`${p.id} is active and has prepared its work. It changes data, so it is waiting for you to approve the exact draft: open this module's AI Stack → Automations.`);
+      } else {
+        setStarted(runStatus);
+        setAutoNote(`${p.id} is active; the run ended as “${runStatus.replace(/_/g, ' ')}”. See the run log in the module's AI Stack → Automations.`);
+      }
+    });
+    setAutoStep('');
+  }
+
   function closeProposal() {
     setProposal(null);
     setStarted(null);
@@ -196,6 +238,62 @@ export function ModuleAutomationWizard({ preselect, menu, cards }: { preselect?:
         >
           {busy === 'analyze' ? <Loader2 className="size-4 animate-spin" /> : <ArrowRight className="size-4" />} 3 · Analyze the module
         </button>
+        <button
+          type="button"
+          disabled={!module || instruction.trim().length < 10 || busy !== null}
+          onClick={() => void createAndRun(undefined)}
+          className="ml-2 inline-flex h-9 items-center gap-2 rounded border border-primary bg-background px-4 text-sm font-medium text-primary hover:bg-primary/5 disabled:opacity-50"
+          title="Analyze, test, approve, activate and run in one go. Anything that would change your data still waits for your approval of the exact draft."
+        >
+          {busy === 'auto' ? <Loader2 className="size-4 animate-spin" /> : <PlayCircle className="size-4" />} Create, activate &amp; run automatically
+        </button>
+        {busy === 'auto' && autoStep && <p className="flex items-center gap-2 text-sm text-muted-foreground" role="status"><Loader2 className="size-4 animate-spin" /> {autoStep}</p>}
+        {autoNote && <Notice tone="info">{autoNote}</Notice>}
+        {suggestion && (() => {
+          const m = suggestion.match;
+          const auto = m.automation;
+          const paused = auto?.status === 'paused';
+          return (
+            <section aria-label="This module already has automation" className="space-y-2 rounded-lg border border-primary/40 bg-primary/5 p-3 text-sm">
+              {m.kind === 'covered' ? (
+                <>
+                  <p className="font-medium text-foreground">This is already done — no new agent is needed.</p>
+                  <p className="text-xs text-muted-foreground">{auto?.id} already does: <b>{m.job?.title}</b>. Run it to get the result.</p>
+                </>
+              ) : (
+                <>
+                  <p className="font-medium text-foreground">This module already has an automation ({auto?.id}). Add this requirement to it instead of building another.</p>
+                  <ul className="list-disc pl-5 text-xs text-muted-foreground">
+                    {(m.jobs ?? []).map((j) => <li key={j.id}>Already does: {j.title}</li>)}
+                  </ul>
+                  <p className="text-xs text-muted-foreground">
+                    {(m.shared_tables ?? []).length > 0 ? `Both work on ${(m.shared_tables ?? []).join(', ')}. ` : ''}One set of agents will do both, tested together. What it already does is not changed.
+                  </p>
+                </>
+              )}
+              {paused && <p className="text-xs text-amber-800">It is paused. Resume it in this module&apos;s AI Stack → Automations first.</p>}
+              <div className="flex flex-wrap gap-2">
+                {m.kind === 'covered' ? (
+                  <button type="button" disabled={busy !== null || paused || !auto} className="inline-flex h-8 items-center rounded bg-primary px-3 text-xs font-medium text-primary-foreground disabled:opacity-50"
+                    onClick={() => void act('auto', async () => {
+                      const status = await runExistingRequirement(context, String(auto?.id), m.job?.id);
+                      setSuggestion(null);
+                      setAutoNote(status === 'awaiting_approval' ? `${auto?.id} prepared its work and waits for you to approve the exact draft in this module's AI Stack → Automations.` : `${auto?.id} ran (${status.replace(/_/g, ' ')}). See the dashboard and run log in this module's AI Stack → Automations.`);
+                      void loadRecent();
+                    })}>
+                    Run the existing automation
+                  </button>
+                ) : (
+                  <button type="button" disabled={busy !== null || paused || !auto} className="inline-flex h-8 items-center rounded bg-primary px-3 text-xs font-medium text-primary-foreground disabled:opacity-50"
+                    onClick={() => void createAndRun(auto?.id)}>
+                    Add to the existing automation &amp; run
+                  </button>
+                )}
+                <button type="button" className="inline-flex h-8 items-center rounded border border-border bg-background px-3 text-xs font-medium hover:bg-muted" onClick={() => setSuggestion(null)}>Dismiss</button>
+              </div>
+            </section>
+          );
+        })()}
         {error && <Notice>{error}</Notice>}
 
         {completedNotice && (
@@ -236,6 +334,7 @@ export function ModuleAutomationWizard({ preselect, menu, cards }: { preselect?:
                       >
                         {isCurrent ? 'Viewing' : (isDone ? 'View' : 'Open')}
                       </button>
+                      <AutomationManageActions proposal={p} disabled={busy !== null} onChanged={async () => { if (proposal?.id === p.id) setProposal(null); await loadRecent(); }} />
                     </li>
                   );
                 })}

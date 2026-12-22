@@ -296,7 +296,7 @@ export function AdmissionsAutomationsScreen() {
       />
       <div>
         <h3 className="mb-3 text-sm font-semibold tracking-tight text-slate-800">Admission agent management</h3>
-        <AgentManagement key={consoleKey} moduleFilter={ADMISSIONS_MODULE} embedded />
+        <AgentManagement key={consoleKey} moduleFilter={ADMISSIONS_MODULE} embedded hideCreate />
       </div>
 
       {running && (

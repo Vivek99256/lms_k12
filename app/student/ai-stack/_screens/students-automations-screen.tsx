@@ -323,7 +323,7 @@ export function StudentsAutomationsScreen() {
 
       <div>
         <h3 className="mb-3 text-sm font-semibold tracking-tight text-slate-800">Student agent management</h3>
-        <AgentManagement key={consoleKey} moduleFilter={STUDENTS_MODULE} embedded />
+        <AgentManagement key={consoleKey} moduleFilter={STUDENTS_MODULE} embedded hideCreate />
       </div>
 
       {running && (

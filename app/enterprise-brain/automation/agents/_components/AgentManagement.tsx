@@ -158,6 +158,12 @@ export function AgentManagement({
 
   return (
     <div className={embedded ? '' : 'p-6'}>
+      {isCreateDisabled && embedded && (
+        <p className="mb-3 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-600">
+          New agents are created from the requirement in{' '}
+          <a href="/ai/system?tab=create" className="font-medium text-indigo-700 hover:underline">AI system → Create Automation</a>; they then appear here.
+        </p>
+      )}
       {!embedded && (
         <HeroHeader
           breadcrumb="Enterprise Brain · Automation"
@@ -264,10 +270,18 @@ function LibraryTab({
       <Card className="p-10 text-center">
         <Bot size={28} className="mx-auto text-slate-300" />
         <p className="mt-3 text-sm font-semibold text-slate-700">No agents yet</p>
-        <p className="mt-1 text-sm text-slate-500">Create the first one. It runs only when a person presses Run, and only as that person.</p>
-        <button type="button" onClick={onCreate} className="mt-4 rounded-xl bg-indigo-600 px-4 py-2 text-xs font-bold text-white hover:bg-indigo-700">
-          Create agent
-        </button>
+        {onCreate ? (
+          <>
+            <p className="mt-1 text-sm text-slate-500">Create the first one. It runs only when a person presses Run, and only as that person.</p>
+            <button type="button" onClick={onCreate} className="mt-4 rounded-xl bg-indigo-600 px-4 py-2 text-xs font-bold text-white hover:bg-indigo-700">
+              Create agent
+            </button>
+          </>
+        ) : (
+          <p className="mt-1 text-sm text-slate-500">
+            Describe the work in <a href="/ai/system?tab=create" className="font-medium text-indigo-700 hover:underline">AI system → Create Automation</a> and the agents will appear here.
+          </p>
+        )}
       </Card>
     );
   }

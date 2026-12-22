@@ -52,7 +52,7 @@ export function AttendanceAutomationsScreen() {
 
       <div>
         <h3 className="mb-3 text-sm font-semibold tracking-tight text-slate-800">Attendance agent management</h3>
-        <AgentManagement key={`console-${refreshKey}`} moduleFilter={ATTENDANCE_MODULE} embedded />
+        <AgentManagement key={`console-${refreshKey}`} moduleFilter={ATTENDANCE_MODULE} embedded hideCreate />
       </div>
     </div>
   );
