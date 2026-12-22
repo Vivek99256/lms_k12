@@ -374,14 +374,29 @@ async function requestApi<T>(path: string, options: RequestInit = {}): Promise<T
   return json as T;
 }
 
+/** Runs a request with a time limit so a slow or silent server ends in a clear, retryable error instead of a spinner that never stops. */
+async function withTimeout<T>(ms: number, what: string, run: (signal: AbortSignal) => Promise<T>): Promise<T> {
+  const ctl = new AbortController();
+  const timer = setTimeout(() => ctl.abort(), ms);
+  try {
+    return await run(ctl.signal);
+  } catch (e) {
+    if (ctl.signal.aborted) throw new Error(`The server did not answer within ${Math.round(ms / 1000)} seconds while ${what}. Nothing was lost: press Retry.`);
+    throw e;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 /** Status of a background Concept Intelligence generation run. */
 export type TextbookIntelligenceRun = {
-  status: 'none' | 'queued' | 'running' | 'done' | 'partial' | 'failed' | 'blocked';
+  status: 'none' | 'queued' | 'running' | 'cancelling' | 'cancelled' | 'done' | 'partial' | 'failed' | 'blocked';
   message?: string;
   total?: number;
   done?: number;
   generated?: number;
   to_confirm?: number;
+  scope?: { chapter_keys?: string[] | null; concept_keys?: string[] | null; force?: boolean };
   failed?: { concept_key: string; concept: string; topic: string; chapter: string; section: string; reason: string }[];
 };
 
@@ -771,6 +786,11 @@ export const IdmsApi = {
     return res.data.run;
   },
 
+  /** Stops a queued or running generation. */
+  async cancelTextbookIntelligenceRun(textbookId: number) {
+    const res = await requestApi<{ status: number; data: { run: TextbookIntelligenceRun } }>(`/documents/${textbookId}/textbook/intelligence/cancel`, { method: 'POST' });
+    return res.data.run;
+  },
   /** Progress, failed sections and reasons of the last generation run. */
   async getTextbookIntelligenceRun(textbookId: number) {
     const res = await requestApi<{ status: number; data: { run: TextbookIntelligenceRun } }>(`/documents/${textbookId}/textbook/intelligence/status`);
@@ -879,7 +899,7 @@ export const IdmsApi = {
   },
 
   async getTextbookReview(textbookId: number) {
-    const res = await requestApi<{ status: number; data: unknown }>(`/documents/${textbookId}/textbook/review`);
+    const res = await withTimeout(60_000, 'loading the review', (signal) => requestApi<{ status: number; data: unknown }>(`/documents/${textbookId}/textbook/review`, { signal }));
     return { status: res.status, data: parseResponse(textbookReviewSchema, res.data, 'the textbook review') };
   },
 
@@ -894,20 +914,22 @@ export const IdmsApi = {
   },
 
   async approveTextbook(textbookId: number, body: { approve_all_validated?: boolean; chapter_keys?: string[]; preview_fingerprint: string }) {
-    const res = await requestApi<{ status: number; message?: string; data: unknown }>(`/documents/${textbookId}/textbook/approve`, {
+    const res = await withTimeout(180_000, 'storing the textbook', (signal) => requestApi<{ status: number; message?: string; data: unknown }>(`/documents/${textbookId}/textbook/approve`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(body),
-    });
+      signal,
+    }));
     return { status: res.status, message: res.message, data: parseResponse(approveResultSchema, res.data, 'the approval result') };
   },
 
   async previewTextbookApproval(textbookId: number, body: { approve_all_validated?: boolean; chapter_keys?: string[] } = {}) {
-    const res = await requestApi<{ status: number; message?: string; data: unknown }>(`/documents/${textbookId}/textbook/approve`, {
+    const res = await withTimeout(90_000, 'preparing the proposed changes', (signal) => requestApi<{ status: number; message?: string; data: unknown }>(`/documents/${textbookId}/textbook/approve`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ ...body, preview: true }),
-    });
+      signal,
+    }));
     return { status: res.status, message: res.message, data: parseResponse(textbookApprovalPlanSchema, res.data, 'the proposed textbook changes') };
   },
 

@@ -11,7 +11,9 @@ import type { TextbookReview } from '../_lib/textbook-schemas';
 type Completeness = NonNullable<TextbookReview['completeness']>;
 
 const REASON_LABEL: Record<string, string> = {
-  ai_unavailable: 'No AI provider answered',
+  ai_unavailable: 'No AI provider is set up',
+  ai_refused: 'The AI provider refused the request (HTTP 403); check the key',
+  ai_busy: 'The AI provider was busy or refused the request; retry in a moment',
   no_valid_answer: 'The answer did not pass the quality checks',
   source_too_short: 'Too little textbook text to write it reliably',
   needs_source_evidence: 'Needs the textbook source text',
@@ -145,7 +147,7 @@ export function TextbookCompletenessPanel({
 }
 
 function GenerationRun({ run, busy, onRetryFailed }: { run: TextbookIntelligenceRun; busy: boolean; onRetryFailed?: () => void }) {
-  const active = run.status === 'queued' || run.status === 'running';
+  const active = run.status === 'queued' || run.status === 'running' || run.status === 'cancelling';
   const total = run.total ?? 0;
   const done = run.done ?? 0;
   const failed = run.failed ?? [];
@@ -161,7 +163,7 @@ function GenerationRun({ run, busy, onRetryFailed }: { run: TextbookIntelligence
       <div className="flex flex-wrap items-center gap-2">
         {active && <Spinner size="sm" />}
         <span className="font-semibold text-slate-900">
-          {active ? 'Generating missing sections' : run.status === 'done' ? 'Generation finished' : run.status === 'blocked' ? 'Generation waiting' : run.status === 'failed' ? 'Generation failed' : 'Generation finished with gaps'}
+          {active ? 'Generating missing sections' : run.status === 'done' ? 'Generation finished' : run.status === 'cancelled' ? 'Generation cancelled' : run.status === 'blocked' ? 'Generation waiting' : run.status === 'failed' ? 'Generation failed' : 'Generation finished with gaps'}
         </span>
         {active && total > 0 && <span className="tabular-nums text-slate-700">{done} of {total} concepts</span>}
         {!active && (run.generated ?? 0) > 0 && <span className="tabular-nums text-slate-700">{run.generated} suggested items, {run.to_confirm ?? 0} sections to confirm</span>}
