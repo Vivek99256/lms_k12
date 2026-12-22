@@ -50,9 +50,8 @@ export async function createActivateAndRun(
     say('Checking what this module already has…');
     const m = await matchModuleAutomation(context, { module: input.module, instruction });
     if (m.kind === 'covered' || m.kind === 'extend') throw new AutomationSuggestion(m, input.module, instruction);
-    if (m.kind === 'other_agent') {
-      throw new Error(`Nothing new was needed: this module already has ready-made agents that do this work (${(m.reused_agents ?? []).map((a) => a.name).join(', ')}). Open this module's AI Stack → Automations and press Run on them. To build something different, describe work they do not already do. (Matched on the words: ${[...new Set((m.reused_agents ?? []).flatMap((a) => a.covers ?? []))].join(', ') || 'none'}.)`);
-    }
+    // 'other_agent' (a built-in agent of the module has similar words) never stops creation: a new automation is built and tested
+    // on the module's real tables. Only the same requirement of an existing generated automation is reused (covered / extend above).
     if (m.kind === 'blocked') throw new Error((m.notes ?? []).join(' ') || 'This module has no data an automation could work on.');
   }
 
