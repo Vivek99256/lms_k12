@@ -9,6 +9,10 @@ import { createContext, useContext } from 'react';
  */
 export type IntelligenceActions = {
   generate: (conceptKey: string) => void;
+  /** Stops the queued or running generation. Nothing already written or stored changes. */
+  cancel: () => void;
+  /** The last generation run (progress, failed sections), shown inside the concept it concerns. */
+  run: import('../_lib/idms-api').TextbookIntelligenceRun | null;
   regenerate: (conceptKey: string) => void;
   busy: boolean;
   /** Why the actions are unavailable right now (for example unsaved edits). */

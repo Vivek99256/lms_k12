@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { CheckCheck, Save } from 'lucide-react';
+import { CheckCheck, RefreshCw, Save } from 'lucide-react';
 
 import { InlineMessage } from '@/app/fees/_components/fees-shared';
 import { Button } from '@/components/ui/button';
@@ -315,6 +315,14 @@ export function TextbookReviewDialog({
     }
   }
 
+  async function cancelRun() {
+    try {
+      setRun(await IdmsApi.cancelTextbookIntelligenceRun(textbookId));
+    } catch (e) {
+      toast.error('Not cancelled', e instanceof Error ? e.message : 'The generation could not be cancelled.');
+    }
+  }
+
   async function generateMissing(scope: TextbookIntelligenceScope & { retryFailed?: boolean }) {
     if (!review) return;
     try {
@@ -458,9 +466,19 @@ export function TextbookReviewDialog({
           </DialogDescription>
         </DialogHeader>
 
-        {error && <InlineMessage type="error" text={error} />}
+        {error && (
+          <div className="flex flex-wrap items-center gap-2">
+            <InlineMessage type="error" text={error} />
+            {!review && !loading && (
+              <Button variant="outline" onClick={() => void load(false)}>
+                <RefreshCw className="size-4" /> Retry
+              </Button>
+            )}
+          </div>
+        )}
         {loading && !review && (
-          <div className="space-y-2" aria-busy="true">
+          <div className="space-y-2" aria-busy="true" aria-live="polite">
+            <p className="text-xs text-slate-600">Loading the review. Nothing is re-extracted or regenerated while it opens.</p>
             <Skeleton className="h-16 w-full" />
             <Skeleton className="h-10 w-full" />
             <Skeleton className="h-10 w-full" />
@@ -654,6 +672,8 @@ export function TextbookReviewDialog({
             <IntelligenceActionsContext.Provider
               value={{
                 generate: (conceptKey) => void generateMissing({ conceptKeys: [conceptKey] }),
+                cancel: () => void cancelRun(),
+                run,
                 regenerate: (conceptKey) => void regenerate({ conceptKeys: [conceptKey] }),
                 busy: busy === 'generate' || runActive,
                 disabledReason: dirty ? 'Save your edits first.' : busy !== null ? 'Another action is running.' : null,

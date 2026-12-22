@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { RefreshCw, Sparkles } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { Spinner } from '@/components/ui/spinner';
 import { useIntelligenceActions } from './textbook-intelligence-actions';
 import type { ReviewConcept } from '../_lib/textbook-schemas';
 import { sanitizeExtractedText } from '../_lib/extraction-helpers';
@@ -269,6 +270,7 @@ export function TextbookConceptIntelligence({
           <span className="text-[11px] text-slate-600">{actions.disabledReason ?? (summary.pending === 0 ? 'Every section has an item.' : 'Fills only the empty sections and keeps every existing item.')}</span>
         </div>
       )}
+      {actions && conceptKey && <ConceptRunStatus conceptKey={conceptKey} />}
       {intel.warnings.length > 0 && (
         <ul className="mt-1.5 list-disc space-y-0.5 pl-4 text-[11px] text-amber-800">
           {intel.warnings.map((w) => (
@@ -351,5 +353,53 @@ export function TextbookConceptIntelligence({
         })}
       </ul>
     </details>
+  );
+}
+
+const RUN_REASON: Record<string, string> = {
+  ai_unavailable: 'No AI provider is set up.',
+  ai_busy: 'The AI provider was busy or too slow. Retry in a moment.',
+  ai_refused: 'The AI provider refused the request (HTTP 403). Check the key in AI Providers.',
+  no_valid_answer: 'The answer did not pass the quality checks.',
+  source_too_short: 'Too little textbook text to write it reliably.',
+  needs_source_evidence: 'Needs the textbook source text.',
+};
+
+/** Progress, errors, Retry and Cancel of the generation, shown inside the concept it was started for. */
+function ConceptRunStatus({ conceptKey }: { conceptKey: string }) {
+  const actions = useIntelligenceActions();
+  const run = actions?.run;
+  if (!actions || !run || run.status === 'none') return null;
+  const scoped = run.scope?.concept_keys ?? null;
+  const mine = scoped === null || scoped.length === 0 || scoped.includes(conceptKey);
+  const failed = (run.failed ?? []).filter((f) => f.concept_key === conceptKey);
+  const active = run.status === 'queued' || run.status === 'running' || run.status === 'cancelling';
+  if (!mine || (!active && failed.length === 0 && run.status !== 'failed' && run.status !== 'blocked')) return null;
+  const label = run.status === 'cancelling' ? 'Cancelling...' : run.status === 'queued' ? 'Waiting to start...' : run.status === 'running' ? 'Generating the missing sections...' : null;
+  return (
+    <div className="mt-2 space-y-1 rounded border border-amber-200 bg-amber-50 p-2 text-[11px]" role="status" aria-live="polite">
+      <div className="flex flex-wrap items-center gap-2">
+        {active ? <Spinner size="sm" /> : null}
+        <span className="font-medium text-slate-900">{label ?? run.message}</span>
+        {active && run.status !== 'cancelling' && (
+          <Button variant="outline" size="sm" onClick={actions.cancel} aria-label="Cancel the generation">
+            Cancel generation
+          </Button>
+        )}
+        {!active && (
+          <Button variant="outline" size="sm" disabled={actions.busy || actions.disabledReason !== null} onClick={() => actions.generate(conceptKey)} aria-label="Retry the generation for this concept">
+            Retry
+          </Button>
+        )}
+      </div>
+      {!active && failed.length > 0 && (
+        <ul className="list-disc pl-4 text-slate-700">
+          {failed.map((f) => (
+            <li key={f.section}>{f.section}: {RUN_REASON[f.reason] ?? f.reason}</li>
+          ))}
+        </ul>
+      )}
+      {!active && failed.length === 0 && run.message && <p className="text-slate-700">{run.message}</p>}
+    </div>
   );
 }
