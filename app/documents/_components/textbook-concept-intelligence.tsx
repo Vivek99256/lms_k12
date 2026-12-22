@@ -1,6 +1,9 @@
 'use client';
 
 import { useState } from 'react';
+import { RefreshCw, Sparkles } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { useIntelligenceActions } from './textbook-intelligence-actions';
 import type { ReviewConcept } from '../_lib/textbook-schemas';
 import { sanitizeExtractedText } from '../_lib/extraction-helpers';
 import { EDITABLE_INTELLIGENCE_FIELDS, type IntelligenceDecision, type IntelligenceEdits } from '../_lib/textbook-helpers';
@@ -233,13 +236,17 @@ export function TextbookConceptIntelligence({
   readOnly = true,
   edits,
   onDecide,
+  conceptKey,
 }: {
+  /** The concept these sections belong to; with it the block offers generate and regenerate for this concept alone. */
+  conceptKey?: string;
   intelligence: ReviewConcept['intelligence'];
   defaultOpen?: boolean;
   readOnly?: boolean;
   edits?: IntelligenceEdits;
   onDecide?: OnDecide;
 }) {
+  const actions = useIntelligenceActions();
   if (!intel) {
     return <p className="mt-2 text-[11px] text-slate-500">Concept Intelligence has not been prepared for this concept yet.</p>;
   }
@@ -251,6 +258,17 @@ export function TextbookConceptIntelligence({
         Concept Intelligence · {summary.populated} of {summary.total} sections filled
         {summary.needs_review > 0 ? ` · ${summary.needs_review} to confirm` : ''} · {summary.pending} pending · {summary.items} items
       </summary>
+      {actions && conceptKey && (
+        <div className="mt-2 flex flex-wrap items-center gap-2">
+          <Button variant="outline" size="sm" disabled={actions.busy || actions.disabledReason !== null || summary.pending === 0} aria-label="Generate the missing sections of this concept" onClick={() => actions.generate(conceptKey)}>
+            <Sparkles className="size-3.5" aria-hidden="true" /> Generate missing sections{summary.pending > 0 ? ` (${summary.pending})` : ''}
+          </Button>
+          <Button variant="outline" size="sm" disabled={actions.busy || actions.disabledReason !== null} aria-label="Regenerate and compare Concept Intelligence for this concept" onClick={() => actions.regenerate(conceptKey)}>
+            <RefreshCw className="size-3.5" aria-hidden="true" /> Regenerate and compare
+          </Button>
+          <span className="text-[11px] text-slate-600">{actions.disabledReason ?? (summary.pending === 0 ? 'Every section has an item.' : 'Fills only the empty sections and keeps every existing item.')}</span>
+        </div>
+      )}
       {intel.warnings.length > 0 && (
         <ul className="mt-1.5 list-disc space-y-0.5 pl-4 text-[11px] text-amber-800">
           {intel.warnings.map((w) => (

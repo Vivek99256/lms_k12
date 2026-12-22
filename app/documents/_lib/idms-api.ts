@@ -374,6 +374,51 @@ async function requestApi<T>(path: string, options: RequestInit = {}): Promise<T
   return json as T;
 }
 
+/** Status of a background Concept Intelligence generation run. */
+export type TextbookIntelligenceRun = {
+  status: 'none' | 'queued' | 'running' | 'done' | 'partial' | 'failed' | 'blocked';
+  message?: string;
+  total?: number;
+  done?: number;
+  generated?: number;
+  to_confirm?: number;
+  failed?: { concept_key: string; concept: string; topic: string; chapter: string; section: string; reason: string }[];
+};
+
+/** Which part of a textbook an intelligence action applies to; none given means the whole textbook. */
+export type TextbookIntelligenceScope = { chapterKeys?: string[]; topicKeys?: string[]; conceptKeys?: string[] };
+
+export type TextbookRegenerationItem = { ref: string; text: string; fields: Record<string, string>; in_review: boolean; accepted?: boolean };
+export type TextbookRegenerationSection = {
+  before: number;
+  after: number;
+  unchanged: number;
+  added: TextbookRegenerationItem[];
+  kept: { text: string; origin: string }[];
+  note?: string;
+};
+export type TextbookRegenerationConcept = {
+  concept_key: string;
+  name: string;
+  topic: string;
+  chapter: string;
+  stored: boolean;
+  generated_at: string;
+  added: number;
+  sections: Record<string, TextbookRegenerationSection>;
+};
+/** Pending before-and-after comparison; nothing in it has been applied. */
+export type TextbookRegeneration = { concepts: TextbookRegenerationConcept[]; added_items: number };
+export type TextbookRegenerationResult = {
+  checked: number;
+  with_changes: number;
+  no_change: number;
+  skipped: number;
+  added_items: number;
+  proposal: TextbookRegeneration;
+  run: TextbookIntelligenceRun | null;
+};
+
 export const IdmsApi = {
   async listDocuments(params: Record<string, string | number | undefined> = {}) {
     const q = new URLSearchParams();
@@ -704,6 +749,101 @@ export const IdmsApi = {
       body: JSON.stringify(target),
     });
     return { status: res.status, message: res.message, data: parseResponse(textbookReviewSchema, res.data, 'the textbook review') };
+  },
+
+  /** AI fallback for Concept Intelligence sections the offline rules left empty. Suggestions only: nothing is approved or stored. */
+  async fillTextbookIntelligence(textbookId: number, scope: { chapterKeys?: string[]; conceptKeys?: string[]; force?: boolean }) {
+    const res = await requestApi<{ status: number; message?: string; data: { result: { status: string; calls: number }; review: unknown } }>(`/documents/${textbookId}/textbook/intelligence/fill`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ chapter_keys: scope.chapterKeys, concept_keys: scope.conceptKeys, force: scope.force }),
+    });
+    return { status: res.status, message: res.message, result: res.data.result, review: parseResponse(textbookReviewSchema, res.data.review, 'the textbook review') };
+  },
+
+  /** Queues the AI fallback for the missing sections in batches (background). Returns the run status at once. */
+  async startTextbookIntelligenceRun(textbookId: number, scope: TextbookIntelligenceScope & { retryFailed?: boolean }) {
+    const res = await requestApi<{ status: number; message?: string; data: { run: TextbookIntelligenceRun } }>(`/documents/${textbookId}/textbook/intelligence/fill`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ chapter_keys: scope.chapterKeys, topic_keys: scope.topicKeys, concept_keys: scope.conceptKeys, background: true, retry_failed: scope.retryFailed }),
+    });
+    return res.data.run;
+  },
+
+  /** Progress, failed sections and reasons of the last generation run. */
+  async getTextbookIntelligenceRun(textbookId: number) {
+    const res = await requestApi<{ status: number; data: { run: TextbookIntelligenceRun } }>(`/documents/${textbookId}/textbook/intelligence/status`);
+    return res.data.run;
+  },
+
+  /** Adds a concept by hand to a topic. It starts unapproved; the returned review has the new concept and fresh completeness. */
+  async addTextbookConcept(textbookId: number, body: { chapter_key: string; topic_key: string; name: string; description?: string; definition?: string; evidence?: string }) {
+    const res = await requestApi<{ status: number; message?: string; data: unknown }>(`/documents/${textbookId}/textbook/concepts`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+    return { status: res.status, message: res.message, data: parseResponse(textbookReviewSchema, res.data, 'the textbook review') };
+  },
+
+  /** Adds a topic by hand to a chapter (a heading the reader missed). It starts unapproved; nothing stored changes. */
+  async addTextbookTopic(textbookId: number, body: { chapter_key: string; name: string; page?: number; evidence?: string }) {
+    const res = await requestApi<{ status: number; message?: string; data: unknown }>(`/documents/${textbookId}/textbook/topics`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+    return { status: res.status, message: res.message, data: parseResponse(textbookReviewSchema, res.data, 'the textbook review') };
+  },
+
+  /** The reviewer confirms every suggested ("to confirm") Concept Intelligence item of the chosen concepts. Stores nothing. */
+  async confirmTextbookIntelligence(textbookId: number, scope: TextbookIntelligenceScope) {
+    const res = await requestApi<{ status: number; message?: string; data: unknown }>(`/documents/${textbookId}/textbook/intelligence/confirm`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ chapter_keys: scope.chapterKeys, topic_keys: scope.topicKeys, concept_keys: scope.conceptKeys }),
+    });
+    return { status: res.status, message: res.message, data: parseResponse(textbookReviewSchema, res.data, 'the textbook review') };
+  },
+
+  /**
+   * Derives the chosen concepts' intelligence again from the extracted text and curriculum mapping, offline, and returns what would be
+   * new next to what exists. Nothing is applied. `fillMissing` also queues the AI fallback for sections still empty afterwards.
+   */
+  async regenerateTextbookIntelligence(textbookId: number, scope: TextbookIntelligenceScope & { fillMissing?: boolean }) {
+    const res = await requestApi<{ status: number; message?: string; data: TextbookRegenerationResult }>(`/documents/${textbookId}/textbook/intelligence/regenerate`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ chapter_keys: scope.chapterKeys, topic_keys: scope.topicKeys, concept_keys: scope.conceptKeys, fill_missing: scope.fillMissing }),
+    });
+    return { message: res.message, ...res.data };
+  },
+
+  /** The comparison that is waiting for a decision. */
+  async getTextbookRegeneration(textbookId: number) {
+    const res = await requestApi<{ status: number; data: TextbookRegeneration }>(`/documents/${textbookId}/textbook/intelligence/regeneration`);
+    return res.data;
+  },
+
+  /** Accepts new items. A concept alone accepts all its new items; section + ref accepts one. They stay "needs review" until approved. */
+  async acceptTextbookRegeneration(textbookId: number, accept: { concept_key: string; section?: string; ref?: string }[]) {
+    const res = await requestApi<{ status: number; message?: string; data: { review: unknown; accepted: number } }>(`/documents/${textbookId}/textbook/intelligence/regenerate/accept`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ accept }),
+    });
+    return { message: res.message, accepted: res.data.accepted, review: parseResponse(textbookReviewSchema, res.data.review, 'the textbook review') };
+  },
+
+  /** Drops pending comparisons (all, or the given concepts). Nothing else changes. */
+  async discardTextbookRegeneration(textbookId: number, conceptKeys?: string[]) {
+    const res = await requestApi<{ status: number; data: TextbookRegeneration }>(`/documents/${textbookId}/textbook/intelligence/regenerate/discard`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ concept_keys: conceptKeys }),
+    });
+    return res.data;
   },
 
   /** Starts offline textbook extraction on an already-uploaded PDF in the Library. */

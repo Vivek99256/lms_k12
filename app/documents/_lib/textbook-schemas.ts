@@ -87,6 +87,9 @@ export const textbookRowSchema = z.object({
 });
 
 export const COVERAGE_STATUSES = ['covered', 'partial', 'needs_attention', 'not_extracted'] as const;
+/** Concept Intelligence storage state of a chapter; 18 of 18 is the final target, not a condition for the first store. */
+export const INTELLIGENCE_STATES = ['not_stored', 'partially_stored', 'stored_incomplete', 'stored_complete', 'pending_updates'] as const;
+
 export const CHAPTER_STORAGE_STATUSES = ['not_stored', 'partially_stored', 'stored', 'skipped'] as const;
 
 export const coverageSchema = z.object({
@@ -115,6 +118,14 @@ export const coverageSchema = z.object({
   remaining_approved_concepts: count.optional(),
   pending_updates: count.optional(),
   storage_status: z.enum(CHAPTER_STORAGE_STATUSES).optional(),
+  intelligence: z
+    .object({
+      state: z.enum(INTELLIGENCE_STATES),
+      stored_concepts: count,
+      complete_concepts: count,
+      pending_sections: count,
+    })
+    .optional(),
   status: z.enum(COVERAGE_STATUSES),
   flags: z.array(z.string()).default([]),
 });
@@ -267,6 +278,23 @@ export const reviewChapterSchema = z.object({
   flagged: z.array(z.object({ page: z.number(), text: z.string(), reason: z.string() })).default([]),
 });
 
+const completenessSchema = z.object({
+  book: z.object({
+    chapters: z.number(), topics: z.number(), concepts: z.number(), topics_without_concepts: z.number(),
+    concepts_complete: z.number(), concepts_incomplete: z.number(), sections_total: z.number(), sections_complete: z.number(),
+    percent: z.number(), status: z.string(),
+    section_gaps: z.record(z.string(), z.object({ label: z.string(), missing: z.number(), needs_review: z.number() })),
+  }),
+  chapters: z.array(z.object({
+    key: z.string(), name: z.string(), topics: z.number(), concepts: z.number(), concepts_complete: z.number(), percent: z.number(), status: z.string(),
+    topics_without_concepts: z.array(z.object({ key: z.string(), name: z.string() })),
+    concepts_detail: z.array(z.object({
+      key: z.string(), name: z.string(), topic: z.string(), populated: z.number(), total: z.number(), complete: z.boolean(),
+      missing: z.array(z.object({ section: z.string(), label: z.string(), state: z.string() })),
+    })),
+  })),
+});
+
 export const textbookReviewSchema = z.object({
   textbook: z.object({ id: z.number(), title: z.string(), total_pages: count }),
   standalone: z.boolean().optional().default(false),
@@ -281,6 +309,9 @@ export const textbookReviewSchema = z.object({
     subject_candidates: z.array(z.object({ id: z.number(), name: z.string() })).optional().default([]),
   }),
   chapters: z.array(reviewChapterSchema),
+  /** Topic and Concept Intelligence completeness, recalculated by the server on every load. */
+  // Auxiliary numbers: a mismatch here must never stop the review itself from opening.
+  completeness: completenessSchema.nullish().catch(null).transform((v) => v ?? null),
   /** What the last "Read topics again" changed; null for a textbook that was only read once. */
   rebuild: z
     .object({
@@ -420,6 +451,18 @@ export const textbookApprovalPlanSchema = z.object({
     unchanged_topics: z.number(),
     unchanged_concepts: z.number(),
   }),
+  // Approved concepts that will be stored now with some Concept Intelligence sections still pending.
+  intelligence_pending: z
+    .array(z.object({
+      chapter: z.string(),
+      topic: z.string(),
+      concept: z.string(),
+      stored: z.boolean(),
+      populated: z.number(),
+      total: z.number(),
+      pending: z.array(z.object({ section: z.string(), label: z.string(), state: z.string() })),
+    }))
+    .default([]),
   chapters: z.array(z.object({
     key: z.string(),
     name: z.string(),
@@ -451,6 +494,10 @@ export type TextbookApprovalPlan = z.infer<typeof textbookApprovalPlanSchema>;
 /** Throws a safe message (never the raw validation error) when the server answer has the wrong shape. */
 export function parseResponse<T>(schema: z.ZodType<T, unknown>, data: unknown, what: string): T {
   const result = schema.safeParse(data);
-  if (!result.success) throw new Error(`The server sent an unexpected answer for ${what}. Refresh and try again.`);
+  if (!result.success) {
+    // Which field failed (paths only, no data) so a wrong shape can be found from the browser console.
+    console.warn(`Unexpected answer for ${what}:`, result.error.issues.slice(0, 5).map((i) => `${i.path.join('.')}: ${i.message}`));
+    throw new Error(`The server sent an unexpected answer for ${what}. Refresh and try again.`);
+  }
   return result.data;
 }
