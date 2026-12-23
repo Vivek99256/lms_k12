@@ -18,6 +18,9 @@ const resourceLabel = (r: PendingResource) => (r.document_kind === 'assessment' 
 const POLL_MS = 8000;
 // A deck or document takes minutes; stop asking after this long and say so rather than spin for ever.
 const GIVE_UP_MS = 45 * 60 * 1000;
+// A task that failed only because no worker took it is retried by itself this many times, this far apart (times the attempt number).
+const AUTO_RETRY_MAX = 2;
+const AUTO_RETRY_DELAY_MS = 15000;
 
 const keyOf = resourceKey;
 
@@ -144,6 +147,25 @@ export function PendingResourcesPanel({ resources, readContext, onSummary, title
       setRetrying((p) => ({ ...p, [key]: false }));
     }
   };
+
+  // Nobody should have to press Retry for a task that failed only because no worker took it: try again by itself, a bounded number of
+  // times and a little apart, so a real fault still ends on the failed card with its reason instead of looping for ever.
+  const autoRetries = useRef<Record<string, number>>({});
+  const autoTimers = useRef<ReturnType<typeof setTimeout>[]>([]);
+  // Pending retries must outlive the re-runs of the effect below (every poll answer changes `states`); only leaving the panel cancels them.
+  useEffect(() => () => autoTimers.current.forEach(clearTimeout), []);
+  useEffect(() => {
+    for (const { r, key, originalKey } of watched) {
+      const st = states[key];
+      if (st?.state !== 'failed' || !st.retryable || retrying[key]) continue;
+      const done = autoRetries.current[key] ?? 0;
+      if (done >= AUTO_RETRY_MAX) continue;
+      autoRetries.current[key] = done + 1;
+      autoTimers.current.push(setTimeout(() => void retry(r, key, originalKey), AUTO_RETRY_DELAY_MS * (done + 1)));
+    }
+    // `retry` only reads state through setters and refs; the effect should run when the answers change.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [states, watchedKey]);
 
   const counts = useMemo(() => {
     let stored = 0;
