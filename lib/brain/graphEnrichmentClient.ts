@@ -81,3 +81,84 @@ export async function rejectQuarantine(
   if (!res.ok) throw new Error(`Failed to reject quarantine: ${res.status}`);
   return res.json();
 }
+
+/**
+ * Self-Evolving KG — EB's centralized `relationship_recommendations` queue
+ * (/api/v1/graph/{tenantId}/relationship-recommendations*). This is the
+ * AGGREGATED cross-product queue: rows K-12's own kg:push-pal-relationships-to-eb
+ * and G2G's own g2g:push-competency-relationships-to-eb both push here under
+ * their own tenant id, side by side, never merged (source_product distinguishes
+ * them). Each product also has its own LOCAL review queue over its own candidate
+ * table (K-12: the Coherence Map's pending-relations panel; G2G:
+ * /ai/knowledge-graph-competency-relationships) — this is the one place a
+ * reviewer sees what actually reached EB, regardless of which product it came
+ * from.
+ */
+export async function listRelationshipRecommendations(
+  tenantId: string,
+  status?: string,
+  token?: string,
+): Promise<unknown[]> {
+  const query = status ? `?status=${encodeURIComponent(status)}` : '';
+  const res = await fetch(
+    `${getBaseUrl()}/api/v1/graph/${encodeURIComponent(tenantId)}/relationship-recommendations${query}`,
+    { headers: token ? { Authorization: `Bearer ${token}` } : {} },
+  );
+  if (!res.ok) throw new Error(`Failed to list relationship recommendations: ${res.status}`);
+  const json = await res.json();
+  return json.data ?? [];
+}
+
+export async function approveRelationshipRecommendation(
+  tenantId: string,
+  id: string,
+  reason?: string,
+  token?: string,
+): Promise<unknown> {
+  const res = await fetch(
+    `${getBaseUrl()}/api/v1/graph/${encodeURIComponent(tenantId)}/relationship-recommendations/${encodeURIComponent(id)}/approve`,
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+      body: JSON.stringify({ reason }),
+    },
+  );
+  if (!res.ok) throw new Error(`Failed to approve relationship recommendation: ${res.status}`);
+  return res.json();
+}
+
+export async function rejectRelationshipRecommendation(
+  tenantId: string,
+  id: string,
+  reason?: string,
+  token?: string,
+): Promise<unknown> {
+  const res = await fetch(
+    `${getBaseUrl()}/api/v1/graph/${encodeURIComponent(tenantId)}/relationship-recommendations/${encodeURIComponent(id)}/reject`,
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+      body: JSON.stringify({ reason }),
+    },
+  );
+  if (!res.ok) throw new Error(`Failed to reject relationship recommendation: ${res.status}`);
+  return res.json();
+}
+
+export async function rollbackRelationshipRecommendation(
+  tenantId: string,
+  id: string,
+  reason?: string,
+  token?: string,
+): Promise<unknown> {
+  const res = await fetch(
+    `${getBaseUrl()}/api/v1/graph/${encodeURIComponent(tenantId)}/relationship-recommendations/${encodeURIComponent(id)}/rollback`,
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+      body: JSON.stringify({ reason }),
+    },
+  );
+  if (!res.ok) throw new Error(`Failed to roll back relationship recommendation: ${res.status}`);
+  return res.json();
+}

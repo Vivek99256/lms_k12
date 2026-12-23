@@ -319,6 +319,13 @@ export const BRAIN_SECTIONS: BrainSectionNav[] = [
         icon: GitMerge,
         description: 'Entities the Enrichment Engine found but would not merge automatically — approve or reject each one.',
       },
+      {
+        key: 'relationship-recommendations',
+        label: 'Relationship Recommendations',
+        href: `${BRAIN_ROOT}/cross-product/relationship-recommendations`,
+        icon: Network,
+        description: 'AI-discovered relationships pushed here from K-12 and G2G, side by side, waiting on review before they reach the shared graph.',
+      },
     ],
   },
   {
