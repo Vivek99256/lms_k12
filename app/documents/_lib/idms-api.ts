@@ -332,6 +332,8 @@ export class ApiError extends Error {
   retryAfter?: number;
   /** Per-key messages from a 422, e.g. textbook chapter key -> reasons. */
   errors?: Record<string, string[]>;
+  /** Machine-readable reason from the server envelope, e.g. confirmation_required. */
+  code?: string;
 
   constructor(message: string, status: number, retryAfter?: number, errors?: Record<string, string[]>) {
     super(message);
@@ -369,7 +371,9 @@ async function requestApi<T>(path: string, options: RequestInit = {}): Promise<T
 
   const json = await response.json().catch(() => ({}));
   if (!response.ok || json.status === 0) {
-    throw new ApiError(json.message || `Request failed with code ${response.status}`, response.status, undefined, readErrorMap(json.errors));
+    const err = new ApiError(json.message || `Request failed with code ${response.status}`, response.status, undefined, readErrorMap(json.errors));
+    if (typeof json.error_code === 'string') err.code = json.error_code;
+    throw err;
   }
   return json as T;
 }
@@ -628,11 +632,19 @@ export const IdmsApi = {
     );
   },
 
-  async retryExtraction(id: number) {
-    return requestApi<{ status: number; message: string; data: PdfExtractionSummary }>(
-      `/documents/${id}/extraction/retry`,
-      { method: 'POST' },
-    );
+  async retryExtraction(id: number, confirmed = false): Promise<{ status: number; message: string; data: PdfExtractionSummary }> {
+    try {
+      return await requestApi<{ status: number; message: string; data: PdfExtractionSummary }>(
+        `/documents/${id}/extraction/retry${confirmed ? '?confirm=1' : ''}`,
+        { method: 'POST' },
+      );
+    } catch (e) {
+      // Review work or stored curriculum exists: ask once, then retry with confirmation. Declining leaves everything as it was.
+      if (!confirmed && e instanceof ApiError && e.code === 'confirmation_required' && typeof window !== 'undefined' && window.confirm(e.message)) {
+        return IdmsApi.retryExtraction(id, true);
+      }
+      throw e;
+    }
   },
 
   /** The Curriculum tab: every curriculum document with its extraction and storage counts. */
@@ -669,6 +681,15 @@ export const IdmsApi = {
   /** Suggest the goals, competencies or outcomes the PDF lacks with the Curriculum Intelligence AI module. Saved as review state only. */
   async generateCurriculumAi(id: number, force = false) {
     return requestApi<{ status: number; success: boolean; message: string; generation: { status: AiStatus; message: string; calls?: number }; data: CurriculumReviewView }>(`/documents/${id}/curriculum/generate-ai`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ force }),
+    });
+  },
+
+  /** Estimate periods for units that print no duration. Saved as review state, marked ai_estimated; needs review. */
+  async estimateCurriculumHoursAi(id: number, force = false) {
+    return requestApi<{ status: number; success: boolean; message: string; generation: { status: string; message: string }; data: CurriculumReviewView }>(`/documents/${id}/curriculum/estimate-hours-ai`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ force }),

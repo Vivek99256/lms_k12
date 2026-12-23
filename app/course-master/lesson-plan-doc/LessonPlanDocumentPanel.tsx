@@ -29,7 +29,9 @@ import {
   ChevronDown,
   ChevronsDownUp,
   ChevronsUpDown,
+  Loader2,
   Pencil,
+  RefreshCw,
   Timer,
 } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
@@ -43,6 +45,8 @@ import { cn } from '@/lib/utils';
 import type { Chapter } from '../data/chapters';
 import { getCurriculumSession } from '../data/curriculum';
 import { fetchLessonPlanDocument, type LessonPlanActivity, type LessonPlanDocument } from '../data/lessonPlanDocument';
+import { fetchLessonPlanGenerationStatus, startLessonPlanGeneration } from '../data/lessonPlanGeneration';
+import { describeGeneration, type GenerationStatus } from '@/lib/course-master/lesson-plan-generation';
 
 export type Category = 'summary' | 'teaching' | 'learning' | 'map';
 
@@ -306,6 +310,11 @@ export function LessonPlanDocumentPanel({
   const [planError, setPlanError] = useState<string | null>(null);
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
   const fieldRefs = useRef(new Map<string, HTMLDivElement>());
+  // Automatic lesson plan: what the backend says about building this chapter's plan from the stored curriculum and textbook.
+  const [generation, setGeneration] = useState<GenerationStatus | null>(null);
+  const [generationStarting, setGenerationStarting] = useState(false);
+  const [generationError, setGenerationError] = useState<string | null>(null);
+  const [reloadTick, setReloadTick] = useState(0);
 
   useEffect(() => {
     if (!chapterId || !subjectId || !standardId) return;
@@ -320,6 +329,8 @@ export function LessonPlanDocumentPanel({
     setPlanLoading(true);
     setPlanError(null);
     setExpanded(new Set());
+    setGeneration(null);
+    setGenerationError(null);
 
     fetchLessonPlanDocument(session, {
       subjectId,
@@ -327,8 +338,16 @@ export function LessonPlanDocumentPanel({
       chapterId,
       subInstituteId: session.subInstituteId,
     })
-      .then((data) => {
-        if (!cancelled) setPlan(data);
+      .then(async (data) => {
+        if (cancelled) return;
+        setPlan(data);
+        // The status is extra information: if it cannot be read the screen still works as it did before.
+        try {
+          const status = await fetchLessonPlanGenerationStatus(session, { subjectId, standardId, chapterId, subInstituteId: session.subInstituteId });
+          if (!cancelled) setGeneration(status);
+        } catch {
+          if (!cancelled) setGeneration(null);
+        }
       })
       .catch((err: unknown) => {
         if (!cancelled) setPlanError(err instanceof Error ? err.message : 'Failed to load the lesson plan.');
@@ -340,7 +359,52 @@ export function LessonPlanDocumentPanel({
     return () => {
       cancelled = true;
     };
-  }, [chapterId, subjectId, standardId]);
+  }, [chapterId, subjectId, standardId, reloadTick]);
+
+  const generationView = useMemo(
+    () => (plan ? null : describeGeneration(generation, chapters.find((chapter) => chapter.id === chapterId)?.title ?? '')),
+    [plan, generation, chapters, chapterId]
+  );
+  const generationPolling = Boolean(generationView?.polling);
+
+  // While the plan is being built, ask again every few seconds; when it completes, load it.
+  useEffect(() => {
+    if (!generationPolling || !chapterId || !subjectId || !standardId) return;
+    const session = getCurriculumSession();
+    if (!session) return;
+    let cancelled = false;
+    const timer = window.setTimeout(async () => {
+      try {
+        const status = await fetchLessonPlanGenerationStatus(session, { subjectId, standardId, chapterId, subInstituteId: session.subInstituteId });
+        if (cancelled) return;
+        if (status.state === 'completed') setReloadTick((tick) => tick + 1);
+        else setGeneration(status);
+      } catch {
+        // A missed poll is not an error to show; the next one tries again.
+        if (!cancelled) setGeneration((current) => (current ? { ...current } : current));
+      }
+    }, 5000);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [generationPolling, generation, chapterId, subjectId, standardId]);
+
+  async function onStartGeneration() {
+    const session = getCurriculumSession();
+    if (!session || !chapterId) return;
+    setGenerationStarting(true);
+    setGenerationError(null);
+    try {
+      const status = await startLessonPlanGeneration(session, { subjectId, standardId, chapterId, subInstituteId: session.subInstituteId });
+      if (status.state === 'completed') setReloadTick((tick) => tick + 1);
+      else setGeneration(status);
+    } catch (err: unknown) {
+      setGenerationError(err instanceof Error ? err.message : 'Could not start the lesson plan generation.');
+    } finally {
+      setGenerationStarting(false);
+    }
+  }
 
   const rows = useMemo(() => (plan ? buildRows(plan) : []), [plan]);
   const dayFields = useMemo(
@@ -448,13 +512,36 @@ export function LessonPlanDocumentPanel({
       ) : planError ? (
         <ErrorState title="Couldn't load this lesson plan" description={planError} />
       ) : !plan ? (
-        <EmptyState
-          icon={<NotebookText className="h-8 w-8" />}
-          title="No lesson plan yet"
-          description={`A lesson plan has not been authored for "${selectedChapterName}" yet.`}
-        />
+        <div className="space-y-3" aria-live="polite">
+          <EmptyState
+            icon={
+              generationView?.tone === 'progress' ? (
+                <Loader2 className="h-8 w-8 animate-spin" />
+              ) : (
+                <NotebookText className="h-8 w-8" />
+              )
+            }
+            title={generationView?.title ?? 'No lesson plan yet'}
+            description={generationView?.description ?? `A lesson plan has not been authored for "${selectedChapterName}" yet.`}
+          />
+          {generationView?.action ? (
+            <div className="flex justify-center">
+              <Button type="button" variant="outline" onClick={onStartGeneration} disabled={generationStarting}>
+                {generationStarting ? <Loader2 className="h-4 w-4 animate-spin" /> : <RefreshCw className="h-4 w-4" />}
+                {generationView.action}
+              </Button>
+            </div>
+          ) : null}
+          {generationError ? <p className="text-center text-sm text-red-600">{generationError}</p> : null}
+        </div>
       ) : (
         <>
+          {generation?.source === 'generated' ? (
+            <p className="rounded-xl border border-slate-200/60 bg-white px-4 py-2.5 text-[13px] text-slate-600 shadow-sm">
+              Built automatically from the stored curriculum and textbook. You can edit it like any other lesson plan.
+              {generation.advisories.length ? ` ${generation.advisories.length} item(s) had no stored data and are left empty.` : ''}
+            </p>
+          ) : null}
           {/* Field index grid */}
           <div className="rounded-2xl border border-slate-200/60 bg-white p-4 shadow-sm sm:p-5">
             <div className="mb-4 flex items-center justify-between gap-3">

@@ -52,6 +52,8 @@ export function CurriculumReviewDialog({ row, onClose, onStored }: { row: Curric
   const [applying, setApplying] = useState(false);
   const [storedNotice, setStoredNotice] = useState<string | null>(null);
   const [aiNotice, setAiNotice] = useState<{ tone: 'success' | 'info' | 'error'; text: string } | null>(null);
+  const [hoursNotice, setHoursNotice] = useState<{ tone: 'success' | 'info' | 'error'; text: string } | null>(null);
+  const [estimating, setEstimating] = useState(false);
 
   const load = useCallback(async () => {
     setError(null);
@@ -111,6 +113,23 @@ export function CurriculumReviewDialog({ row, onClose, onStored }: { row: Curric
       setAiNotice({ tone: 'error', text: `${e instanceof Error ? e.message : 'The suggestions could not be generated.'} The server may still be working: wait a minute, then press Refresh on this list and reopen the review. You can also enter the records manually.` });
     } finally {
       setBusy(false);
+    }
+  }, [documentId]);
+
+  // Periods for units whose PDF prints none. The server only fills units without a printed or typed duration and marks the
+  // result as an AI estimate; a failed or implausible answer changes nothing.
+  const estimateHours = useCallback(async (force: boolean) => {
+    setEstimating(true);
+    setHoursNotice(null);
+    try {
+      const res = await IdmsApi.estimateCurriculumHoursAi(documentId, force);
+      setView(res.data);
+      const ok = ['generated', 'cached', 'nothing_missing'].includes(res.generation.status);
+      setHoursNotice({ tone: ok ? 'success' : 'info', text: res.generation.message });
+    } catch (e) {
+      setHoursNotice({ tone: 'error', text: `${e instanceof Error ? e.message : 'The periods could not be estimated.'} You can type the periods by hand.` });
+    } finally {
+      setEstimating(false);
     }
   }, [documentId]);
 
@@ -264,9 +283,10 @@ export function CurriculumReviewDialog({ row, onClose, onStored }: { row: Curric
               {!target.ok && <InlineMessage type="error" text={target.errors.join(' ')} />}
               {view.plan_error && <InlineMessage type="error" text={view.plan_error} />}
               {data.validation.issues.map((i) => <InlineMessage key={i} type="error" text={i} />)}
+              {(data.validation.notices ?? []).map((n) => <InlineMessage key={n.kind + n.tone} type={n.tone === 'missing' ? 'error' : 'info'} text={n.text} />)}
 
               <ScopeBanner scope={data.scope} />
-              {data.format === 'unit_based' && <InlineMessage type="info" text="This is a unit-based syllabus. Goals, competencies and outcomes that the PDF does not state are suggested from its text, marked Derived, and need your review." />}
+              {data.format === 'unit_based' && <InlineMessage type="info" text="This is a unit-based syllabus. Goals, competencies and outcomes that the PDF does not state are suggested from its text, marked Rule-based generated, and need your review." />}
               <MissingInfo items={view.totals.missing ?? []} />
               <CurriculumValidationWarnings validation={data.validation} goals={data.goals} busy={busy} onSave={(p, m) => save(p, m, true)} onLocate={locate} onOpenPage={actions.openPage}
                 onAskAi={async (key) => {
@@ -309,7 +329,7 @@ export function CurriculumReviewDialog({ row, onClose, onStored }: { row: Curric
                 {tab === 'goals' && <CurriculumGoalsTab data={data} actions={actions} selection={selection} />}
                 {tab === 'competencies' && <CurriculumCompetenciesTab data={data} actions={actions} selection={selection} />}
                 {tab === 'outcomes' && <CurriculumOutcomesTab data={data} actions={actions} selection={selection} />}
-                {tab === 'hours' && <CurriculumHoursTab view={view} actions={actions} selection={selection} onPeriod={(m) => void save({ period_minutes: m }, m ? `Required periods now use ${m} minutes.` : undefined)} onPractical={(m) => void save({ practical_period_minutes: m })} />}
+                {tab === 'hours' && <CurriculumHoursTab view={view} actions={actions} selection={selection} onPeriod={(m) => void save({ period_minutes: m }, m ? `Required periods now use ${m} minutes.` : undefined)} onPractical={(m) => void save({ practical_period_minutes: m })} onEstimate={(f) => void estimateHours(f)} estimating={estimating} estimateNotice={hoursNotice} />}
                 {tab === 'mapping' && (
                   <CurriculumMappingTab documentId={documentId} data={data} actions={actions} selection={selection}
                     onAdd={(goal, lo, comp) => void save({ added_mappings: [{ goal_code: goal, lo_key: lo, competency_reference: comp }] })}

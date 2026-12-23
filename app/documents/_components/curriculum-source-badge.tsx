@@ -4,12 +4,12 @@ import type { ScopeInfo, SourceType } from '@/lib/documents/curriculum-data';
 import { InlineMessage } from '@/app/fees/_components/fees-shared';
 
 const LABEL: Record<SourceType, string> = {
-  extracted: 'Extracted',
+  extracted: 'PDF extracted',
   existing: 'Existing',
-  derived: 'Derived',
+  derived: 'Rule-based generated',
   ai_generated: 'AI generated',
   calculated: 'Calculated',
-  manual: 'Manual',
+  manual: 'Manually added',
 };
 const STYLE: Record<SourceType, string> = {
   extracted: 'border-slate-300 bg-slate-50 text-slate-700',
