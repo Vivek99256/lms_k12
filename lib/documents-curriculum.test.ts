@@ -6,6 +6,7 @@ import {
   canReviewCurriculum,
   choicesQuery,
   countText,
+  listCountText,
   formatBytes,
   isCurriculumBusy,
   progressText,
@@ -43,6 +44,9 @@ describe('curriculum tab helpers', () => {
   it('shows a dash, not zero, for counts the server does not have yet', () => {
     assert.equal(countText(null), '–');
     assert.equal(countText(0), '0');
+    assert.equal(listCountText(0), '–');
+    assert.equal(listCountText(null), '–');
+    assert.equal(listCountText(52), '52');
     assert.equal(hasStoredCurriculum(row()), false);
     assert.equal(hasStoredCurriculum(row({ stage: 'partially_stored' })), true);
     assert.equal(hasStoredCurriculum(row({ stage: 'completed' })), true);
@@ -50,6 +54,7 @@ describe('curriculum tab helpers', () => {
 
   it('offers retry for the failed part: storing when the structure was read, extraction when the read failed', () => {
     assert.equal(retryKind(row({ curriculum_status: 'store_failed', stage: 'failed' })), 'storing');
+    assert.equal(retryKind(row({ curriculum_status: 'structure_failed', stage: 'failed' })), 'extraction');
     assert.equal(retryKind(row({ stage: 'failed', curriculum_status: null, extraction: { can_retry: true } as CurriculumRow['extraction'] })), 'extraction');
     assert.equal(retryKind(row({ stage: 'failed', curriculum_status: null, extraction: { can_retry: false } as CurriculumRow['extraction'] })), null);
     assert.equal(retryKind(row()), null);
