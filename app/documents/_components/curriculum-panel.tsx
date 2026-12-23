@@ -14,7 +14,7 @@ import {
   CURRICULUM_STAGE_BADGE,
   CURRICULUM_STAGE_LABEL,
   canReviewCurriculum,
-  countText,
+  listCountText,
   formatBytes,
   isCurriculumBusy,
   progressText,
@@ -194,12 +194,12 @@ export function CurriculumPanel({
                         </p>
                       )}
                     </td>
-                    <td className="px-3 py-3 text-right tabular-nums">{countText(row.curriculum.goals)}</td>
-                    <td className="px-3 py-3 text-right tabular-nums">{countText(row.curriculum.competencies ?? null)}</td>
-                    <td className="px-3 py-3 text-right tabular-nums">{countText(row.curriculum.outcomes)}</td>
-                    <td className="px-3 py-3 text-right tabular-nums">{countText(row.curriculum.themes)}</td>
-                    <td className="px-3 py-3 text-right tabular-nums">{countText(row.curriculum.hours)}</td>
-                    <td className="px-3 py-3 text-right tabular-nums">{countText(row.curriculum.pending)}</td>
+                    <td className="px-3 py-3 text-right tabular-nums">{listCountText(row.curriculum.goals)}</td>
+                    <td className="px-3 py-3 text-right tabular-nums">{listCountText(row.curriculum.competencies ?? null)}</td>
+                    <td className="px-3 py-3 text-right tabular-nums">{listCountText(row.curriculum.outcomes)}</td>
+                    <td className="px-3 py-3 text-right tabular-nums">{listCountText(row.curriculum.themes)}</td>
+                    <td className="px-3 py-3 text-right tabular-nums">{listCountText(row.curriculum.hours)}</td>
+                    <td className="px-3 py-3 text-right tabular-nums">{listCountText(row.curriculum.pending)}</td>
                     <td className="px-3 py-3">
                       <div className="flex flex-wrap gap-1.5">
                         <Button variant="outline" size="sm" onClick={() => onViewExtraction(row.id)}>
