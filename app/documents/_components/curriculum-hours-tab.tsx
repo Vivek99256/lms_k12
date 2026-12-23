@@ -20,12 +20,16 @@ import {
  * The period length comes from the school's period settings, or the reviewer's choice; it is never assumed, and
  * with none the periods read "Not configured". Changing it recalculates here at once and is saved as review state.
  */
-export function CurriculumHoursTab({ view, actions, selection, onPeriod, onPractical }: {
+export function CurriculumHoursTab({ view, actions, selection, onPeriod, onPractical, onEstimate, estimating, estimateNotice }: {
   view: CurriculumReviewView;
   actions: ReviewActions;
   selection: Selection;
   onPeriod: (minutes: number | null) => void;
   onPractical?: (minutes: number | null) => void;
+  /** Ask the AI to estimate periods for the units that print none. Never overwrites a printed or typed value. */
+  onEstimate?: (force: boolean) => void;
+  estimating?: boolean;
+  estimateNotice?: { tone: 'success' | 'info' | 'error'; text: string } | null;
 }) {
   const { data, planning } = view;
   const [draft, setDraft] = useState<string>(planning.minutes ? String(planning.minutes) : '');
@@ -79,6 +83,25 @@ export function CurriculumHoursTab({ view, actions, selection, onPeriod, onPract
         <InlineMessage type="error" text={`${t.discrepancies?.length} unit(s) print hours and periods that do not agree. Both are kept; check the PDF. ${(t.discrepancies ?? []).map((d) => d.name).join(', ')}`} />
       )}
       {t.partial && <InlineMessage type="error" text={`${t.without_duration} of ${t.themes} themes print no usable instructional hours, so the totals below are partial.`} />}
+      {(() => {
+        const theory = data.themes.filter((x) => x.kind !== 'practical');
+        const estimated = theory.filter((x) => x.duration_source === 'ai_estimated').length;
+        const missing = theory.filter((x) => x.duration_source !== 'ai_estimated' && !x.instructional_hours && !x.source_period_count).length;
+        if (estimated === 0 && missing === 0) return null;
+        return (
+          <div className="flex flex-wrap items-center gap-3 rounded border border-fuchsia-200 bg-fuchsia-50 px-3 py-2 text-xs text-slate-800">
+            <p className="min-w-0 flex-1">
+              {estimated > 0 ? `${estimated} unit(s) have periods estimated by AI because the PDF prints none. They are estimates: check each one.` : `${missing} unit(s) print no periods or hours. The AI can estimate periods for them; you can still type your own.`}
+            </p>
+            {!actions.readOnly && onEstimate && (
+              <Button size="sm" variant="outline" disabled={actions.busy || estimating} onClick={() => onEstimate(estimated > 0)}>
+                {estimated > 0 ? 'Estimate again' : 'Estimate periods with AI'}
+              </Button>
+            )}
+            {estimateNotice && <InlineMessage type={estimateNotice.tone} text={estimateNotice.text} />}
+          </div>
+        );
+      })()}
 
       <SelectionBar own={themeKeys} shown={themeKeys} selection={selection} noun="source themes" />
       <div className="overflow-x-auto rounded border border-slate-200">
@@ -147,7 +170,10 @@ export function CurriculumHoursTab({ view, actions, selection, onPeriod, onPract
                       }} />
                   )}
                 </td>
-                <td className="px-3 py-2 text-right tabular-nums">{th.resolved?.periods ?? periodsText(th.required_periods, minutes)}</td>
+                <td className="px-3 py-2 text-right tabular-nums">
+                  {th.resolved?.periods ?? periodsText(th.required_periods, minutes)}
+                  {th.duration_source === 'ai_estimated' && <p className="text-[11px] text-fuchsia-700">AI estimate</p>}
+                </td>
                 <td className="max-w-[220px] px-3 py-2 text-[11px] text-slate-600">
                   {th.resolved?.note ?? th.calculation_note ?? (th.resolved ? 'Not enough information to calculate.' : '–')}
                   {th.resolved?.discrepancy?.message && <span className="block text-amber-700">{th.resolved.discrepancy.message}</span>}

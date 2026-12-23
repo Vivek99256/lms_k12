@@ -44,6 +44,8 @@ export interface SourceTheme extends Reviewable {
   source_period_count: number | null;
   required_periods: number | null;
   duration_corrected?: boolean;
+  /** 'ai_estimated' = the PDF printed no duration and the AI estimated the periods; it needs review. */
+  duration_source?: 'extracted' | 'calculated' | 'manual' | 'ai_estimated' | null;
   page: number | null;
   pages: number[];
   goal_refs: string[];
@@ -61,7 +63,7 @@ export interface ResolvedDuration {
   periods: number | null;
   minutes: number | null;
   hours: number | null;
-  periods_source: 'extracted' | 'calculated' | 'manual' | 'missing';
+  periods_source: 'extracted' | 'calculated' | 'manual' | 'ai_estimated' | 'missing';
   hours_source: 'extracted' | 'calculated' | 'manual' | 'missing';
   status: 'hours' | 'periods' | 'both' | 'missing';
   note: string | null;
@@ -181,7 +183,7 @@ export interface CurriculumData {
   competencies: Competency[];
   competency_links: CompetencyLink[];
   validation: {
-    missing?: Array<{ code: string; message: string }>; ok: boolean; issues: string[]; needs_review: number; unmapped_outcomes: number; competency_count?: number; competency_link_count?: number;
+    missing?: Array<{ code: string; message: string }>; ok: boolean; issues: string[]; notices?: Array<{ kind: string; tone: 'missing' | 'needs_review'; text: string }>; needs_review: number; unmapped_outcomes: number; competency_count?: number; competency_link_count?: number;
     /** Gaps and doubtful records found by the server; they never block approval. */
     warnings?: ValidationWarning[];
     warning_counts?: Record<string, number>;
@@ -259,6 +261,9 @@ export interface AiInfo {
   generated_at: string | null;
   model: string | null;
   dropped: Record<string, number> | null;
+  /** The automatic run after extraction: what happened, so a failure can be retried by hand. */
+  auto?: { status: string; message: string | null; at: string } | null;
+  rebuild?: { at: string; before: { goals: number; competencies: number; outcomes: number }; after: { goals: number; competencies: number; outcomes: number }; outcomes: { same_key: number; carried_over: number; only_before: number; only_before_pdf_stated: number; new_in_rebuild: number }; decisions_without_record: string[] } | null;
 }
 
 export type AiStatus = 'generated' | 'cached' | 'nothing_missing' | 'insufficient_content' | 'unavailable' | 'failed' | 'choose_standard' | 'in_progress' | 'rate_limited';
