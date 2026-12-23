@@ -36,13 +36,16 @@ const BACKEND_SEGMENT: Record<string, string> = { fees: 'fees-flow', exam: 'exam
 
 function untrustedBackendBaseUrl(request: NextRequest): string {
   const reqHost = request.headers.get('x-laravel-base-url') || request.headers.get('x-backend-url');
-  if (reqHost && !reqHost.includes('erp.triz.co.in')) return reqHost.trim().replace(/\/$/, '');
+  const env = (process.env.NEXT_PUBLIC_AI_BASE_URL || '').trim().replace(/\/$/, '');
+  const isLocalHost = (url: string) => url.includes('localhost') || url.includes('127.0.0.1');
+  if (reqHost && !reqHost.includes('erp.triz.co.in') && (!env || !isLocalHost(reqHost))) {
+    return reqHost.trim().replace(/\/$/, '');
+  }
+  if (env && !isLocalHost(env) && !env.includes('erp.triz.co.in')) return env;
   if (process.env.NODE_ENV !== 'production' || process.env.NEXT_PUBLIC_APP_ENV === 'development') {
     const dev = (process.env.NEXT_PUBLIC_API_BASE_URL_DEV || '').trim().replace(/\/$/, '');
     if (dev) return dev;
   }
-  const env = (process.env.NEXT_PUBLIC_AI_BASE_URL || '').trim().replace(/\/$/, '');
-  if (env && !env.includes('localhost') && !env.includes('127.0.0.1') && !env.includes('erp.triz.co.in')) return env;
   return 'https://dev.triz.co.in';
 }
 
@@ -126,7 +129,7 @@ export async function POST(request: NextRequest, { params }: Ctx) {
   try {
     const body = await request.json().catch(() => ({}));
     const requested = request.nextUrl.searchParams.get('action');
-    const path = requested === 'start' || requested === 'stop' || requested === 'interval' ? requested : requested === 'decide-action' ? 'actions/decide' : requested === 'queue-start' ? 'queue/start' : requested === 'queue-stop' ? 'queue/stop' : requested === 'queue-approve' ? 'queue/approve' : 'pipeline';
+    const path = requested === 'start' || requested === 'stop' || requested === 'interval' ? requested : requested === 'decide-action' ? 'actions/decide' : requested === 'queue-start' ? 'queue/start' : requested === 'queue-backfill' ? 'queue/backfill' : requested === 'queue-priority' ? 'queue/priority' : requested === 'queue-stop' ? 'queue/stop' : requested === 'queue-approve' ? 'queue/approve' : 'pipeline';
     const { upstream, json } = await forward(request, module, path, 'POST', body);
     if (path !== 'pipeline') return NextResponse.json(json, { status: upstream.status });
 

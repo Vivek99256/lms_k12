@@ -169,6 +169,7 @@ export const MAPPING_LABEL: Record<ReviewChapter['mapping']['status'], string> =
   unmatched: 'Not mapped to curriculum',
   skipped: 'Skipped',
   manual: 'Chosen by reviewer',
+  selected: 'Selected at upload',
 };
 
 // ---------------------------------------------------------------------------
@@ -286,7 +287,7 @@ export interface TopicEdit {
 }
 
 export interface TextbookReviewEdits {
-  chapters: Array<{ key: string; chapter_id?: number | null; skip?: boolean; topic_order?: string[]; topics?: TopicEdit[] }>;
+  chapters: Array<{ key: string; chapter_id?: number | null; skip?: boolean; name?: string; topic_order?: string[]; topics?: TopicEdit[] }>;
 }
 
 /** Reviewer-only fields that exist while editing; evidence and page numbers stay as the server sent them. */
@@ -341,6 +342,7 @@ export function buildReviewEdits(original: ReviewChapter[], draft: DraftChapter[
     let changed = false;
     if (ch.mapping.chapter_id !== o.mapping.chapter_id) { entry.chapter_id = ch.mapping.chapter_id; changed = true; }
     if (ch.skip !== o.skip) { entry.skip = ch.skip; changed = true; }
+    if (ch.name.trim() !== o.name.trim() && ch.name.trim() !== '') { entry.name = ch.name.trim(); changed = true; }
     if (!sameOrder(ch.topics, o.topics)) {
       entry.topic_order = ch.topics.map((t) => t.key);
       changed = true;
@@ -488,6 +490,10 @@ export const FLAG_LABEL: Record<string, string> = {
   text_under_heading_unclear: 'The text under this heading starts mid-sentence or the heading is split',
   engine_marked_page_for_review: 'The page text was read two ways that differ',
   no_topic_headings_chapter_name_used: 'No topic headings were found; the chapter name is the topic',
+  topic_without_concepts: 'No concept could be found with source evidence. Read the topic and use Add concept',
+  topic_derived: 'Concept derived from the topic text, check it against the page',
+  heading_derived: 'Concept taken from the topic heading and a sentence on the page',
+  invalid_topic_name: 'This heading does not look like a topic name; its concepts are held back',
 };
 
 export function flagLabel(flag: string): string {

@@ -30,12 +30,12 @@ function header(request: Request, name: string): string {
 }
 
 function defaultBaseUrl(): string {
+  const ai = (process.env.NEXT_PUBLIC_AI_BASE_URL || '').trim().replace(/\/$/, '');
+  if (ai && !ai.includes('erp.triz.co.in') && !ai.includes('localhost') && !ai.includes('127.0.0.1')) return ai;
   if (process.env.NODE_ENV !== 'production') {
     const dev = (process.env.NEXT_PUBLIC_API_BASE_URL_DEV || '').trim().replace(/\/$/, '');
     if (dev && (dev.includes('localhost') || dev.includes('127.0.0.1'))) return dev;
   }
-  const ai = (process.env.NEXT_PUBLIC_AI_BASE_URL || '').trim().replace(/\/$/, '');
-  if (ai && !ai.includes('erp.triz.co.in') && !ai.includes('localhost')) return ai;
   return 'https://dev.triz.co.in';
 }
 

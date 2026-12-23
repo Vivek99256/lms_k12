@@ -87,6 +87,15 @@ export type CoherenceEdge = {
   link_type: string | null;
   confidence: number | null;
   note: string | null;
+  /**
+   * Self-Evolving KG — a human-readable reason this AI-tagged suggestion
+   * exists (e.g. "Both concepts share 2 common neighbour(s)..."), derived
+   * server-side from `discovery_method`/`evidence`. Already sent by the
+   * backend (RelationWriter::present()); this field only recently started
+   * being typed/read here. null for human-drawn or expert edges, which
+   * carry no discovery method.
+   */
+  explanation: string | null;
 };
 
 export type CoherenceMeta = {
@@ -327,6 +336,27 @@ export async function reviewRelation(
   const response = await fetch(
     `${baseUrl(session)}/api/lms/coherence-map/relations/${sourceTable}/${relationId}`,
     { method: 'PATCH', headers: headers(session, true), body: JSON.stringify({ status }) }
+  );
+
+  return unwrap<{ relation: CoherenceEdge; previous_status: string }>(response);
+}
+
+/**
+ * Self-Evolving KG — revert a previously APPROVED suggestion back to
+ * rejected. Distinct from reviewRelation(status='rejected'): the backend
+ * (RelationWriter::rollback()) refuses unless the edge is CURRENTLY
+ * approved, and records a distinct audit action ('rolled_back') rather than
+ * an ordinary 'rejected' — see that method's own docblock.
+ */
+export async function rollbackRelation(
+  session: CurriculumSession,
+  sourceTable: 'concept' | 'learning',
+  relationId: number,
+  reason?: string
+): Promise<{ relation: CoherenceEdge; previous_status: string }> {
+  const response = await fetch(
+    `${baseUrl(session)}/api/lms/coherence-map/relations/${sourceTable}/${relationId}/rollback`,
+    { method: 'POST', headers: headers(session, true), body: JSON.stringify({ reason }) }
   );
 
   return unwrap<{ relation: CoherenceEdge; previous_status: string }>(response);

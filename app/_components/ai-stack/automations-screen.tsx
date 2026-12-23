@@ -1984,7 +1984,7 @@ export function AiStackAutomationsScreen({ module }: { module: AiStackModule }) 
           moduleFilter={module.key}
           agentNames={module.agentNames}
           embedded
-          hideCreate={false}
+          hideCreate
         />
       </div>
 

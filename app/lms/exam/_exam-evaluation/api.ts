@@ -107,6 +107,30 @@ async function post<T>(path: string, body: Record<string, unknown>, fallback: st
   return unwrap<T>((await readJson(response)) as never, fallback);
 }
 
+// -- Worker ------------------------------------------------------------------
+
+export type ExamEvaluationWorkerStatus = {
+  state: 'active' | 'busy' | 'starting' | 'not_detected' | 'inline';
+  running: boolean;
+  waiting: number;
+  reserved: number;
+  queue: string;
+  connection: string;
+  last_beat_at: number | null;
+  can_start: boolean;
+  started?: boolean;
+  already_running?: boolean;
+  error?: string;
+};
+
+export async function fetchEvaluationWorkerStatus(): Promise<ExamEvaluationWorkerStatus> {
+  return get<ExamEvaluationWorkerStatus>('worker/status', 'Couldn’t check evaluation worker status.');
+}
+
+export async function startEvaluationWorker(): Promise<ExamEvaluationWorkerStatus> {
+  return post<ExamEvaluationWorkerStatus>('worker/start', {}, 'Couldn’t start the evaluation worker.');
+}
+
 // -- Reads -------------------------------------------------------------------
 
 export async function fetchBatches(): Promise<EvaluationBatch[]> {
@@ -291,15 +315,21 @@ export async function publishBatch(batchId: number): Promise<{ published: number
 export async function fetchSheetPreviewUrl(
   sheetId: number,
   marks: Array<{ question_no: number; teacher_marks: number | null }>,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  labels?: Record<number, string>
 ): Promise<string> {
   const session = requireSession();
+  const body: Record<string, unknown> = { ...baseBody(session), marks };
+  if (labels && Object.keys(labels).length > 0) {
+    body.labels = labels;
+  }
+
   const response = await fetch(url(session, `sheets/${sheetId}/preview`), {
     method: 'POST',
     cache: 'no-store',
     signal,
     headers: createAuthHeaders(session, 'application/json'),
-    body: JSON.stringify({ ...baseBody(session), marks }),
+    body: JSON.stringify(body),
   });
 
   if (!response.ok) {

@@ -399,6 +399,13 @@ export default function QuestionPaperSheet({
         <SectionBlock key={resolved.section.id} resolved={resolved} />
       ))}
 
+      {paper.totalPrintedMarks !== paper.maxObtainableMarks ? (
+        <p data-pdf-block className="mt-4 text-right text-[0.88em] italic text-slate-600">
+          Total printed question marks: {formatMarks(paper.totalPrintedMarks)} · Maximum obtainable marks:{' '}
+          {formatMarks(paper.maxObtainableMarks)}
+        </p>
+      ) : null}
+
       {paper.footer.text ? (
         <p data-pdf-block className="mt-8 text-center font-semibold tracking-widest">{paper.footer.text}</p>
       ) : null}

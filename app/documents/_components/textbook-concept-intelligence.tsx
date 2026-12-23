@@ -1,6 +1,10 @@
 'use client';
 
 import { useState } from 'react';
+import { RefreshCw, Sparkles } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { Spinner } from '@/components/ui/spinner';
+import { useIntelligenceActions } from './textbook-intelligence-actions';
 import type { ReviewConcept } from '../_lib/textbook-schemas';
 import { sanitizeExtractedText } from '../_lib/extraction-helpers';
 import { EDITABLE_INTELLIGENCE_FIELDS, type IntelligenceDecision, type IntelligenceEdits } from '../_lib/textbook-helpers';
@@ -233,13 +237,17 @@ export function TextbookConceptIntelligence({
   readOnly = true,
   edits,
   onDecide,
+  conceptKey,
 }: {
+  /** The concept these sections belong to; with it the block offers generate and regenerate for this concept alone. */
+  conceptKey?: string;
   intelligence: ReviewConcept['intelligence'];
   defaultOpen?: boolean;
   readOnly?: boolean;
   edits?: IntelligenceEdits;
   onDecide?: OnDecide;
 }) {
+  const actions = useIntelligenceActions();
   if (!intel) {
     return <p className="mt-2 text-[11px] text-slate-500">Concept Intelligence has not been prepared for this concept yet.</p>;
   }
@@ -251,6 +259,18 @@ export function TextbookConceptIntelligence({
         Concept Intelligence · {summary.populated} of {summary.total} sections filled
         {summary.needs_review > 0 ? ` · ${summary.needs_review} to confirm` : ''} · {summary.pending} pending · {summary.items} items
       </summary>
+      {actions && conceptKey && (
+        <div className="mt-2 flex flex-wrap items-center gap-2">
+          <Button variant="outline" size="sm" disabled={actions.busy || actions.disabledReason !== null || summary.pending === 0} aria-label="Generate the missing sections of this concept" onClick={() => actions.generate(conceptKey)}>
+            <Sparkles className="size-3.5" aria-hidden="true" /> Generate missing sections{summary.pending > 0 ? ` (${summary.pending})` : ''}
+          </Button>
+          <Button variant="outline" size="sm" disabled={actions.busy || actions.disabledReason !== null} aria-label="Regenerate and compare Concept Intelligence for this concept" onClick={() => actions.regenerate(conceptKey)}>
+            <RefreshCw className="size-3.5" aria-hidden="true" /> Regenerate and compare
+          </Button>
+          <span className="text-[11px] text-slate-600">{actions.disabledReason ?? (summary.pending === 0 ? 'Every section has an item.' : 'Fills only the empty sections and keeps every existing item.')}</span>
+        </div>
+      )}
+      {actions && conceptKey && <ConceptRunStatus conceptKey={conceptKey} />}
       {intel.warnings.length > 0 && (
         <ul className="mt-1.5 list-disc space-y-0.5 pl-4 text-[11px] text-amber-800">
           {intel.warnings.map((w) => (
@@ -333,5 +353,53 @@ export function TextbookConceptIntelligence({
         })}
       </ul>
     </details>
+  );
+}
+
+const RUN_REASON: Record<string, string> = {
+  ai_unavailable: 'No AI provider is set up.',
+  ai_busy: 'The AI provider was busy or too slow. Retry in a moment.',
+  ai_refused: 'The AI provider refused the request (HTTP 403). Check the key in AI Providers.',
+  no_valid_answer: 'The answer did not pass the quality checks.',
+  source_too_short: 'Too little textbook text to write it reliably.',
+  needs_source_evidence: 'Needs the textbook source text.',
+};
+
+/** Progress, errors, Retry and Cancel of the generation, shown inside the concept it was started for. */
+function ConceptRunStatus({ conceptKey }: { conceptKey: string }) {
+  const actions = useIntelligenceActions();
+  const run = actions?.run;
+  if (!actions || !run || run.status === 'none') return null;
+  const scoped = run.scope?.concept_keys ?? null;
+  const mine = scoped === null || scoped.length === 0 || scoped.includes(conceptKey);
+  const failed = (run.failed ?? []).filter((f) => f.concept_key === conceptKey);
+  const active = run.status === 'queued' || run.status === 'running' || run.status === 'cancelling';
+  if (!mine || (!active && failed.length === 0 && run.status !== 'failed' && run.status !== 'blocked')) return null;
+  const label = run.status === 'cancelling' ? 'Cancelling...' : run.status === 'queued' ? 'Waiting to start...' : run.status === 'running' ? 'Generating the missing sections...' : null;
+  return (
+    <div className="mt-2 space-y-1 rounded border border-amber-200 bg-amber-50 p-2 text-[11px]" role="status" aria-live="polite">
+      <div className="flex flex-wrap items-center gap-2">
+        {active ? <Spinner size="sm" /> : null}
+        <span className="font-medium text-slate-900">{label ?? run.message}</span>
+        {active && run.status !== 'cancelling' && (
+          <Button variant="outline" size="sm" onClick={actions.cancel} aria-label="Cancel the generation">
+            Cancel generation
+          </Button>
+        )}
+        {!active && (
+          <Button variant="outline" size="sm" disabled={actions.busy || actions.disabledReason !== null} onClick={() => actions.generate(conceptKey)} aria-label="Retry the generation for this concept">
+            Retry
+          </Button>
+        )}
+      </div>
+      {!active && failed.length > 0 && (
+        <ul className="list-disc pl-4 text-slate-700">
+          {failed.map((f) => (
+            <li key={f.section}>{f.section}: {RUN_REASON[f.reason] ?? f.reason}</li>
+          ))}
+        </ul>
+      )}
+      {!active && failed.length === 0 && run.message && <p className="text-slate-700">{run.message}</p>}
+    </div>
   );
 }

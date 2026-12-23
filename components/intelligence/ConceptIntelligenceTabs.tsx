@@ -1,6 +1,6 @@
  'use client';
 
-import { useCallback, useEffect, useMemo, useRef, useState, type ComponentType } from 'react';
+import { useCallback, useEffect, useRef, useState, type ComponentType } from 'react';
 import {
   Brain,
   Target,
@@ -70,6 +70,57 @@ const s = (v: unknown): string => uniq(flattenText(v)).join(' · ');
 /** Coerce any JSON value to an array of records. */
 const toArr = (v: unknown): Record<string, unknown>[] =>
   Array.isArray(v) ? (v as Record<string, unknown>[]) : [];
+
+/** Accept both the Course Master blob and the textbook review's sections shape. */
+function normalizeConceptEntry(input: ConceptIntelEntry): ConceptIntelEntry {
+  const entry = { ...input };
+  const wrapper = entry.intelligence && typeof entry.intelligence === 'object'
+    ? entry.intelligence as Record<string, unknown>
+    : entry;
+  const sections = wrapper.sections && typeof wrapper.sections === 'object'
+    ? wrapper.sections as Record<string, unknown>
+    : null;
+  if (!sections) return entry;
+
+  const targetBySection: Record<string, string> = {
+    knowledge: 'knowledge_items', abilities: 'abilities', skills: 'skills', competencies: 'competencies',
+    blooms: 'blooms', dok: 'dok', prerequisites: 'prerequisites', misconceptions: 'misconceptions',
+    realworld: 'real_world_applications', pedagogy: 'pedagogy_recommendations', objectives: 'learning_objectives',
+    outcomes: 'learning_outcomes', blueprint: 'assessment_blueprint', relationships: 'concept_relationships',
+    evidence: 'evidence',
+  };
+
+  for (const [sectionKey, field] of Object.entries(targetBySection)) {
+    const section = sections[sectionKey];
+    const items = section && typeof section === 'object' ? (section as Record<string, unknown>).items : null;
+    if (!Array.isArray(entry[field]) && Array.isArray(items) && items.length > 0) {
+      (entry as Record<string, unknown>)[field] = items;
+    }
+  }
+
+  const overview = sections.overview as { items?: Array<Record<string, unknown>> } | undefined;
+  const firstOverview = overview?.items?.[0];
+  if (firstOverview && typeof firstOverview === 'object') {
+    entry.concept = {
+      ...(entry.concept ?? {}),
+      definition: entry.concept?.definition ?? firstOverview.definition ?? firstOverview.summary,
+      summary: entry.concept?.summary ?? firstOverview.summary,
+    };
+  }
+
+  const rubricItems = (sections.rubrics as { items?: unknown[] } | undefined)?.items;
+  if (!entry.assessment_rubrics && Array.isArray(rubricItems) && rubricItems.length > 0) {
+    entry.assessment_rubrics = { items: rubricItems as Record<string, unknown>[] };
+  }
+
+  const reasoningItems = (sections.reasoning as { items?: Array<Record<string, unknown>> } | undefined)?.items;
+  if (!entry.agent_reasoning && Array.isArray(reasoningItems)) {
+    entry.agent_reasoning = Object.fromEntries(reasoningItems
+      .filter((item) => item.area && item.text)
+      .map((item) => [String(item.area), String(item.text)]));
+  }
+  return entry;
+}
 /** Coerce a list of primitives to trimmed strings. */
 const toStrList = (v: unknown): string[] => uniq(flattenText(v));
 
@@ -165,24 +216,25 @@ export function ConceptIntelligenceTabs({
   entry: ConceptIntelEntry;
   chapterTitle: string;
 }) {
-  const concept = (entry.concept ?? {}) as Record<string, unknown>;
+  const normalizedEntry = normalizeConceptEntry(entry);
+  const concept = (normalizedEntry.concept ?? {}) as Record<string, unknown>;
 
-  const knowledge = toArr(entry.knowledge_items);
-  const abilities = toArr(entry.abilities);
-  const skills = toArr(entry.skills);
-  const competencies = toArr(entry.competencies);
-  const blooms = toArr(entry.blooms);
-  const dok = toArr(entry.dok);
-  const prerequisites = toArr(entry.prerequisites);
-  const misconceptions = toArr(entry.misconceptions);
-  const realWorld = toArr(entry.real_world_applications);
-  const pedagogy = toArr(entry.pedagogy_recommendations);
-  const objectives = toArr(entry.learning_objectives);
-  const outcomes = toArr(entry.learning_outcomes);
-  const blueprint = toArr(entry.assessment_blueprint);
-  const relationships = toArr(entry.concept_relationships);
-  const evidence = toArr(entry.evidence);
-  const rubrics = (entry.assessment_rubrics ?? null) as Record<string, unknown> | null;
+  const knowledge = toArr(normalizedEntry.knowledge_items);
+  const abilities = toArr(normalizedEntry.abilities);
+  const skills = toArr(normalizedEntry.skills);
+  const competencies = toArr(normalizedEntry.competencies);
+  const blooms = toArr(normalizedEntry.blooms);
+  const dok = toArr(normalizedEntry.dok);
+  const prerequisites = toArr(normalizedEntry.prerequisites);
+  const misconceptions = toArr(normalizedEntry.misconceptions);
+  const realWorld = toArr(normalizedEntry.real_world_applications);
+  const pedagogy = toArr(normalizedEntry.pedagogy_recommendations);
+  const objectives = toArr(normalizedEntry.learning_objectives);
+  const outcomes = toArr(normalizedEntry.learning_outcomes);
+  const blueprint = toArr(normalizedEntry.assessment_blueprint);
+  const relationships = toArr(normalizedEntry.concept_relationships);
+  const evidence = toArr(normalizedEntry.evidence);
+  const rubrics = (normalizedEntry.assessment_rubrics ?? null) as Record<string, unknown> | null;
   const rubricItems = toArr(rubrics?.items);
   // teaching_notes is a record of named lists (key vocabulary, activities,
   // evidence tips). Flattening it to one ` · `-joined line, as every other field
@@ -205,20 +257,19 @@ export function ConceptIntelligenceTabs({
     }))
     .filter((group) => group.items.length > 0);
 
-  const reasoning = (entry.agent_reasoning ?? null) as Record<string, unknown> | null;
+  const reasoning = (normalizedEntry.agent_reasoning ?? null) as Record<string, unknown> | null;
   const reasoningSections = reasoning
     ? Object.entries(reasoning).filter(([, val]) => s(val))
     : [];
 
   // Entries written by the textbook extraction carry a source label on every item (and no AI wrote them).
-  const fromTextbook = Boolean(entry.textbook_source);
+  const fromTextbook = Boolean(normalizedEntry.textbook_source);
   const itemsByTab: Record<string, unknown[]> = {
     knowledge, abilities, skills, competencies, blooms, dok, prerequisites, misconceptions, realworld: realWorld, pedagogy,
     objectives, outcomes, blueprint, rubrics: rubricItems, relationships, evidence,
   };
 
-  const tabs = useMemo<TabDef[]>(() => {
-    const all: TabDef[] = [
+  const tabs: TabDef[] = [
       { id: 'overview', label: 'Overview', Icon: Info, count: 1 },
       { id: 'knowledge', label: 'Knowledge', Icon: Brain, count: knowledge.length },
       { id: 'abilities', label: 'Abilities', Icon: Target, count: abilities.length },
@@ -237,30 +288,11 @@ export function ConceptIntelligenceTabs({
       { id: 'relationships', label: 'Relationships', Icon: Network, count: relationships.length },
       { id: 'evidence', label: 'Evidence', Icon: Quote, count: evidence.length },
       { id: 'reasoning', label: 'AI Reasoning', Icon: Sparkles, count: reasoningSections.length },
-    ];
-    return all.filter((tab) => tab.id === 'overview' || tab.count > 0);
-  }, [
-    knowledge.length,
-    abilities.length,
-    skills.length,
-    competencies.length,
-    blooms.length,
-    dok.length,
-    prerequisites.length,
-    misconceptions.length,
-    realWorld.length,
-    pedagogy.length,
-    objectives.length,
-    outcomes.length,
-    blueprint.length,
-    rubricItems.length,
-    relationships.length,
-    evidence.length,
-    reasoningSections.length,
-  ]);
+  ];
 
   const [active, setActive] = useState('overview');
   const activeTab = tabs.some((tab) => tab.id === active) ? active : 'overview';
+  const activeTabCount = tabs.find((tab) => tab.id === activeTab)?.count ?? 0;
 
   // --- tenant-wise tab names ----------------------------------------------
   // Nothing in the strip is named locally: the signed-in institute's labels
@@ -1302,7 +1334,21 @@ export function ConceptIntelligenceTabs({
           guide={TAB_GUIDE[activeTab]}
         />
         {fromTextbook && <TextbookSourceNote tab={activeTab} items={itemsByTab[activeTab] ?? []} />}
-        {renderActive()}
+        {activeTab !== 'overview' && activeTabCount === 0 ? (
+          <div className="flex min-h-48 items-center justify-center rounded-2xl border border-dashed border-slate-200 bg-slate-50 px-6 text-center">
+            <p className="max-w-lg text-sm leading-6 text-slate-600">
+              No {labelFor(activeTab, DEFAULT_TAB_LABELS[activeTab] ?? activeTab).toLowerCase()} information is stored for this concept yet.
+            </p>
+          </div>
+        ) : activeTab === 'overview' && tabs.every((tab) => tab.id === 'overview' || tab.count === 0) && !s(concept.concept_name) && !s(concept.definition) ? (
+          <div className="flex min-h-48 items-center justify-center rounded-2xl border border-dashed border-slate-200 bg-slate-50 px-6 text-center">
+            <p className="max-w-lg text-sm leading-6 text-slate-600">
+              Concept Intelligence has not been generated for this concept yet. Its tabbed view will show each available section here after the data is stored.
+            </p>
+          </div>
+        ) : (
+          renderActive()
+        )}
       </div>
 
       {/* Footer — pinned card footer */}

@@ -7,7 +7,8 @@ import { InlineMessage } from '@/app/fees/_components/fees-shared';
 import { Button } from '@/components/ui/button';
 import { toast } from '@/components/result/toast';
 import { CurriculumReviewDialog } from '@/app/documents/_components/curriculum-review-dialog';
-import { TextbookSection } from '@/app/documents/_components/textbook-section';
+import { ExtractionWorkerBanner } from '@/app/documents/_components/extraction-worker-banner';
+import { StandaloneTextbookSection, TextbookSection } from '@/app/documents/_components/textbook-section';
 import { IdmsApi } from '@/app/documents/_lib/idms-api';
 import {
   CURRICULUM_STAGE_BADGE,
@@ -17,8 +18,8 @@ import {
   formatBytes,
   isCurriculumBusy,
   progressText,
+  hasStoredCurriculum,
   retryKind,
-  unfinishedChapters,
   type CurriculumRow,
 } from '@/app/documents/_lib/curriculum-helpers';
 import { formatShortDateTime } from '@/app/documents/_lib/extraction-helpers';
@@ -94,12 +95,13 @@ export function CurriculumPanel({
   }
 
   return (
-    <section className="rounded-lg border border-slate-200 bg-white shadow-sm">
+    <div className="space-y-4">
+      <section className="rounded-lg border border-slate-200 bg-white shadow-sm">
       <div className="flex items-center justify-between gap-3 border-b border-slate-200 px-4 py-3">
         <div>
           <h2 className="text-sm font-bold text-slate-950">Curriculum documents</h2>
           <p className="mt-1 text-xs text-slate-600">
-            Curriculum PDFs are read in the background. Review the chapters, then approve to store them.
+            Curriculum PDFs are read in the background. Review the curricular goals, learning outcomes and instructional hours, then approve to store them. Chapters, topics and concepts come from the textbook, not from this document.
           </p>
         </div>
         <Button variant="outline" size="sm" onClick={() => void load()} disabled={loading}>
@@ -108,11 +110,15 @@ export function CurriculumPanel({
         </Button>
       </div>
 
+      <div className="border-b border-slate-200 px-4 py-3">
+        <ExtractionWorkerBanner alwaysShow hasQueued={rows.some((r) => r.extraction?.status === 'queued' || r.extraction?.status === 'processing')} onStarted={() => void load(true)} />
+      </div>
+
       {migrationPending && (
         <div className="px-4 pt-3">
           <InlineMessage
             type="error"
-            text="Extraction tracking is not set up on the server yet (the document_pdf_extractions table is missing), so progress and chapter counts cannot be shown."
+            text="Extraction tracking is not set up on the server yet (the document_pdf_extractions table is missing), so progress and curriculum counts cannot be shown."
           />
         </div>
       )}
@@ -132,17 +138,19 @@ export function CurriculumPanel({
         </p>
       ) : (
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[1100px] text-left text-sm">
+          <table className="w-full min-w-[1200px] text-left text-sm">
             <thead className="border-b border-slate-200 bg-slate-50 text-xs font-medium text-slate-600">
               <tr>
                 <th className="px-4 py-2">Document</th>
                 <th className="px-3 py-2">Standard and subject</th>
                 <th className="px-3 py-2">Year</th>
                 <th className="px-3 py-2">Status</th>
-                <th className="px-3 py-2 text-right">Detected</th>
-                <th className="px-3 py-2 text-right">Matched</th>
-                <th className="px-3 py-2 text-right">Newly stored</th>
-                <th className="px-3 py-2 text-right">Pending or failed</th>
+                <th className="px-3 py-2 text-right">Goals</th>
+                <th className="px-3 py-2 text-right">Competencies</th>
+                <th className="px-3 py-2 text-right">Outcomes</th>
+                <th className="px-3 py-2 text-right">Themes</th>
+                <th className="px-3 py-2 text-right">Hours</th>
+                <th className="px-3 py-2 text-right">Pending</th>
                 <th className="px-3 py-2">Actions</th>
               </tr>
             </thead>
@@ -150,7 +158,6 @@ export function CurriculumPanel({
               {rows.map((row) => {
                 const kind = retryKind(row);
                 const progress = progressText(row);
-                const unfinished = unfinishedChapters(row.chapters);
                 return (
                   <Fragment key={row.id}>
                   <tr className="align-top">
@@ -181,27 +188,29 @@ export function CurriculumPanel({
                       {row.stage === 'failed' && row.error && (
                         <p className="mt-1 max-w-[220px] text-xs text-red-700">{row.error}</p>
                       )}
-                      {row.stage === 'completed' && row.textbook && row.textbook !== 'available' && (
+                      {hasStoredCurriculum(row) && row.textbook && row.textbook !== 'available' && (
                         <p className="mt-1 text-xs text-slate-500">
                           Textbook topics and concepts: {row.textbook === 'pending' ? 'pending' : 'partly available'}
                         </p>
                       )}
                     </td>
-                    <td className="px-3 py-3 text-right tabular-nums">{countText(row.chapters.detected)}</td>
-                    <td className="px-3 py-3 text-right tabular-nums">{countText(row.chapters.matched)}</td>
-                    <td className="px-3 py-3 text-right tabular-nums">{countText(row.chapters.stored)}</td>
-                    <td className="px-3 py-3 text-right tabular-nums">{countText(unfinished)}</td>
+                    <td className="px-3 py-3 text-right tabular-nums">{countText(row.curriculum.goals)}</td>
+                    <td className="px-3 py-3 text-right tabular-nums">{countText(row.curriculum.competencies ?? null)}</td>
+                    <td className="px-3 py-3 text-right tabular-nums">{countText(row.curriculum.outcomes)}</td>
+                    <td className="px-3 py-3 text-right tabular-nums">{countText(row.curriculum.themes)}</td>
+                    <td className="px-3 py-3 text-right tabular-nums">{countText(row.curriculum.hours)}</td>
+                    <td className="px-3 py-3 text-right tabular-nums">{countText(row.curriculum.pending)}</td>
                     <td className="px-3 py-3">
                       <div className="flex flex-wrap gap-1.5">
                         <Button variant="outline" size="sm" onClick={() => onViewExtraction(row.id)}>
                           <FileSearch className="size-3.5" /> View extraction
                         </Button>
-                        {row.chapters.detected !== null && (
+                        {row.curriculum.goals !== null && (
                           <Button variant="outline" size="sm" onClick={() => setReviewId(row.id)}>
-                            <ListChecks className="size-3.5" /> View chapters
+                            <ListChecks className="size-3.5" /> Review curriculum data
                           </Button>
                         )}
-                        {canReviewCurriculum(row) && row.stage !== 'completed' && (
+                        {canReviewCurriculum(row) && !hasStoredCurriculum(row) && (
                           <Button size="sm" onClick={() => setReviewId(row.id)}>
                             <BookOpenCheck className="size-3.5" /> Review and approve
                           </Button>
@@ -215,9 +224,9 @@ export function CurriculumPanel({
                       </div>
                     </td>
                   </tr>
-                  {row.stage === 'completed' && (
+                  {hasStoredCurriculum(row) && (
                     <tr>
-                      <td colSpan={9} className="p-0">
+                      <td colSpan={10} className="p-0">
                         <TextbookSection curriculum={row} onViewExtraction={onViewExtraction} />
                       </td>
                     </tr>
@@ -230,15 +239,15 @@ export function CurriculumPanel({
         </div>
       )}
 
-      {reviewId !== null && (
+      {reviewId !== null && rows.some((r) => r.id === reviewId) && (
         <CurriculumReviewDialog
-          documentId={reviewId}
-          documentTitle={rows.find((r) => r.id === reviewId)?.title}
-          alreadyStored={rows.find((r) => r.id === reviewId)?.stage === 'completed'}
+          row={rows.find((r) => r.id === reviewId) as CurriculumRow}
           onClose={() => setReviewId(null)}
           onStored={() => void load(true)}
         />
       )}
-    </section>
+      </section>
+      <StandaloneTextbookSection onViewExtraction={onViewExtraction} reloadToken={reloadToken} />
+    </div>
   );
 }

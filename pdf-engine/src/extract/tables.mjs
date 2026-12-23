@@ -202,8 +202,10 @@ export function detectAlignedTables(rows, body) {
   const ordered = [...rows].sort((a, b) => a.baseline - b.baseline);
   // A list item is drawn as [bullet glyph] [text]: two chunks, but not table cells
   const isBulletRow = (r) => r.chunks.length >= 2 && r.chunks[0].len <= 2 && (BULLETS.has(r.chunks[0].text.trim()) || /^[o○◦▪]$/.test(r.chunks[0].text.trim()) || /[\uf000-\uf8ff]/.test(r.chunks[0].text));
+  // A large bold section heading must never be pulled into an aligned-table run (e.g., beside a margin note).
+  const hasSectionHeading = (r) => r.chunks.some((c) => c.size >= body * 1.2 && c.boldFraction > 0.9 && c.len <= 100 && !/[.;,]$/.test(c.text.trim()));
   for (const r of ordered) {
-    if (isBulletRow(r)) { closeRun(); continue; }
+    if (isBulletRow(r) || hasSectionHeading(r)) { closeRun(); continue; }
     const prev0 = run[run.length - 1];
     if (r.chunks.length < 2) {
       // A wrapped cell: one column carries on while the other is empty. It joins the run only when it starts exactly under a column of the run
@@ -255,6 +257,7 @@ function tryBuild(run0, body) {
   const colMeans = cols.map((_, k) => median(grid.map((row) => row[k].length).filter(Boolean)));
   if (median(lens) > 45) return null; // long chunks on every row = multi-column prose, not a table
   if (cols.length === 2 && run.length >= 6 && colMeans.every((m) => m > 30)) return null;
+  if (cols.length === 2 && Math.max(...colMeans) > 36 && run.some((r, ri) => ri > 0 && r.chunks.some((c) => c.size >= body * 1.15 && c.boldFraction > 0.9))) return null;
   const aligned = run.filter((r) => r.chunks.every((c) => cols.some((x) => Math.abs(c.x0 - x) <= 4))).length / run.length;
   const boldFirst = run[0].chunks.every((c) => c.boldFraction > 0.9);
   const bbox = [Math.min(...run.map((r) => r.x0)), Math.min(...run.map((r) => r.y0)), Math.max(...run.map((r) => r.x1)), Math.max(...run.map((r) => r.y1))];

@@ -1,7 +1,7 @@
 import {
   Activity, Boxes, Brain, ChartNoAxesColumn, CircleGauge, Database, FileSearch,
-  FolderTree, Gauge, GraduationCap, Layers, Library, ListChecks, Network, Notebook, Radio,
-  Scale, Settings, Sparkles, Target, TrendingUp, Upload, Users, Workflow,
+  FolderTree, Gauge, GitMerge, GraduationCap, Layers, Library, ListChecks, Network, Notebook, Radio,
+  Scale, Settings, ShieldCheck, Sparkles, Target, TrendingUp, Upload, Users, Workflow,
 } from 'lucide-react';
 import type { MenuIcon } from '@/app/data/menuItems';
 
@@ -293,6 +293,38 @@ export const BRAIN_SECTIONS: BrainSectionNav[] = [
         href: `${BRAIN_ROOT}/automation/policies`,
         icon: Workflow,
         description: 'The rules execution must respect.',
+      },
+    ],
+  },
+  {
+    // Deliberately NOT under `knowledge` — that section's screens
+    // (Graph Explorer, KASBA, etc.) all call this repo's own local `/api/brain/*`
+    // clone of Brain concepts (BrainAuthenticate.php, in next_lms_erp). This
+    // section calls the real external hpbrain_backend (EB) instead, through
+    // server-side proxy routes under app/api/graph-quarantine/* that mint a
+    // short-lived cross-product service JWT — never from the browser. Folding
+    // it into Knowledge would make two different backends look like one
+    // feature; a separate, distinctly-labeled section says plainly that this
+    // is shared across products, not local to this organization's own Brain.
+    key: 'cross-product-review',
+    label: 'Cross-Product Review',
+    href: `${BRAIN_ROOT}/cross-product`,
+    icon: ShieldCheck,
+    description: 'What the shared Knowledge Graph learned across products, waiting on a human decision.',
+    screens: [
+      {
+        key: 'graph-quarantine',
+        label: 'Graph Quarantine',
+        href: `${BRAIN_ROOT}/cross-product/graph-quarantine`,
+        icon: GitMerge,
+        description: 'Entities the Enrichment Engine found but would not merge automatically — approve or reject each one.',
+      },
+      {
+        key: 'relationship-recommendations',
+        label: 'Relationship Recommendations',
+        href: `${BRAIN_ROOT}/cross-product/relationship-recommendations`,
+        icon: Network,
+        description: 'AI-discovered relationships pushed here from K-12 and G2G, side by side, waiting on review before they reach the shared graph.',
       },
     ],
   },

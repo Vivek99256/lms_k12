@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { ArrowDown, ArrowUp, ChevronDown, ChevronRight } from 'lucide-react';
 
 import { approvalBlockedBy, otherTopics, type DraftChapter, type DraftConcept, type DraftSubtopic, type DraftTopic } from '../_lib/textbook-helpers';
+import { TextbookAddConcept, type NewConceptFields } from './textbook-add-concept';
 import { TextbookReviewConcept } from './textbook-review-concept';
 
 const FIELD =
@@ -61,6 +62,8 @@ export function TextbookReviewTopic({
   onTopic,
   onSubtopic,
   onConcept,
+  onAddConcept,
+  addDisabledReason = null,
 }: {
   topic: DraftTopic;
   chapter: DraftChapter;
@@ -74,6 +77,9 @@ export function TextbookReviewTopic({
   onTopic: (patch: Partial<DraftTopic>) => void;
   onSubtopic: (subKey: string, patch: Partial<DraftSubtopic>) => void;
   onConcept: (conceptKey: string, patch: Partial<DraftConcept>) => void;
+  /** Adds a concept by hand to this topic; resolves true when it was added. */
+  onAddConcept?: (topicKey: string, fields: NewConceptFields) => Promise<boolean>;
+  addDisabledReason?: string | null;
 }) {
   const [open, setOpen] = useState(false);
   const Chevron = open ? ChevronDown : ChevronRight;
@@ -181,6 +187,14 @@ export function TextbookReviewTopic({
               parentHint={approvalBlockedBy(topic.approved, null)}
               onMoveConceptOrder={onMoveConceptOrder}
               onConcept={onConcept}
+            />
+          )}
+          {!readOnly && onAddConcept && (
+            <TextbookAddConcept
+              topicName={topic.name}
+              empty={conceptCount === 0}
+              disabledReason={addDisabledReason}
+              onAdd={(fields) => onAddConcept(topic.key, fields)}
             />
           )}
           {topic.subtopics.map((s, sIdx) => (

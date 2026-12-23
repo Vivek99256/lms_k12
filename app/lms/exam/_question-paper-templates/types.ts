@@ -282,7 +282,10 @@ export type ResolvedSection = {
   marksLabel: string;
   optionalLabel: string;
   questions: PlacedQuestion[];
+  /** Maximum obtainable marks in this section (honours optional attempt rules). */
   marks: number;
+  /** Sum of marks across every question printed in this section. */
+  printedMarks: number;
 };
 
 export type ResolvedPaper = {
@@ -301,7 +304,12 @@ export type ResolvedPaper = {
   instructions: BlueprintInstructions;
   sections: ResolvedSection[];
   footer: BlueprintFooter;
+  /** Maximum obtainable marks (equals totalPrintedMarks when no optional rule is enabled). */
   totalMarks: number;
+  /** Sum of marks across every printed question in every section. */
+  totalPrintedMarks: number;
+  /** Maximum obtainable marks under explicitly configured optional attempt rules. */
+  maxObtainableMarks: number;
   totalQuestions: number;
   /**
    * Questions in the paper that no section claimed. Surfaced rather than

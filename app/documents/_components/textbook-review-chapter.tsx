@@ -15,6 +15,8 @@ import {
   type DraftTopic,
   type TextbookReview,
 } from '../_lib/textbook-helpers';
+import type { NewConceptFields } from './textbook-add-concept';
+import { TextbookAddTopic, type NewTopicFields } from './textbook-add-topic';
 import { CoverageCounts } from './textbook-coverage';
 import { TextbookIntelligenceCoverage } from './textbook-intelligence-coverage';
 import { TextbookReviewTopic } from './textbook-review-topic';
@@ -23,6 +25,7 @@ export function TextbookReviewChapter({
   chapter,
   options,
   editing,
+  requireMapping = false,
   chapterDirty = false,
   busy = false,
   onToggleEdit,
@@ -39,11 +42,16 @@ export function TextbookReviewChapter({
   onTopic,
   onSubtopic,
   onConcept,
+  onAddConcept,
+  onAddTopic,
+  addDisabledReason = null,
 }: {
   chapter: DraftChapter;
   options: TextbookReview['chapter_options'];
   /** Whether this chapter's fields are currently unlocked for editing. */
   editing: boolean;
+  /** A one-chapter PDF must be assigned to its Course Master destination before storage. */
+  requireMapping?: boolean;
   /** Whether this chapter has unsaved local edits in the dialog. */
   chapterDirty?: boolean;
   /** True while a save or store is running, so the chapter button cannot start a second one. */
@@ -67,13 +75,16 @@ export function TextbookReviewChapter({
   onTopic: (topicKey: string, patch: Partial<DraftTopic>) => void;
   onSubtopic: (topicKey: string, subKey: string, patch: Partial<DraftSubtopic>) => void;
   onConcept: (conceptKey: string, patch: Partial<DraftConcept>) => void;
+  onAddConcept?: (topicKey: string, fields: NewConceptFields) => Promise<boolean>;
+  onAddTopic?: (fields: NewTopicFields) => Promise<boolean>;
+  addDisabledReason?: string | null;
 }) {
-  const [open, setOpen] = useState(false);
-  const Chevron = open ? ChevronDown : ChevronRight;
   const m = chapter.mapping;
   const needsMapping = m.status === 'unmatched' && m.chapter_id === null && !chapter.skip;
   const unmappedStored = chapter.own_chapter_id !== null && m.chapter_id === null && !chapter.skip;
   const suggestion = m.status === 'suggested' && m.chapter_id === null ? m.candidates[0] ?? null : null;
+  const [open, setOpen] = useState(requireMapping || needsMapping || unmappedStored || suggestion !== null);
+  const Chevron = open ? ChevronDown : ChevronRight;
   const [pick, setPick] = useState('');
   const idBase = `chapter-${chapter.key}`;
 
@@ -84,8 +95,10 @@ export function TextbookReviewChapter({
   const storedTopics = chapter.coverage.stored_topics ?? 0;
   const storedConcepts = chapter.coverage.stored_concepts ?? 0;
   const pendingUpdates = chapter.coverage.pending_updates ?? 0;
-  const hasAnyApprovedInDraft = liveCounts.approvedTopics > 0;
+  const mappingRequiredButMissing = requireMapping && m.chapter_id === null && !chapter.skip && storageStatus !== 'stored';
+  const hasAnyApprovedInDraft = liveCounts.approvedTopics > 0 || liveCounts.approvedConcepts > 0;
   const canApproveReady = (chapter.coverage.ready_concepts ?? 0) > 0 || chapter.topics.some((t) => t.included && !t.needs_review && !t.approved);
+  const autoApproveConceptsOnStore = liveCounts.approvedConcepts === 0 && (chapter.coverage.ready_concepts ?? 0) > 0;
   const readOnly = !editing;
 
   function choose(value: string) {
@@ -181,8 +194,8 @@ export function TextbookReviewChapter({
                     </button>
                     <button
                       type="button"
-                      disabled={busy || (!hasAnyApprovedInDraft && !canApproveReady)}
-                      onClick={() => onApproveChapter(!hasAnyApprovedInDraft)}
+                      disabled={busy || mappingRequiredButMissing || (!hasAnyApprovedInDraft && !canApproveReady)}
+                      onClick={() => onApproveChapter(!hasAnyApprovedInDraft || autoApproveConceptsOnStore)}
                       className="rounded bg-indigo-600 px-2.5 py-1 text-xs font-medium text-white hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-50"
                     >
                       Approve and store chapter
@@ -219,11 +232,11 @@ export function TextbookReviewChapter({
                     </button>
                     <button
                       type="button"
-                      disabled={busy || !hasAnyApprovedInDraft}
-                      onClick={() => onApproveChapter(false)}
+                      disabled={busy || (!hasAnyApprovedInDraft && !canApproveReady)}
+                      onClick={() => onApproveChapter(autoApproveConceptsOnStore)}
                       className="rounded bg-indigo-600 px-2.5 py-1 text-xs font-medium text-white hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-50"
                     >
-                      Store remaining approved items
+                      {autoApproveConceptsOnStore ? 'Approve & store remaining items' : 'Store remaining approved items'}
                     </button>
                   </>
                 )}
@@ -252,23 +265,44 @@ export function TextbookReviewChapter({
                     >
                       Review proposed changes
                     </button>
-                    <button
-                      type="button"
-                      disabled={busy || (!editing && !chapterDirty && pendingUpdates === 0)}
-                      onClick={() => onApproveChapter(false)}
-                      className="inline-flex items-center gap-1 rounded bg-indigo-600 px-2.5 py-1 text-xs font-medium text-white hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-50"
-                    >
-                      <RefreshCw className="size-3" /> {chapterDirty || pendingUpdates > 0 ? 'Save and Update Chapter' : 'Update stored chapter'}
-                    </button>
+                    {/* Hidden once everything approved is stored; it returns when new approved changes (for example confirmed intelligence) exist. */}
+                    {(editing || chapterDirty || pendingUpdates > 0) && (
+                      <button
+                        type="button"
+                        disabled={busy || (!editing && !chapterDirty && pendingUpdates === 0)}
+                        onClick={() => onApproveChapter(false)}
+                        className="inline-flex items-center gap-1 rounded bg-indigo-600 px-2.5 py-1 text-xs font-medium text-white hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-50"
+                      >
+                        <RefreshCw className="size-3" /> {chapterDirty || pendingUpdates > 0 ? 'Save and Update Chapter' : 'Update stored chapter'}
+                      </button>
+                    )}
                   </>
                 )}
               </div>
             </div>
           )}
 
+          {m.chapter_id === null && !chapter.skip && (
+            <label htmlFor={`${idBase}-name`} className="mb-3 block text-xs font-medium text-slate-700">
+              Chapter title detected from the PDF
+              <input
+                id={`${idBase}-name`}
+                type="text"
+                maxLength={245}
+                disabled={readOnly}
+                value={chapter.name}
+                onChange={(e) => onChapter({ name: e.target.value })}
+                className="mt-1 w-full rounded border border-slate-300 bg-white px-2 py-1.5 text-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-600 disabled:bg-slate-50"
+              />
+              <span className="mt-1 block text-[11px] font-normal text-slate-500">
+                Correct the title if needed. The chapter is created only when you approve and store it, and an existing chapter with the same title is reused.
+              </span>
+            </label>
+          )}
+
           <div className="grid grid-cols-1 gap-3 md:grid-cols-[1fr_auto]">
             <label htmlFor={`${idBase}-map`} className="block text-xs font-medium text-slate-700">
-              Curriculum chapter
+              {options.length > 0 ? 'Course Master destination chapter' : 'Curriculum chapter'}
               <select
                 id={`${idBase}-map`}
                 disabled={readOnly || chapter.skip}
@@ -276,7 +310,9 @@ export function TextbookReviewChapter({
                 onChange={(e) => choose(e.target.value)}
                 className="mt-1 w-full rounded border border-slate-300 bg-white px-2 py-1.5 text-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-600 disabled:bg-slate-50"
               >
-                <option value="">Not matched</option>
+                <option value="">
+                  {options.length > 0 ? 'Choose the chapter to store this PDF into' : 'No chapter selected'}
+                </option>
                 {options.map((o) => (
                   <option key={o.id} value={o.id}>
                     {o.name}
@@ -284,6 +320,13 @@ export function TextbookReviewChapter({
                   </option>
                 ))}
               </select>
+              {options.length > 0 && (
+                <span className="mt-1 block text-[11px] font-normal text-slate-500">
+                  {m.chapter_id !== null
+                    ? 'Extracted topics, concepts and Concept Intelligence will be stored in this chapter.'
+                    : 'Select the Course Master chapter where the extracted topics, concepts and Concept Intelligence belong.'}
+                </span>
+              )}
             </label>
             <label className="flex items-center gap-2 self-end pb-1.5 text-xs text-slate-700">
               <input type="checkbox" disabled={readOnly} checked={chapter.skip} onChange={(e) => onChapter({ skip: e.target.checked })} />
@@ -341,8 +384,20 @@ export function TextbookReviewChapter({
           {needsMapping && (
             <p className="flex items-start gap-1 text-[11px] text-amber-800">
               <AlertTriangle className="mt-0.5 size-3 shrink-0" aria-hidden="true" />
-              {m.reason ?? 'No curriculum chapter matches this one.'} Choose a chapter, or store it as it is and map it later.
+              {requireMapping
+                ? (options.length > 0
+                  ? 'No chapter was matched automatically. Select the correct Course Master chapter above, or store it under its own chapter and map it later.'
+                  : 'The curriculum has no chapters yet. This PDF will be stored under its own chapter, created from the detected title, and can be mapped later.')
+                : `${m.reason ?? 'No curriculum chapter matches this one.'} Choose a chapter, or store it as it is and map it later.`}
               {m.candidates.length > 0 ? ` Closest: ${m.candidates.map((c) => `${c.name} (title ${Math.round(c.score * 100)}%${c.content ? `, wording ${Math.round(c.content * 100)}%` : ''})`).join('; ')}.` : ''}
+            </p>
+          )}
+          {mappingRequiredButMissing && !needsMapping && (
+            <p className="flex items-start gap-1 text-[11px] text-amber-800" role="status">
+              <AlertTriangle className="mt-0.5 size-3 shrink-0" aria-hidden="true" />
+              {options.length > 0
+                ? 'You can select a Course Master chapter above, or store this PDF under its own chapter and map it later.'
+                : 'The curriculum has no chapters yet. This PDF will be stored under its own chapter and can be mapped later.'}
             </p>
           )}
 
@@ -380,8 +435,13 @@ export function TextbookReviewChapter({
                   onTopic={(patch) => onTopic(t.key, patch)}
                   onSubtopic={(subKey, patch) => onSubtopic(t.key, subKey, patch)}
                   onConcept={onConcept}
+                  onAddConcept={onAddConcept}
+                  addDisabledReason={addDisabledReason}
                 />
               ))}
+              {onAddTopic && !readOnly && (
+                <TextbookAddTopic chapterName={chapter.name} disabledReason={addDisabledReason} onAdd={onAddTopic} />
+              )}
             </div>
           )}
         </div>

@@ -2,7 +2,44 @@
 
 import { buildSessionContext, createAuthHeaders } from '@/lib/erp-client';
 import { choicesQuery } from './curriculum-helpers';
-import type { CurriculumChoices, CurriculumPlan, CurriculumReview, CurriculumRow } from './curriculum-helpers';
+import type { CurriculumChoices, CurriculumRow } from './curriculum-helpers';
+import type { AiStatus, CurriculumReviewView, StoragePlan } from '@/lib/documents/curriculum-data';
+
+/** Theme -> textbook chapter suggestions (read only) and the links a person has already decided. */
+export interface ChapterSuggestions {
+  suggestions: Array<{
+    theme_key: string;
+    theme_name: string;
+    chapter_id: number | string | null;
+    chapter_name: string | null;
+    score: number;
+    confidence: 'approved' | 'high' | 'medium' | 'low' | 'none';
+    ambiguous: boolean;
+    shared_chapter?: boolean;
+    alternatives: Array<{ chapter_id: number | string; chapter_name: string; score: number }>;
+  }>;
+  unmatched_chapters: Array<{ id: number | string; name: string }>;
+  chapters: Array<{ id: number | string; name: string }>;
+  links: Record<string, { chapter_id: number | string; chapter_name: string | null; decision: 'approved' | 'rejected' }>;
+}
+
+/** Changes a reviewer makes; nothing is written to the curriculum tables until the approved records are applied. */
+export interface CurriculumReviewPatch {
+  decisions?: Record<string, 'approved' | 'rejected' | 'pending'>;
+  edits?: Record<string, Record<string, string | number | null>>;
+  added_mappings?: Array<{ goal_code: string; lo_key: string; competency_reference?: string | null }>;
+  removed_mappings?: string[];
+  added_competency_links?: Array<{ competency_code: string; lo_key: string }>;
+  removed_competency_links?: string[];
+  target?: { standard_id?: number; subject_id?: number; syear?: number; academic_year?: string };
+  period_minutes?: number | null;
+  practical_period_minutes?: number | null;
+  added_records?: Array<{ kind: 'goal' | 'competency' | 'outcome' | 'theme'; description: string; goal_code?: string; theme_key?: string; theme_kind?: 'theory' | 'practical'; periods?: number; hours?: number; standard_number?: number }>;
+  removed_records?: string[];
+  bulk?: 'approve_validated';
+  /** warning id -> the reviewer's remark (kept open on purpose); null reopens it. */
+  dismissed_warnings?: Record<string, string | null>;
+}
 import type { TextbookReviewEdits } from './textbook-helpers';
 import {
   approveResultSchema,
@@ -337,6 +374,66 @@ async function requestApi<T>(path: string, options: RequestInit = {}): Promise<T
   return json as T;
 }
 
+/** Runs a request with a time limit so a slow or silent server ends in a clear, retryable error instead of a spinner that never stops. */
+async function withTimeout<T>(ms: number, what: string, run: (signal: AbortSignal) => Promise<T>): Promise<T> {
+  const ctl = new AbortController();
+  const timer = setTimeout(() => ctl.abort(), ms);
+  try {
+    return await run(ctl.signal);
+  } catch (e) {
+    if (ctl.signal.aborted) throw new Error(`The server did not answer within ${Math.round(ms / 1000)} seconds while ${what}. Nothing was lost: press Retry.`);
+    throw e;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/** Status of a background Concept Intelligence generation run. */
+export type TextbookIntelligenceRun = {
+  status: 'none' | 'queued' | 'running' | 'cancelling' | 'cancelled' | 'done' | 'partial' | 'failed' | 'blocked';
+  message?: string;
+  total?: number;
+  done?: number;
+  generated?: number;
+  to_confirm?: number;
+  scope?: { chapter_keys?: string[] | null; concept_keys?: string[] | null; force?: boolean };
+  failed?: { concept_key: string; concept: string; topic: string; chapter: string; section: string; reason: string }[];
+};
+
+/** Which part of a textbook an intelligence action applies to; none given means the whole textbook. */
+export type TextbookIntelligenceScope = { chapterKeys?: string[]; topicKeys?: string[]; conceptKeys?: string[] };
+
+export type TextbookRegenerationItem = { ref: string; text: string; fields: Record<string, string>; in_review: boolean; accepted?: boolean };
+export type TextbookRegenerationSection = {
+  before: number;
+  after: number;
+  unchanged: number;
+  added: TextbookRegenerationItem[];
+  kept: { text: string; origin: string }[];
+  note?: string;
+};
+export type TextbookRegenerationConcept = {
+  concept_key: string;
+  name: string;
+  topic: string;
+  chapter: string;
+  stored: boolean;
+  generated_at: string;
+  added: number;
+  sections: Record<string, TextbookRegenerationSection>;
+};
+/** Pending before-and-after comparison; nothing in it has been applied. */
+export type TextbookRegeneration = { concepts: TextbookRegenerationConcept[]; added_items: number };
+export type TextbookRegenerationResult = {
+  checked: number;
+  with_changes: number;
+  no_change: number;
+  skipped: number;
+  added_items: number;
+  proposal: TextbookRegeneration;
+  run: TextbookIntelligenceRun | null;
+};
+
 export const IdmsApi = {
   async listDocuments(params: Record<string, string | number | undefined> = {}) {
     const q = new URLSearchParams();
@@ -350,7 +447,7 @@ export const IdmsApi = {
     file: File,
     visibility: string = 'organization',
     declaredType?: 'curriculum' | 'general' | 'textbook',
-    options: { parentDocumentId?: number } = {},
+    options: { parentDocumentId?: number; singleChapterId?: number; standardId?: number; subjectId?: number; syear?: number } = {},
   ) {
     const session = buildSessionContext();
     const base = session.baseUrl || '';
@@ -359,8 +456,11 @@ export const IdmsApi = {
     form.append('visibility', visibility);
     // Recorded as what the uploader said; the analysis pipeline behaves the same for every type.
     if (declaredType) form.append('declared_type', declaredType);
-    // A textbook is attached to its curriculum; the server derives standard, subject and year from that parent.
     if (options.parentDocumentId) form.append('parent_document_id', String(options.parentDocumentId));
+    if (options.singleChapterId) form.append('single_chapter_id', String(options.singleChapterId));
+    if (options.standardId) form.append('standard_id', String(options.standardId));
+    if (options.subjectId) form.append('subject_id', String(options.subjectId));
+    if (options.syear) form.append('syear', String(options.syear));
     if (session.subInstituteId) form.append('sub_institute_id', session.subInstituteId);
     if (session.userId) form.append('user_id', session.userId);
 
@@ -540,23 +640,244 @@ export const IdmsApi = {
     return requestApi<{ status: number; data: CurriculumRow[]; migration_pending?: boolean }>('/documents/curriculum');
   },
 
-  /** Chapters read from the PDF and what approval would do. Writes nothing. */
+  /** Curricular goals, learning outcomes, source themes, hours and mappings read from the PDF. Writes nothing. */
   async getCurriculumReview(id: number, choices: CurriculumChoices = {}) {
     const q = choicesQuery(choices);
-    return requestApi<{ status: number; data: CurriculumReview }>(`/documents/${id}/curriculum${q ? `?${q}` : ''}`);
+    return requestApi<{ status: number; data: CurriculumReviewView }>(`/documents/${id}/curriculum${q ? `?${q}` : ''}`);
   },
 
-  /** Store the reviewed chapters: all of them or none, safe to repeat. */
-  async approveCurriculum(id: number, choices: CurriculumChoices = {}) {
-    const q = choicesQuery(choices);
-    return requestApi<{ status: number; message: string; data: CurriculumPlan }>(`/documents/${id}/curriculum/approve${q ? `?${q}` : ''}`, {
+  /** Save approve / reject / edit decisions, mappings, the chosen standard and subject, and the period length. */
+  async saveCurriculumReview(id: number, patch: CurriculumReviewPatch) {
+    // A request the server never answers must not hold the review's save lock for ever: give up after two minutes.
+    const ctl = new AbortController();
+    const timer = setTimeout(() => ctl.abort(), 120_000);
+    try {
+      return await requestApi<{ status: number; message: string; data: CurriculumReviewView }>(`/documents/${id}/curriculum/review`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(patch),
+        signal: ctl.signal,
+      });
+    } catch (e) {
+      if (ctl.signal.aborted) throw new Error('The server did not answer within 2 minutes. The change may still have been saved: press Retry, or reopen the review to check.');
+      throw e;
+    } finally {
+      clearTimeout(timer);
+    }
+  },
+
+  /** Suggest the goals, competencies or outcomes the PDF lacks with the Curriculum Intelligence AI module. Saved as review state only. */
+  async generateCurriculumAi(id: number, force = false) {
+    return requestApi<{ status: number; success: boolean; message: string; generation: { status: AiStatus; message: string; calls?: number }; data: CurriculumReviewView }>(`/documents/${id}/curriculum/generate-ai`, {
       method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ force }),
+    });
+  },
+
+  /** Optional AI rewrite of one incomplete statement, for when no offline rule can repair it. Saves nothing. */
+  async suggestCurriculumStatementAi(id: number, recordKey: string) {
+    return requestApi<{ status: number; success: boolean; message: string; suggestion: { status: string; text?: string; message: string } }>(`/documents/${id}/curriculum/suggest-statement-ai`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ record_key: recordKey }),
+    });
+  },
+
+  /** Textbook chapters each theme may belong to. Read only: nothing is changed. */
+  async getChapterSuggestions(id: number) {
+    return requestApi<{ status: number; data: ChapterSuggestions }>(`/documents/${id}/curriculum/chapter-suggestions`);
+  },
+
+  /** Approve, reject or clear the link between one theme and one textbook chapter. Stores no chapter, topic or concept. */
+  async saveChapterLink(id: number, link: {
+    theme_key: string;
+    chapter_id: number | string | null;
+    decision: 'approved' | 'rejected' | 'cleared';
+    evidence_type?: 'textbook_note' | 'content_match' | 'manual';
+    evidence_note?: string;
+    evidence_page?: number;
+    share_percent?: number;
+  }) {
+    return requestApi<{ status: number; message: string; data: { links: ChapterSuggestions['links']; persistent: boolean } }>(`/documents/${id}/curriculum/chapter-links`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(link),
+    });
+  },
+
+  /** Store the approved records: all or nothing, safe to repeat. Creates no chapters, topics or concepts. */
+  async approveCurriculum(id: number, choices: CurriculumChoices & { allow_overwrite_edited?: boolean } = {}) {
+    const { allow_overwrite_edited, ...rest } = choices;
+    const q = choicesQuery(rest);
+    return requestApi<{ status: number; message: string; data: { result: { status: string } & StoragePlan } & CurriculumReviewView }>(
+      `/documents/${id}/curriculum/approve${q ? `?${q}` : ''}`,
+      { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ allow_overwrite_edited: Boolean(allow_overwrite_edited) }) },
+    );
+  },
+
+  /** Standalone textbooks uploaded directly without a curriculum document. */
+  async listStandaloneTextbooks() {
+    const res = await requestApi<{ status: number; data: unknown; migration_pending?: boolean; limits?: unknown }>(
+      '/documents/textbooks',
+    );
+    const limits = textbookLimitsSchema.safeParse(res.limits);
+    return {
+      status: res.status,
+      data: parseResponse(z.array(textbookRowSchema), res.data, 'the textbook list'),
+      migrationPending: Boolean(res.migration_pending),
+      limits: limits.success ? limits.data : null,
+    };
+  },
+
+  /** Available standards, mapped subjects, existing chapters, default year and stored curriculums for textbook uploads. */
+  async getTextbookTargets(standardId?: number, subjectId?: number) {
+    const params = new URLSearchParams();
+    if (standardId) params.set('standard_id', String(standardId));
+    if (subjectId) params.set('subject_id', String(subjectId));
+    const q = params.toString() ? `?${params.toString()}` : '';
+    return requestApi<{
+      status: number;
+      data: {
+        standards: Array<{ id: number; name: string }>;
+        subjects: Array<{ id: number; name: string }>;
+        chapters: Array<{ id: number; name: string }>;
+        syear: number | null;
+        curriculums: Array<{
+          id: number;
+          title: string;
+          standard_id: number;
+          standard_name: string | null;
+          subject_id: number;
+          subject_name: string | null;
+          syear: number | null;
+        }>;
+      };
+    }>(`/documents/textbook/targets${q}`);
+  },
+
+  /** Sets standard, subject and year on a standalone textbook and returns the refreshed review. */
+  async updateTextbookTarget(textbookId: number, target: { standard_id?: number | null; subject_id?: number | null; syear?: number | null }) {
+    const res = await requestApi<{ status: number; message?: string; data: unknown }>(`/documents/${textbookId}/textbook/target`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(target),
+    });
+    return { status: res.status, message: res.message, data: parseResponse(textbookReviewSchema, res.data, 'the textbook review') };
+  },
+
+  /** AI fallback for Concept Intelligence sections the offline rules left empty. Suggestions only: nothing is approved or stored. */
+  async fillTextbookIntelligence(textbookId: number, scope: { chapterKeys?: string[]; conceptKeys?: string[]; force?: boolean }) {
+    const res = await requestApi<{ status: number; message?: string; data: { result: { status: string; calls: number }; review: unknown } }>(`/documents/${textbookId}/textbook/intelligence/fill`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ chapter_keys: scope.chapterKeys, concept_keys: scope.conceptKeys, force: scope.force }),
+    });
+    return { status: res.status, message: res.message, result: res.data.result, review: parseResponse(textbookReviewSchema, res.data.review, 'the textbook review') };
+  },
+
+  /** Queues the AI fallback for the missing sections in batches (background). Returns the run status at once. */
+  async startTextbookIntelligenceRun(textbookId: number, scope: TextbookIntelligenceScope & { retryFailed?: boolean }) {
+    const res = await requestApi<{ status: number; message?: string; data: { run: TextbookIntelligenceRun } }>(`/documents/${textbookId}/textbook/intelligence/fill`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ chapter_keys: scope.chapterKeys, topic_keys: scope.topicKeys, concept_keys: scope.conceptKeys, background: true, retry_failed: scope.retryFailed }),
+    });
+    return res.data.run;
+  },
+
+  /** Stops a queued or running generation. */
+  async cancelTextbookIntelligenceRun(textbookId: number) {
+    const res = await requestApi<{ status: number; data: { run: TextbookIntelligenceRun } }>(`/documents/${textbookId}/textbook/intelligence/cancel`, { method: 'POST' });
+    return res.data.run;
+  },
+  /** Progress, failed sections and reasons of the last generation run. */
+  async getTextbookIntelligenceRun(textbookId: number) {
+    const res = await requestApi<{ status: number; data: { run: TextbookIntelligenceRun } }>(`/documents/${textbookId}/textbook/intelligence/status`);
+    return res.data.run;
+  },
+
+  /** Adds a concept by hand to a topic. It starts unapproved; the returned review has the new concept and fresh completeness. */
+  async addTextbookConcept(textbookId: number, body: { chapter_key: string; topic_key: string; name: string; description?: string; definition?: string; evidence?: string }) {
+    const res = await requestApi<{ status: number; message?: string; data: unknown }>(`/documents/${textbookId}/textbook/concepts`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+    return { status: res.status, message: res.message, data: parseResponse(textbookReviewSchema, res.data, 'the textbook review') };
+  },
+
+  /** Adds a topic by hand to a chapter (a heading the reader missed). It starts unapproved; nothing stored changes. */
+  async addTextbookTopic(textbookId: number, body: { chapter_key: string; name: string; page?: number; evidence?: string }) {
+    const res = await requestApi<{ status: number; message?: string; data: unknown }>(`/documents/${textbookId}/textbook/topics`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+    return { status: res.status, message: res.message, data: parseResponse(textbookReviewSchema, res.data, 'the textbook review') };
+  },
+
+  /** The reviewer confirms every suggested ("to confirm") Concept Intelligence item of the chosen concepts. Stores nothing. */
+  async confirmTextbookIntelligence(textbookId: number, scope: TextbookIntelligenceScope) {
+    const res = await requestApi<{ status: number; message?: string; data: unknown }>(`/documents/${textbookId}/textbook/intelligence/confirm`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ chapter_keys: scope.chapterKeys, topic_keys: scope.topicKeys, concept_keys: scope.conceptKeys }),
+    });
+    return { status: res.status, message: res.message, data: parseResponse(textbookReviewSchema, res.data, 'the textbook review') };
+  },
+
+  /**
+   * Derives the chosen concepts' intelligence again from the extracted text and curriculum mapping, offline, and returns what would be
+   * new next to what exists. Nothing is applied. `fillMissing` also queues the AI fallback for sections still empty afterwards.
+   */
+  async regenerateTextbookIntelligence(textbookId: number, scope: TextbookIntelligenceScope & { fillMissing?: boolean }) {
+    const res = await requestApi<{ status: number; message?: string; data: TextbookRegenerationResult }>(`/documents/${textbookId}/textbook/intelligence/regenerate`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ chapter_keys: scope.chapterKeys, topic_keys: scope.topicKeys, concept_keys: scope.conceptKeys, fill_missing: scope.fillMissing }),
+    });
+    return { message: res.message, ...res.data };
+  },
+
+  /** The comparison that is waiting for a decision. */
+  async getTextbookRegeneration(textbookId: number) {
+    const res = await requestApi<{ status: number; data: TextbookRegeneration }>(`/documents/${textbookId}/textbook/intelligence/regeneration`);
+    return res.data;
+  },
+
+  /** Accepts new items. A concept alone accepts all its new items; section + ref accepts one. They stay "needs review" until approved. */
+  async acceptTextbookRegeneration(textbookId: number, accept: { concept_key: string; section?: string; ref?: string }[]) {
+    const res = await requestApi<{ status: number; message?: string; data: { review: unknown; accepted: number } }>(`/documents/${textbookId}/textbook/intelligence/regenerate/accept`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ accept }),
+    });
+    return { message: res.message, accepted: res.data.accepted, review: parseResponse(textbookReviewSchema, res.data.review, 'the textbook review') };
+  },
+
+  /** Drops pending comparisons (all, or the given concepts). Nothing else changes. */
+  async discardTextbookRegeneration(textbookId: number, conceptKeys?: string[]) {
+    const res = await requestApi<{ status: number; data: TextbookRegeneration }>(`/documents/${textbookId}/textbook/intelligence/regenerate/discard`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ concept_keys: conceptKeys }),
+    });
+    return res.data;
+  },
+
+  /** Starts offline textbook extraction on an already-uploaded PDF in the Library. */
+  async extractAsTextbook(documentId: number, target?: { standard_id?: number; subject_id?: number; syear?: number }) {
+    return requestApi<{ status: number; message?: string; data: PdfExtractionSummary | null }>(`/documents/${documentId}/textbook/extract`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(target ?? {}),
     });
   },
 
   /** Textbooks attached to one stored curriculum. */
   async listTextbooks(curriculumId: number) {
-    const res = await requestApi<{ status: number; data: unknown; migration_pending?: boolean; limits?: unknown }>(
+    const res = await requestApi<{ status: number; data: unknown; migration_pending?: boolean; limits?: unknown; chapter_options?: unknown }>(
       `/documents/${curriculumId}/textbooks`,
     );
     const limits = textbookLimitsSchema.safeParse(res.limits);
@@ -566,6 +887,9 @@ export const IdmsApi = {
       migrationPending: Boolean(res.migration_pending),
       // null when the server sent no usable limits: the dialog then states the server decides.
       limits: limits.success ? limits.data : null,
+      chapters: z.array(z.object({ id: z.number(), name: z.string() })).safeParse(res.chapter_options).success
+        ? z.array(z.object({ id: z.number(), name: z.string() })).parse(res.chapter_options)
+        : [],
     };
   },
 
@@ -575,7 +899,7 @@ export const IdmsApi = {
   },
 
   async getTextbookReview(textbookId: number) {
-    const res = await requestApi<{ status: number; data: unknown }>(`/documents/${textbookId}/textbook/review`);
+    const res = await withTimeout(60_000, 'loading the review', (signal) => requestApi<{ status: number; data: unknown }>(`/documents/${textbookId}/textbook/review`, { signal }));
     return { status: res.status, data: parseResponse(textbookReviewSchema, res.data, 'the textbook review') };
   },
 
@@ -590,20 +914,22 @@ export const IdmsApi = {
   },
 
   async approveTextbook(textbookId: number, body: { approve_all_validated?: boolean; chapter_keys?: string[]; preview_fingerprint: string }) {
-    const res = await requestApi<{ status: number; message?: string; data: unknown }>(`/documents/${textbookId}/textbook/approve`, {
+    const res = await withTimeout(180_000, 'storing the textbook', (signal) => requestApi<{ status: number; message?: string; data: unknown }>(`/documents/${textbookId}/textbook/approve`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(body),
-    });
+      signal,
+    }));
     return { status: res.status, message: res.message, data: parseResponse(approveResultSchema, res.data, 'the approval result') };
   },
 
   async previewTextbookApproval(textbookId: number, body: { approve_all_validated?: boolean; chapter_keys?: string[] } = {}) {
-    const res = await requestApi<{ status: number; message?: string; data: unknown }>(`/documents/${textbookId}/textbook/approve`, {
+    const res = await withTimeout(90_000, 'preparing the proposed changes', (signal) => requestApi<{ status: number; message?: string; data: unknown }>(`/documents/${textbookId}/textbook/approve`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ ...body, preview: true }),
-    });
+      signal,
+    }));
     return { status: res.status, message: res.message, data: parseResponse(textbookApprovalPlanSchema, res.data, 'the proposed textbook changes') };
   },
 
@@ -623,6 +949,17 @@ export const IdmsApi = {
     return { status: res.status, data: parseResponse(storedTreeSchema, res.data, 'the stored chapters') };
   },
 
+  async getExtractionWorkerStatus() {
+    return requestApi<{ status: number; data: PdfExtractionWorkerStatus }>('/documents/extraction-worker/status');
+  },
+
+  async startExtractionWorker() {
+    return requestApi<{ status: number; message?: string; data: PdfExtractionWorkerStatus & { started?: boolean; already_running?: boolean } }>(
+      '/documents/extraction-worker/start',
+      { method: 'POST' },
+    );
+  },
+
   async updateDocumentType(id: number, declaredType: 'curriculum' | 'general' | 'textbook') {
     return requestApi<{ status: number; message: string; data: DocumentItem }>(`/documents/${id}`, {
       method: 'PATCH',
@@ -631,3 +968,14 @@ export const IdmsApi = {
     });
   },
 };
+
+export interface PdfExtractionWorkerStatus {
+  state: 'active' | 'busy' | 'starting' | 'not_detected' | 'inline';
+  running: boolean;
+  waiting: number;
+  reserved: number;
+  queue: string;
+  connection: string;
+  last_beat_at: number | null;
+  can_start: boolean;
+}

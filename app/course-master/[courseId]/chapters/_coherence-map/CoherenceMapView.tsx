@@ -44,6 +44,7 @@ import {
   isReviewableEdge,
   removeEdgeFrom,
   reviewRelation,
+  rollbackRelation,
   useCoherenceMap,
   type CoherenceEdge,
   type CoherenceMap,
@@ -227,6 +228,28 @@ function CoherenceMapCanvas({ subjectId, standardId, title, onClose, initialChap
     [session, commitEdge]
   );
 
+  const rollback = useCallback(
+    async (edge: CoherenceEdge) => {
+      if (!session || !isReviewableEdge(edge)) return;
+
+      setBusy(true);
+
+      try {
+        const result = await rollbackRelation(session, edge.source_table, edge.relation_id);
+        commitEdge(result.relation);
+        setNotice({ tone: 'ok', text: 'Approval rolled back.' });
+      } catch (e) {
+        setNotice({
+          tone: 'error',
+          text: e instanceof Error ? e.message : 'That change couldn’t be saved.',
+        });
+      } finally {
+        setBusy(false);
+      }
+    },
+    [session, commitEdge]
+  );
+
   const remove = useCallback(
     async (edge: CoherenceEdge) => {
       if (!session || !isReviewableEdge(edge)) return;
@@ -363,6 +386,7 @@ function CoherenceMapCanvas({ subjectId, standardId, title, onClose, initialChap
         onCollapse: collapse,
         onApprove: (edge) => review(edge, 'approved'),
         onReject: (edge) => review(edge, 'rejected'),
+        onRollback: rollback,
         onDelete: remove,
         onHover: setHoveredId,
       };
@@ -381,7 +405,7 @@ function CoherenceMapCanvas({ subjectId, standardId, title, onClose, initialChap
         className: 'rounded-2xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#059669]',
       } satisfies Node;
     });
-  }, [layout, active, expandedId, filters, labelOf, busy, mapConcept, collapse, review, remove]);
+  }, [layout, active, expandedId, filters, labelOf, busy, mapConcept, collapse, review, rollback, remove]);
 
   const computedEdges = useMemo<Edge[]>(() => {
     if (!layout) return [];

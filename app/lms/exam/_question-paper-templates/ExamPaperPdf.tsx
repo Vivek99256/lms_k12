@@ -12,6 +12,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ChevronDown, ExternalLink, FileDown, Loader2 } from 'lucide-react';
 import { splitSectionsByContent } from '@/lib/question-paper/sections';
+import { validateResolvedPaper } from '@/lib/question-paper/validation';
 import { buildSessionContext, createAuthHeaders } from '@/lib/erp-client';
 import {
   DropdownMenu,
@@ -104,6 +105,13 @@ export function useExamPaperPdf() {
           throw new Error(
             `No section of “${selectedTemplate.name}” matched a question in this exam, so the paper `
               + 'would print empty. Choose another template, or widen its sections.'
+          );
+        }
+
+        const validation = validateResolvedPaper(context, placed);
+        if (!validation.valid) {
+          throw new Error(
+            `Cannot generate question paper PDF with “${selectedTemplate.name}”: ${validation.errors.join(' ')}`
           );
         }
 

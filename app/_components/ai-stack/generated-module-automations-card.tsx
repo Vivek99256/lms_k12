@@ -16,14 +16,18 @@ import {
   getAgentFleet,
   getModuleWorkflow,
   getOrchestrationRun,
+  listModuleAutomationProposals,
   type AgentDetail,
   type FleetAgent,
+  type ModuleAutomationProposal,
   type WorkflowEntry,
 } from '@/lib/intelligence/client';
+import { AutomationManageActions } from '@/app/ai/autonomous-dev/_components/AutomationManageActions';
 import { sameModule } from '@/lib/intelligence/simple-system';
 import { readModuleWorkspaceSession } from '@/lib/module-ai/module-ai-stack';
 
 import { AiStackCard, AiStackCardHeading, formatWhen } from './ai-stack-chrome';
+import { GeneratedAutomationDashboard } from './generated-automation-dashboard';
 import type { AiStackModule } from './ai-stack-module';
 
 type LoadedGenerated = {
@@ -31,6 +35,8 @@ type LoadedGenerated = {
   workflow: WorkflowEntry | null;
   detail: AgentDetail | null;
   run: Record<string, unknown> | null;
+  /** The proposal record behind this automation: what Edit / Pause / Delete act on. */
+  proposal: ModuleAutomationProposal | null;
 };
 
 const HEALTH_STYLE: Record<string, string> = {
@@ -78,6 +84,8 @@ export function GeneratedModuleAutomationsCard({
   onRan?: () => void;
 }) {
   const [items, setItems] = useState<LoadedGenerated[]>([]);
+  const [paused, setPaused] = useState<ModuleAutomationProposal[]>([]);
+  const [dashToken, setDashToken] = useState(0);
   const [loading, setLoading] = useState(true);
   const [runningKey, setRunningKey] = useState<string | null>(null);
   const [error, setError] = useState('');
@@ -91,11 +99,16 @@ export function GeneratedModuleAutomationsCard({
       const matched = (fleet?.agents ?? []).filter(
         (a) => a.agent_key.startsWith('generated:') && (sameModule(module.label, a.module) || sameModule(module.key, a.module)),
       );
-      onPresenceChange?.(matched.length > 0);
+      const proposals = await listModuleAutomationProposals(ctx).catch(() => [] as ModuleAutomationProposal[]);
+      const mine = (Array.isArray(proposals) ? proposals : []).filter((p) => sameModule(module.label, p.module) || sameModule(module.key, p.module));
+      const pausedHere = mine.filter((p) => p.status === 'paused');
+      setPaused(pausedHere);
+      onPresenceChange?.(matched.length > 0 || pausedHere.length > 0);
       if (matched.length === 0) {
         setItems([]);
         return;
       }
+      const activeProposal = mine.find((p) => p.status === 'active') ?? null;
 
       const loaded = await Promise.all(
         matched.map(async (agent): Promise<LoadedGenerated> => {
@@ -115,7 +128,7 @@ export function GeneratedModuleAutomationsCard({
             const runRes = await getOrchestrationRun(ctx, latestRef).catch(() => null);
             run = runRes?.run ?? null;
           }
-          return { agent, workflow, detail, run };
+          return { agent, workflow, detail, run, proposal: activeProposal };
         }),
       );
       setItems(loaded);
@@ -130,16 +143,24 @@ export function GeneratedModuleAutomationsCard({
     void load();
   }, [load, refreshToken]);
 
-  async function runNow(agent: FleetAgent) {
+  // An automation created from this module's Create agent tab appears here without a page reload.
+  useEffect(() => {
+    const onChanged = () => void load();
+    window.addEventListener('modauto:changed', onChanged);
+    return () => window.removeEventListener('modauto:changed', onChanged);
+  }, [load]);
+
+  async function runNow(agent: FleetAgent, job?: string) {
     setRunningKey(agent.agent_key);
     setError('');
     try {
       const ctx = readModuleWorkspaceSession();
       await executeOrchestration(ctx, {
         request: `Run ${agent.name}`,
-        tasks: [{ task_id: 'automation', agent_key: agent.agent_key }],
+        tasks: [{ task_id: 'automation', agent_key: agent.agent_key, ...(job ? { input: { job } } : {}) }],
       });
       await load();
+      setDashToken((n) => n + 1);
       onRan?.();
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Failed to run automation.');
@@ -148,10 +169,10 @@ export function GeneratedModuleAutomationsCard({
     }
   }
 
-  if (loading && items.length === 0) {
+  if (loading && items.length === 0 && paused.length === 0) {
     return null;
   }
-  if (items.length === 0) {
+  if (items.length === 0 && paused.length === 0) {
     return null;
   }
 
@@ -160,7 +181,18 @@ export function GeneratedModuleAutomationsCard({
       {error && (
         <p className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">{error}</p>
       )}
-      {items.map(({ agent, workflow, detail, run }) => {
+      {paused.map((p) => (
+        <AiStackCard key={p.id}>
+          <AiStackCardHeading
+            title={`${p.id} · paused`}
+            hint={p.blueprint?.instruction ?? 'This automation is paused: nothing can run until you resume it.'}
+          />
+          <div className="p-5">
+            <AutomationManageActions proposal={p} onChanged={() => load()} />
+          </div>
+        </AiStackCard>
+      ))}
+      {items.map(({ agent, workflow, detail, run, proposal }) => {
         const autoMeta = (agent.automation ?? {}) as { last_cycle_at?: string | null; last_cycle_status?: string | null };
         const parsed = readRunOutput(run);
         const stages = parsed.stages.length > 0
@@ -202,6 +234,8 @@ export function GeneratedModuleAutomationsCard({
             />
 
             <div className="space-y-4 p-5">
+              {proposal && <AutomationManageActions proposal={proposal} disabled={runningKey !== null} onChanged={() => load()} />}
+              <GeneratedAutomationDashboard module={agent.agent_key.replace(/^generated:/, '')} refreshToken={refreshToken + dashToken} onChanged={() => void load()} onRunJob={(j) => void runNow(agent, j)} running={runningKey !== null} />
               {workflow && workflow.internal_agents.length > 0 && (
                 <div>
                   <p className="mb-2 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-slate-500">

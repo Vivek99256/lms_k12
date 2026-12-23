@@ -98,6 +98,19 @@ export interface ChapterSemantic {
   };
   full_intelligence_json?: ChapterSemantic['full_intelegance_json'];
   md_content?: string;
+  // Some Course Master API versions place the full entry directly on a
+  // concept's semantic object instead of nesting it in `concepts[]`.
+  concept?: ConceptIntelEntry['concept'];
+  textbook_source?: ConceptIntelEntry['textbook_source'];
+  knowledge_items?: ConceptIntelEntry['knowledge_items'];
+  skills?: ConceptIntelEntry['skills'];
+  competencies?: ConceptIntelEntry['competencies'];
+  blooms?: ConceptIntelEntry['blooms'];
+  pedagogy_recommendations?: ConceptIntelEntry['pedagogy_recommendations'];
+  concept_relationships?: ConceptIntelEntry['concept_relationships'];
+  evidence?: ConceptIntelEntry['evidence'];
+  assessment_rubrics?: ConceptIntelEntry['assessment_rubrics'];
+  agent_reasoning?: ConceptIntelEntry['agent_reasoning'];
 }
 
 /**
@@ -125,15 +138,7 @@ export interface ChapterConcept {
   sourceChapterKey?: string | null;
   sourceOrder?: number | null;
   learningObjective?: string;
-  semantic?: {
-    learning_objective?: string;
-    total_concepts?: number | string;
-    full_intelegance_json?: {
-      chapter_summary?: string;
-      concepts?: unknown[];
-      assessments?: unknown[];
-    };
-  };
+  semantic?: ChapterSemantic;
 }
 
 interface ApiChapterSource {
@@ -179,7 +184,7 @@ interface ApiChapterConceptSource {
   textbook_document_id?: number | string | null;
   textbook_chapter_key?: string | null;
   textbook_order?: number | string | null;
-  semantic?: ChapterConcept['semantic'];
+  semantic?: ChapterSemantic;
 }
 
 interface ApiChapterTopicSource {
@@ -510,18 +515,34 @@ export function getConceptIntelligenceData(
   const semantic = chapter.semantic ?? {};
   const concept = (chapter.concepts ?? []).find((item) => conceptId && item.id === conceptId)
     ?? (chapter.concepts ?? []).find((item) => item.title === conceptTitle);
+  const conceptSemantic = concept?.semantic as ChapterSemantic | undefined;
 
   // new_chapter_master now returns the concept list beside the chapter semantic
   // payload. Prefer a legacy concept-level payload when present, then fall back
   // to the chapter-level intelligence returned by the new response shape.
+  const directEntry = conceptSemantic && (
+    conceptSemantic.textbook_source ||
+    conceptSemantic.concept ||
+    conceptSemantic.knowledge_items ||
+    conceptSemantic.abilities ||
+    conceptSemantic.skills ||
+    conceptSemantic.competencies ||
+    conceptSemantic.blooms ||
+    conceptSemantic.dok ||
+    conceptSemantic.learning_objectives ||
+    conceptSemantic.learning_outcomes
+  ) ? conceptSemantic as ConceptIntelEntry : undefined;
   const entries = asArray<ConceptIntelEntry>(
-    concept?.semantic?.full_intelegance_json?.concepts ?? semantic.full_intelegance_json?.concepts
+    conceptSemantic?.full_intelegance_json?.concepts ??
+      conceptSemantic?.full_intelligence_json?.concepts ??
+      semantic.full_intelegance_json?.concepts ??
+      semantic.full_intelligence_json?.concepts
   );
   // Match by name (trimmed, case-insensitive). The old "first entry" fallback stays only for a single generator-written
   // entry; a textbook-extracted entry (it carries textbook_source) is never shown under a different concept.
   const norm = (v: unknown) => String(v ?? '').trim().toLowerCase();
   const only = entries.length === 1 && !entries[0]?.textbook_source ? entries[0] : undefined;
-  const entry =
+  const entry = directEntry ??
     (conceptId ? entries.find((item) => String(item?.concept?.concept_id ?? '') === conceptId) : undefined) ??
     entries.find((item) => item?.concept?.concept_name === conceptTitle) ??
     entries.find((item) => norm(item?.concept?.concept_name) === norm(conceptTitle)) ??
@@ -529,14 +550,15 @@ export function getConceptIntelligenceData(
     {};
 
   const knowledgeFromItems = asTextList(entry.knowledge_items, 'knowledge');
-  const knowledge =
-    knowledgeFromItems.length > 0 ? knowledgeFromItems : asTextList(semantic.knowledge, 'knowledge');
+  const knowledge = knowledgeFromItems.length > 0
+    ? knowledgeFromItems
+    : asTextList(conceptSemantic?.knowledge ?? semantic.knowledge, 'knowledge');
 
   const prerequisitesFromEntry = asTextList(entry.prerequisites, 'concept_name');
   const prerequisites =
     prerequisitesFromEntry.length > 0
       ? prerequisitesFromEntry
-      : asTextList(semantic.prerequisites, 'concept_name');
+      : asTextList(conceptSemantic?.prerequisites ?? semantic.prerequisites, 'concept_name');
 
   // Each list prefers the concept-level entry and falls back to the chapter-level
   // payload, so an entry that is present but empty must not mask the fallback.
@@ -546,21 +568,21 @@ export function getConceptIntelligenceData(
   };
 
   return {
-    learningObjective: asText(semantic.learning_objective) || asText(semantic.full_intelegance_json?.chapter_summary),
-    totalConcepts: Number(semantic.total_concepts) || (chapter.concepts ?? []).length || 0,
+    learningObjective: asText(conceptSemantic?.learning_objective) || asText(semantic.learning_objective) || asText(semantic.full_intelegance_json?.chapter_summary),
+    totalConcepts: Number(conceptSemantic?.total_concepts ?? semantic.total_concepts) || (chapter.concepts ?? []).length || 0,
     knowledge,
-    abilities: pick(entry.abilities, semantic.abilities),
-    skills: pick(entry.skills, semantic.skill),
-    competencies: pick(entry.competencies, semantic.competency),
-    learningObjectives: pick(entry.learning_objectives, semantic.learning_objectives),
-    learningOutcomes: pick(entry.learning_outcomes, semantic.learning_outcomes),
-    blooms: pick(entry.blooms, semantic.blooms_level),
-    dok: pick(entry.dok, semantic.dok),
+    abilities: pick(entry.abilities, conceptSemantic?.abilities ?? semantic.abilities),
+    skills: pick(entry.skills, conceptSemantic?.skill ?? semantic.skill),
+    competencies: pick(entry.competencies, conceptSemantic?.competency ?? semantic.competency),
+    learningObjectives: pick(entry.learning_objectives, conceptSemantic?.learning_objectives ?? semantic.learning_objectives),
+    learningOutcomes: pick(entry.learning_outcomes, conceptSemantic?.learning_outcomes ?? semantic.learning_outcomes),
+    blooms: pick(entry.blooms, conceptSemantic?.blooms_level ?? semantic.blooms_level),
+    dok: pick(entry.dok, conceptSemantic?.dok ?? semantic.dok),
     prerequisites,
-    misconceptions: pick(entry.misconceptions, semantic.misconceptions),
-    realWorld: pick(entry.real_world_applications, semantic.real_world_applications),
-    pedagogy: pick(entry.pedagogy_recommendations, semantic.pedagogy),
-    assessmentBlueprint: pick(entry.assessment_blueprint, semantic.assessment_blueprint),
+    misconceptions: pick(entry.misconceptions, conceptSemantic?.misconceptions ?? semantic.misconceptions),
+    realWorld: pick(entry.real_world_applications, conceptSemantic?.real_world_applications ?? semantic.real_world_applications),
+    pedagogy: pick(entry.pedagogy_recommendations, conceptSemantic?.pedagogy ?? semantic.pedagogy),
+    assessmentBlueprint: pick(entry.assessment_blueprint, conceptSemantic?.assessment_blueprint ?? semantic.assessment_blueprint),
   };
 }
 
