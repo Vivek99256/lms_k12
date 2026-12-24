@@ -245,7 +245,7 @@ export function CurriculumReviewDialog({ row, onClose, onStored }: { row: Curric
             <p className="mt-1 truncate text-xs text-slate-600">{row.title} · <span className="font-mono">DOC-{documentId}</span></p>
             {doc && (
               <p className="mt-1 text-xs text-slate-600">
-                Curriculum · Board {doc.board ?? 'not stated'} · Standard {doc.standard_number ?? '–'} · {doc.subject_hint ?? 'Subject not read'}
+                Curriculum · Board {doc.board ?? 'not stated'} · Standard {doc.standard_number ?? (doc.standard_numbers?.length ? doc.standard_numbers.join(', ') : '–')} · {doc.subject_hint ?? 'Subject not read'}
                 {doc.subject_code ? ` (code ${doc.subject_code})` : ''} · {doc.academic_year_label ?? 'Year not read'} · {data?.source.pages ?? row.extraction?.total_pages ?? '–'} pages · Extraction: {row.extraction?.status?.replace(/_/g, ' ') ?? '–'}
               </p>
             )}

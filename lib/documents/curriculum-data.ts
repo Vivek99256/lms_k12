@@ -174,7 +174,7 @@ export interface ScopeInfo { status: 'not_tagged' | 'choose_standard' | 'single'
 export interface CurriculumData {
   format?: 'competency_based' | 'unit_based';
   scope?: ScopeInfo | null;
-  document: { title: string | null; standard_number: number | null; subject_hint: string | null; subject_code: string | null; academic_year_label: string | null; board: string | null };
+  document: { title: string | null; standard_number: number | null; standard_numbers?: number[]; subject_hint: string | null; subject_code: string | null; academic_year_label: string | null; board: string | null };
   source: { pages?: number; file_name?: string };
   goals: CurricularGoal[];
   themes: SourceTheme[];
