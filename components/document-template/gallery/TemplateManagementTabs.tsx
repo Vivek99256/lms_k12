@@ -27,7 +27,7 @@ export function TemplateManagementTabs({
 
   const tabClass = (active: boolean) =>
     `rounded-full px-4 py-1.5 text-sm font-medium transition ${
-      active ? 'bg-violet-600 text-white shadow-sm' : 'text-slate-600 hover:bg-slate-100'
+      active ? 'bg-[#0D6EFD] text-white shadow-sm' : 'text-slate-600 hover:bg-slate-100'
     }`;
 
   return (

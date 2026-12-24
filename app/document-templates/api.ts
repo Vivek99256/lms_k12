@@ -368,3 +368,21 @@ export async function searchPreviewStudents(
     };
   });
 }
+
+// ---------------------------------------------------------------------------
+// Edit with AI
+//
+// G2G answers this through its AI API (`/api/ai/design-templates/ai-edit`). K-12's
+// governed generation path (policy, ai_templates, audit rows) has not been wired to
+// it yet, so the shared UI hides the AI controls here instead of offering a button
+// that can only fail.
+// ---------------------------------------------------------------------------
+
+export const AI_EDIT_AVAILABLE = false;
+
+export async function aiEditTemplate(
+  _instruction: string,
+  _content: string
+): Promise<{ content: string; summary: string }> {
+  throw new Error('Edit with AI is not available in this product yet.');
+}
