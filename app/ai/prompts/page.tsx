@@ -24,11 +24,16 @@
 
 import { CapabilityShell } from '../_components/CapabilityShell';
 import { TemplateList } from '../_components/TemplateList';
+import { TemplateManagementTabs } from '@/components/document-template/gallery/TemplateManagementTabs';
+import { downloadTemplatePdf } from '@/lib/platform/client';
 
 export default function AiTemplatesPage() {
   return (
     <CapabilityShell slug="prompts">
-      <TemplateList />
+      <TemplateManagementTabs
+        aiTemplates={<TemplateList />}
+        onDownloadPdf={(template) => downloadTemplatePdf(template.id, {}, template.name)}
+      />
     </CapabilityShell>
   );
 }

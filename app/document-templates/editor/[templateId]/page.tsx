@@ -166,6 +166,11 @@ function EditorShell({
 
     (async () => {
       if (templateId === 'new' || !/^\d+$/.test(templateId)) {
+        // "Create a blank <category>" in the gallery arrives as ?category=…
+        const wanted = new URLSearchParams(window.location.search).get('category');
+        if (wanted && /^[a-z_]+$/.test(wanted)) {
+          setMeta((current) => ({ ...current, category: wanted as TemplateCategory }));
+        }
         applyContent(createEmptyDocument());
         hasLoaded.current = true;
         if (!cancelled) setLoading(false);
