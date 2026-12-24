@@ -20,9 +20,11 @@ import { TextbookAddTopic, type NewTopicFields } from './textbook-add-topic';
 import { CoverageCounts } from './textbook-coverage';
 import { TextbookIntelligenceCoverage } from './textbook-intelligence-coverage';
 import { TextbookReviewTopic } from './textbook-review-topic';
+import type { ReviewFocus } from './textbook-quality-panel';
 
 export function TextbookReviewChapter({
   chapter,
+  focus = null,
   options,
   editing,
   requireMapping = false,
@@ -47,6 +49,8 @@ export function TextbookReviewChapter({
   addDisabledReason = null,
 }: {
   chapter: DraftChapter;
+  /** Set by the automatic-checks panel: open this chapter when it is the target. */
+  focus?: ReviewFocus | null;
   options: TextbookReview['chapter_options'];
   /** Whether this chapter's fields are currently unlocked for editing. */
   editing: boolean;
@@ -85,6 +89,12 @@ export function TextbookReviewChapter({
   const suggestion = m.status === 'suggested' && m.chapter_id === null ? m.candidates[0] ?? null : null;
   const [open, setOpen] = useState(requireMapping || needsMapping || unmappedStored || suggestion !== null);
   const Chevron = open ? ChevronDown : ChevronRight;
+  // Opening on request is derived while rendering (once per request), not in an effect.
+  const [seenFocus, setSeenFocus] = useState<number | null>(null);
+  if (focus && focus.chapter === chapter.key && focus.nonce !== seenFocus) {
+    setSeenFocus(focus.nonce);
+    setOpen(true);
+  }
   const [pick, setPick] = useState('');
   const idBase = `chapter-${chapter.key}`;
 
@@ -424,6 +434,7 @@ export function TextbookReviewChapter({
                 <TextbookReviewTopic
                   key={t.key}
                   topic={t}
+                  focus={focus && focus.chapter === chapter.key ? focus : null}
                   chapter={chapter}
                   readOnly={readOnly}
                   badNames={badNames}

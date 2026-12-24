@@ -18,8 +18,8 @@ describe('describeGeneration', () => {
   });
 
   it('lists what is missing when pending on data, and does not poll', () => {
-    const v = describeGeneration({ ...base, state: 'pending', can_retry: false, blockers: [{ code: 'no_curriculum_link', message: 'No curriculum theme is linked.' }] }, 'Force');
-    assert.match(v.description, /No curriculum theme is linked\./);
+    const v = describeGeneration({ ...base, state: 'pending', can_retry: false, blockers: [{ code: 'no_concept_intelligence', message: 'No concept has stored Concept Intelligence.' }] }, 'Force');
+    assert.match(v.description, /No concept has stored Concept Intelligence\./);
     assert.equal(v.polling, false);
     assert.equal(v.action, null);
   });

@@ -37,6 +37,7 @@ import { SummaryCounts } from './textbook-coverage';
 import type { NewConceptFields } from './textbook-add-concept';
 import type { NewTopicFields } from './textbook-add-topic';
 import { TextbookCompletenessPanel } from './textbook-completeness-panel';
+import { TextbookQualityPanel, type ReviewFocus } from './textbook-quality-panel';
 import { IntelligenceActionsContext } from './textbook-intelligence-actions';
 import { TextbookIntelligenceScopes } from './textbook-intelligence-scopes';
 import { TextbookRegenerationPanel } from './textbook-regeneration-panel';
@@ -75,6 +76,8 @@ export function TextbookReviewDialog({
   onChanged: () => void;
 }) {
   const [review, setReview] = useState<TextbookReview | null>(null);
+  // Where the "Go to item" buttons of the automatic checks point: the chapter and topic open, then the item is scrolled into view.
+  const [focus, setFocus] = useState<ReviewFocus | null>(null);
   const [draft, setDraft] = useState<DraftChapter[]>([]);
   const [editingChapters, setEditingChapters] = useState<Record<string, boolean>>({});
   const [loading, setLoading] = useState(true);
@@ -561,6 +564,9 @@ export function TextbookReviewDialog({
                   : `Not mapped to a curriculum chapter yet: ${unmapped.join(', ')}. They can still be stored under their own chapter and mapped later.`}
               />
             )}
+            {review.quality && !approvalPlan && (
+              <TextbookQualityPanel quality={review.quality} onFocus={(t) => setFocus({ ...t, nonce: Date.now() })} />
+            )}
             {review.completeness && !approvalPlan && (
               <TextbookCompletenessPanel
                 completeness={review.completeness}
@@ -684,6 +690,7 @@ export function TextbookReviewDialog({
                 <TextbookReviewChapter
                   key={ch.key}
                   chapter={ch}
+                  focus={focus}
                   options={review.chapter_options}
                   requireMapping={review.chapters.length === 1}
                   editing={editingChapters[ch.key] ?? true}

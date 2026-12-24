@@ -295,6 +295,30 @@ const completenessSchema = z.object({
   })),
 });
 
+const qualityIssueSchema = z.object({
+  type: z.string(),
+  chapter_key: z.string(),
+  topic_key: z.string().nullish().transform((v) => v ?? null),
+  concept_key: z.string().nullish().transform((v) => v ?? null),
+  topic: z.string().default(''),
+  name: z.string().default(''),
+  message: z.string(),
+});
+
+/** What the automatic validation and self-healing did to this draft, and what still needs a person (each issue carries the keys to jump to it). */
+const qualitySchema = z.object({
+  topics_total: z.number(), topics_valid: z.number(), topics_without_concepts: z.number(), concepts_total: z.number(),
+  concepts_recovered: z.number(), structural_excluded: z.number(), duplicate_concepts: z.number(), invalid_concepts: z.number(), corrected_concepts: z.number(),
+  intelligence: z.object({ concepts_complete: z.number(), concepts_incomplete: z.number(), sections_total: z.number(), sections_complete: z.number() }),
+  structural_headings: z.array(z.object({ chapter_key: z.string(), topic_key: z.string(), name: z.string(), included: z.boolean() })).default([]),
+  automatic_repair: z.object({ ran: z.boolean(), recovered_topics: z.number(), status: z.string() }),
+  unresolved: z.number(),
+  issues: z.array(qualityIssueSchema).default([]),
+  intelligence_policy: z.object({ mode: z.string(), require_complete: z.boolean(), draft_fill: z.boolean(), plan_fill: z.boolean(), conflict: z.string().nullish().transform((v) => v ?? null) }).nullish().transform((v) => v ?? null),
+});
+export type TextbookQuality = z.infer<typeof qualitySchema>;
+export type TextbookQualityIssue = z.infer<typeof qualityIssueSchema>;
+
 export const textbookReviewSchema = z.object({
   textbook: z.object({ id: z.number(), title: z.string(), total_pages: count }),
   standalone: z.boolean().optional().default(false),
@@ -312,6 +336,7 @@ export const textbookReviewSchema = z.object({
   /** Topic and Concept Intelligence completeness, recalculated by the server on every load. */
   // Auxiliary numbers: a mismatch here must never stop the review itself from opening.
   completeness: completenessSchema.nullish().catch(null).transform((v) => v ?? null),
+  quality: qualitySchema.nullish().catch(null).transform((v) => v ?? null),
   /** What the last "Read topics again" changed; null for a textbook that was only read once. */
   rebuild: z
     .object({
