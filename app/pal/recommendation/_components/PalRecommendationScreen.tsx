@@ -19,6 +19,8 @@ import {
   GenericAgentStatusCard,
   GenericNextBestActionCard,
 } from '@/app/_components/recommendation-intelligence/intelligence-sections';
+import { fetchPalFindings, type PalFindingsPayload } from '@/app/pal/recommendation/_lib/pal-findings-api';
+import { PalFindingsList } from '@/app/pal/recommendation/_components/pal-finding-card';
 
 /** Teach/Learn's own accent for this panel — same CSS-variable mechanism every Intelligence screen uses, distinct from Fees' violet (#5846EA). */
 const PAL_ACCENT = '#0D9488';
@@ -45,6 +47,11 @@ export function PalRecommendationScreen() {
     async () => fetchPalRecommendationIntelligence(),
     [],
   );
+
+  // Independent of the five capabilities above, same reasoning as every other
+  // section here: one source failing degrades only its own section, never the
+  // whole screen.
+  const findingsResource = useBrainResource<PalFindingsPayload>(async () => fetchPalFindings(), []);
 
   // Local to this screen's Agentic section only — neither GenericAgentStatusCard
   // nor its props carry an error slot, since approve/reject/defer/run are plain
@@ -232,6 +239,27 @@ export function PalRecommendationScreen() {
             busyId={busyId}
           />
         </div>
+      </Section>
+
+      <Section
+        eyebrow="Capability 6"
+        title="Findings — Graph Reasoning Engine"
+        description="Every finding classified VALIDATED_FACT, HYPOTHESIS or PREDICTION, with its own evidence, graph-path citation and disclosed limitations — the same contract the cross-product MCP tools expose, read-only here."
+      >
+        {findingsResource.loading ? (
+          <Surface className="flex items-center gap-2 px-4 py-4 text-[13px] text-slate-500">
+            <Loader2 className="h-4 w-4 animate-spin" />
+            Loading findings…
+          </Surface>
+        ) : findingsResource.error || !findingsResource.data ? (
+          <Surface className="px-4 py-4">
+            <p className="text-[13px] text-slate-600">
+              {findingsResource.error || 'The findings request returned nothing.'}
+            </p>
+          </Surface>
+        ) : (
+          <PalFindingsList findings={findingsResource.data.findings} sources={findingsResource.data.sources} />
+        )}
       </Section>
 
       <footer className="border-t border-slate-100 pt-3 text-[11.5px] leading-5 text-slate-400">
