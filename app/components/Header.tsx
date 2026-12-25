@@ -4,7 +4,7 @@ import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import {
   BadgeCheck, Bell, BookOpen, Bot, Boxes, CalendarClock, ChartLine, ChevronDown,
-  CirclePlus, ClipboardCheck, FileClock, FileText, GraduationCap, LayoutDashboard,
+  CirclePlus, ClipboardCheck, FileClock, FileText, GitMerge, GraduationCap, LayoutDashboard,
   LayoutTemplate, Lightbulb, LogOut, Map as MapIcon, Menu, MessageSquareText,
   MessagesSquare, Plug, Rocket, Server, Share2, Shield, ShieldCheck,
   Network, Smartphone, Upload, UserPlus, Waypoints, Workflow,
@@ -88,7 +88,17 @@ const DEV_PILOT_ROUTE = '/ai/dev-pilot';
  */
 const GRAPH_REASONING_MENU_LABEL = 'Graph Reasoning';
 const GRAPH_REASONING_ROUTE = '/ai/graph-reasoning';
-const aiIntelligenceItems = [...AI_CAPABILITIES.map((capability) => capability.name), ORCHESTRATION_MENU_LABEL, DEV_PILOT_MENU_LABEL, GRAPH_REASONING_MENU_LABEL];
+
+/**
+ * Engine 5 of the Knowledge Graph program ("Relationship Discovery & Analytics" —
+ * bottleneck-concept ranking plus discovered-candidate review). Built and tested
+ * months before this entry was added, with zero frontend caller anywhere in this
+ * app until now — same reasoning as Graph Reasoning above for living here rather
+ * than in the shared capability registry.
+ */
+const RELATIONSHIP_DISCOVERY_MENU_LABEL = 'Relationship Discovery';
+const RELATIONSHIP_DISCOVERY_ROUTE = '/pal/learning-intelligence/relationship-discovery';
+const aiIntelligenceItems = [...AI_CAPABILITIES.map((capability) => capability.name), ORCHESTRATION_MENU_LABEL, DEV_PILOT_MENU_LABEL, GRAPH_REASONING_MENU_LABEL, RELATIONSHIP_DISCOVERY_MENU_LABEL];
 
 /**
  * Keyed by slug, not by name: the slug is the registry's stable identifier — it
@@ -125,6 +135,7 @@ const aiIntelligenceIcons: Record<string, LucideIcon> = {
   [ORCHESTRATION_MENU_LABEL]: Network,
   [DEV_PILOT_MENU_LABEL]: Workflow,
   [GRAPH_REASONING_MENU_LABEL]: Waypoints,
+  [RELATIONSHIP_DISCOVERY_MENU_LABEL]: GitMerge,
 };
 
 /** Display text for menu entries whose lookup key (route/icon maps) is a different string. */
@@ -329,6 +340,7 @@ export default function Header({
     [ORCHESTRATION_MENU_LABEL]: ORCHESTRATION_ROUTE,
     [DEV_PILOT_MENU_LABEL]: DEV_PILOT_ROUTE,
     [GRAPH_REASONING_MENU_LABEL]: GRAPH_REASONING_ROUTE,
+    [RELATIONSHIP_DISCOVERY_MENU_LABEL]: RELATIONSHIP_DISCOVERY_ROUTE,
   };
 
   /**
