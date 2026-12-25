@@ -47,6 +47,8 @@ import { getCurriculumSession } from '../data/curriculum';
 import { fetchLessonPlanDocument, type LessonPlanActivity, type LessonPlanDocument } from '../data/lessonPlanDocument';
 import { fetchLessonPlanGenerationStatus, startLessonPlanGeneration } from '../data/lessonPlanGeneration';
 import { describeGeneration, type GenerationStatus } from '@/lib/course-master/lesson-plan-generation';
+import { RevisionBanner } from './revisions/revision-banner';
+import { DurationDialog } from './duration/duration-dialog';
 
 export type Category = 'summary' | 'teaching' | 'learning' | 'map';
 
@@ -524,6 +526,13 @@ export function LessonPlanDocumentPanel({
             title={generationView?.title ?? 'No lesson plan yet'}
             description={generationView?.description ?? `A lesson plan has not been authored for "${selectedChapterName}" yet.`}
           />
+          {generationView && generationView.details.length > 0 ? (
+            <ul className="mx-auto max-w-2xl list-disc space-y-1 pl-6 text-sm text-muted-foreground">
+              {generationView.details.map((line) => (
+                <li key={line}>{line}</li>
+              ))}
+            </ul>
+          ) : null}
           {generationView?.action ? (
             <div className="flex justify-center">
               <Button type="button" variant="outline" onClick={onStartGeneration} disabled={generationStarting}>
@@ -541,6 +550,19 @@ export function LessonPlanDocumentPanel({
               Built automatically from the stored curriculum and textbook. You can edit it like any other lesson plan.
               {generation.advisories.length ? ` ${generation.advisories.length} item(s) had no stored data and are left empty.` : ''}
             </p>
+          ) : null}
+          {generation?.state === 'completed' ? (
+            <div className="flex justify-end">
+              <DurationDialog subjectId={String(subjectId)} standardId={String(standardId)} chapterId={String(chapterId)} />
+            </div>
+          ) : null}
+          {generation?.state === 'completed' ? (
+            <RevisionBanner
+              chapterId={chapterId}
+              protection={generation.protection ?? null}
+              pendingRevisions={generation.pending_revisions ?? 0}
+              onChanged={() => setReloadTick((tick) => tick + 1)}
+            />
           ) : null}
           {/* Field index grid */}
           <div className="rounded-2xl border border-slate-200/60 bg-white p-4 shadow-sm sm:p-5">

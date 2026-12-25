@@ -48,6 +48,8 @@ import {
   textbookLimitsSchema,
   storedTreeSchema,
   textbookReviewSchema,
+  textbookVersionSchema,
+  freshOptionsSchema,
   textbookRowSchema,
 } from './textbook-schemas';
 import { z } from 'zod';
@@ -400,6 +402,9 @@ export type TextbookIntelligenceRun = {
   done?: number;
   generated?: number;
   to_confirm?: number;
+  /** Whole-chapter figures, so a run for chosen concepts is never read as the chapter's result. */
+  chapter_to_confirm?: number;
+  chapter_missing?: number;
   scope?: { chapter_keys?: string[] | null; concept_keys?: string[] | null; force?: boolean };
   failed?: { concept_key: string; concept: string; topic: string; chapter: string; section: string; reason: string }[];
 };
@@ -917,6 +922,29 @@ export const IdmsApi = {
   /** Reads topics and concepts again after the structure build failed; the text extraction is kept. */
   async rebuildTextbook(textbookId: number) {
     return requestApi<{ status: number; message?: string }>(`/documents/${textbookId}/textbook/rebuild`, { method: 'POST' });
+  },
+
+  /** Starts a complete new reading of the original PDF as a new version; the earlier version is kept. Needs explicit confirmation. */
+  async freshReextractTextbook(textbookId: number, extractionOnly = false) {
+    return requestApi<{ status: number; message?: string }>(`/documents/${textbookId}/textbook/fresh-reextract`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ confirm: true, extraction_only: extractionOnly }) });
+  },
+
+  /** What a fresh re-extraction would spend (paid AI steps), stated before it starts. */
+  async getFreshOptions(textbookId: number) {
+    const res = await requestApi<{ status: number; data: unknown }>(`/documents/${textbookId}/textbook/fresh-options`);
+    return parseResponse(freshOptionsSchema, res.data, 'the fresh re-extraction options');
+  },
+
+  /** Every reading of a textbook, newest first. */
+  async getTextbookVersions(textbookId: number) {
+    const res = await requestApi<{ status: number; data: unknown }>(`/documents/${textbookId}/textbook/versions`);
+    return parseResponse(z.array(textbookVersionSchema), res.data, 'the textbook versions');
+  },
+
+  /** An earlier version of the review, read only. */
+  async getTextbookVersionReview(textbookId: number, extractionId: number) {
+    const res = await withTimeout(60_000, 'loading the earlier version', (signal) => requestApi<{ status: number; data: unknown }>(`/documents/${textbookId}/textbook/versions/${extractionId}/review`, { signal }));
+    return parseResponse(textbookReviewSchema, res.data, 'the earlier version');
   },
 
   async getTextbookReview(textbookId: number) {

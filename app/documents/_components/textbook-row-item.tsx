@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { BookOpenCheck, ChevronDown, ChevronRight, Download, Eye, FileSearch, RotateCcw, XCircle } from 'lucide-react';
+import { BookOpenCheck, ChevronDown, ChevronRight, Download, Eye, FileSearch, History, RefreshCcw, RotateCcw, XCircle } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
 import { Progress } from '@/components/ui/progress';
@@ -23,6 +23,7 @@ import {
 } from '@/app/documents/_lib/textbook-helpers';
 import { TextbookChapters } from './textbook-chapters';
 import { TextbookBatchProgress } from './textbook-batch-progress';
+import { TextbookFreshDialog, TextbookVersionsDialog } from './textbook-versions';
 
 type Action = 'retry' | 'rebuild' | 'cancel' | 'download' | 'preview';
 
@@ -55,6 +56,8 @@ export function TextbookRowItem({
 }) {
   const [chaptersOpen, setChaptersOpen] = useState(false);
   const [pending, setPending] = useState<Action | null>(null);
+  const [freshOpen, setFreshOpen] = useState(false);
+  const [versionsOpen, setVersionsOpen] = useState(false);
   const busy = isTextbookBusy(row.stage);
   const nowMs = useClock(busy);
   const stalled = nowMs === null ? null : stalledMinutes(row, nowMs);
@@ -156,6 +159,20 @@ export function TextbookRowItem({
             {spin('rebuild', <RotateCcw className="size-3.5" />)} Read topics again
           </Button>
         )}
+        {row.can_fresh && (
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={pending !== null}
+            title="Read the original PDF again from the start as a new version. The earlier version is kept; nothing is carried over from it."
+            onClick={() => setFreshOpen(true)}
+          >
+            <RefreshCcw className="size-3.5" aria-hidden="true" /> Fresh re-extraction
+          </Button>
+        )}
+        <Button variant="outline" size="sm" onClick={() => setVersionsOpen(true)} title="Open earlier readings of this textbook, read only">
+          <History className="size-3.5" aria-hidden="true" /> Versions
+        </Button>
         {canCancelTextbook(row) && (
           <Button variant="outline" size="sm" disabled={pending !== null} onClick={() => void run('cancel')}>
             {spin('cancel', <XCircle className="size-3.5" />)} Cancel
@@ -174,6 +191,18 @@ export function TextbookRowItem({
           </Button>
         )}
       </div>
+
+      <TextbookFreshDialog
+        textbookId={row.id}
+        title={row.title}
+        open={freshOpen}
+        onClose={() => setFreshOpen(false)}
+        onStarted={(message) => {
+          toast.success('Fresh re-extraction queued', message);
+          onChanged();
+        }}
+      />
+      <TextbookVersionsDialog textbookId={row.id} title={row.title} open={versionsOpen} onClose={() => setVersionsOpen(false)} />
 
       <button
         type="button"
