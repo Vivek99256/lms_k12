@@ -88,6 +88,9 @@ export function TextbookReviewTopic({
   const [open, setOpen] = useState(false);
   const Chevron = open ? ChevronDown : ChevronRight;
   const conceptCount = topic.concepts.length + topic.subtopics.reduce((n, s) => n + s.concepts.length, 0);
+  // The chapter summary counts included concepts only; the topic line says so when some are held out.
+  const includedCount =
+    topic.concepts.filter((c) => c.included).length + topic.subtopics.reduce((n, s) => n + s.concepts.filter((c) => c.included).length, 0);
   const nameBad = badNames.has(topic.key);
   const holdsFocus =
     focus !== null &&
@@ -130,7 +133,7 @@ export function TextbookReviewTopic({
           onChange={(e) => onTopic({ name: e.target.value })}
         />
         <span className="text-[11px] text-slate-500">
-          {conceptCount} concepts · page {topic.page ?? '–'}
+          {includedCount === conceptCount ? `${conceptCount} concepts` : `${includedCount} of ${conceptCount} concepts included`} · page {topic.page ?? '–'}
         </span>
         {topic.match.status === 'matched' ? (
           <span className="rounded bg-emerald-50 px-1.5 py-0.5 text-[10px] font-medium text-emerald-700">

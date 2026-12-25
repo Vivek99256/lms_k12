@@ -65,16 +65,19 @@ export function isValidProjectId(value: string): boolean {
 
 /** Add or replace registrations. Re-registering replaces the registry. */
 export function registerProjectAdapters(adapters: ProjectAdapter[]): void {
-  const map = registry();
-  map.clear();
+  // Validate everything before touching the registry: one bad id must not leave the registry emptied.
+  const next: ProjectAdapter[] = [];
   for (const adapter of adapters) {
     const projectId = normaliseProjectId(adapter.projectId);
     if (!isValidProjectId(projectId)) {
       throw new Error(`"${adapter.projectId}" is not a valid project id (lowercase letters, digits and underscores).`);
     }
     if (projectId === 'brain' || projectId === 'enterprise') continue;
-    map.set(projectId, { ...adapter, projectId });
+    next.push({ ...adapter, projectId });
   }
+  const map = registry();
+  map.clear();
+  for (const adapter of next) map.set(adapter.projectId, adapter);
 }
 
 /** Every registered project, host first, then alphabetical. Exactly the 3 original platforms. */

@@ -359,6 +359,7 @@ export function TextbookConceptIntelligence({
 const RUN_REASON: Record<string, string> = {
   ai_unavailable: 'No AI provider is set up.',
   ai_busy: 'The AI provider was busy or too slow. Retry in a moment.',
+  ai_budget: 'The paid AI request allowance for the run was used up. Retry failed sections to continue.',
   ai_refused: 'The AI provider refused the request (HTTP 403). Check the key in AI Providers.',
   no_valid_answer: 'The answer did not pass the quality checks.',
   source_too_short: 'Too little textbook text to write it reliably.',

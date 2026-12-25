@@ -59,6 +59,9 @@ export function TextbookQualityPanel({ quality, onFocus }: { quality: TextbookQu
 
       <p className="text-[11px] text-slate-600">
         Concept Intelligence: {quality.intelligence.concepts_complete} concepts complete, {quality.intelligence.sections_complete} of {quality.intelligence.sections_total} sections filled.
+        {quality.intelligence_quality && (
+          <> Valid {quality.intelligence_quality.sections_valid}, missing {quality.intelligence_quality.sections_missing}, invalid {quality.intelligence_quality.sections_invalid}, awaiting confirmation {quality.intelligence_quality.sections_pending_confirmation ?? 0}.</>
+        )}
       </p>
 
       {policy?.conflict && (

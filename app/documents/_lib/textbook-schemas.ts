@@ -74,6 +74,8 @@ export const textbookRowSchema = z.object({
   can_cancel: z.boolean(),
   can_review: z.boolean(),
   can_rebuild: z.boolean().optional().default(false),
+  /** A complete new reading from the original PDF is allowed (nothing is running). */
+  can_fresh: z.boolean().optional().default(false),
   can_download: z.boolean(),
   target: z.object({
     standard_id: z.number().nullish().transform((v) => v ?? null),
@@ -310,6 +312,8 @@ const qualitySchema = z.object({
   topics_total: z.number(), topics_valid: z.number(), topics_without_concepts: z.number(), concepts_total: z.number(),
   concepts_recovered: z.number(), structural_excluded: z.number(), duplicate_concepts: z.number(), invalid_concepts: z.number(), corrected_concepts: z.number(),
   intelligence: z.object({ concepts_complete: z.number(), concepts_incomplete: z.number(), sections_total: z.number(), sections_complete: z.number() }),
+  // Validity and confirmation are separate axes: a valid section can still wait for a person to confirm it.
+  intelligence_quality: z.object({ sections_total: z.number().optional(), sections_valid: z.number(), sections_missing: z.number(), sections_invalid: z.number(), sections_pending_confirmation: z.number().optional() }).nullish().catch(null).transform((v) => v ?? null),
   structural_headings: z.array(z.object({ chapter_key: z.string(), topic_key: z.string(), name: z.string(), included: z.boolean() })).default([]),
   automatic_repair: z.object({ ran: z.boolean(), recovered_topics: z.number(), status: z.string() }),
   unresolved: z.number(),
@@ -501,6 +505,25 @@ export type TextbookStage = z.infer<typeof textbookStageSchema>;
 export type ChapterStorageStatus = (typeof CHAPTER_STORAGE_STATUSES)[number];
 export type TextbookSummary = z.infer<typeof textbookSummarySchema>;
 export type TextbookRow = z.infer<typeof textbookRowSchema>;
+
+/** One earlier or current reading of a textbook (an extraction version), for read-only comparison. */
+export const textbookVersionSchema = z.object({
+  id: z.number(),
+  number: z.number(),
+  kind: z.enum(['original', 'fresh']),
+  status: z.string(),
+  extraction_status: z.string(),
+  created_at: text,
+  finished_at: text,
+  is_current: z.boolean(),
+  abandoned: z.boolean(),
+  readable: z.boolean(),
+  started_from: z.number().nullish().transform((v) => v ?? null),
+  chapters: count,
+  topics: count,
+  concepts: count,
+});
+export type TextbookVersion = z.infer<typeof textbookVersionSchema>;
 export type Coverage = z.infer<typeof coverageSchema>;
 export type CoverageStatus = Coverage['status'];
 export type ReviewConcept = z.infer<typeof reviewConceptSchema>;
@@ -526,3 +549,14 @@ export function parseResponse<T>(schema: z.ZodType<T, unknown>, data: unknown, w
   }
   return result.data;
 }
+
+/** What a fresh re-extraction would spend: the paid AI steps that run by themselves, and whether an extraction-only start is offered. */
+export const freshOptionsSchema = z.object({
+  ai_concept_recovery: z.boolean(),
+  auto_fill_intelligence: z.boolean(),
+  max_ai_requests: z.number(),
+  would_use_paid_ai: z.boolean(),
+  extraction_only_available: z.boolean(),
+  message: z.string(),
+});
+export type FreshOptions = z.infer<typeof freshOptionsSchema>;

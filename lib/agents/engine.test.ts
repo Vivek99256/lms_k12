@@ -36,6 +36,16 @@ const reminderAgent = {
   status: 'active' as const,
 };
 
+// Fees is a pipeline module: its agents and runs come from the backend, so the in-memory store never lists them.
+// The store-level contract (logging, listing, tenant isolation) is therefore asserted on a module that is not a pipeline.
+const invitationAgent = {
+  name: 'PTM invitation drafter',
+  module: 'ptm',
+  tools_allowed: ['ptm.draft_invitation'],
+  instructions: 'Draft polite invitations.',
+  status: 'active' as const,
+};
+
 const collectionAgent = {
   name: 'Fee collection reporter',
   module: 'fees',
@@ -83,22 +93,22 @@ test('create refuses a tool from another module before asking for rights', async
 
 test('a successful run logs module, tenant, the real caller, input and output', async () => {
   const store = new MemoryAgentStore();
-  const agent = await createAgent(context(feesAdmin, allow, store), reminderAgent);
+  const agent = await createAgent(context(feesAdmin, allow, store), invitationAgent);
 
   const { run } = await runAgent(context(feesClerk, allow, store), agent.id, {
-    arguments: { student_name: 'Aarav Shah', amount: 12500, due_date: '2026-07-15' },
+    arguments: { student_name: 'Aarav Shah', meeting_title: 'the term PTM', venue: 'Room 4' },
   });
 
   assert.equal(run.status, 'success');
-  assert.equal(run.module, 'fees');
+  assert.equal(run.module, 'ptm');
   assert.equal(run.tenant_id, '101');
   assert.equal(run.agent_id, agent.id);
   assert.equal(run.acting_user_id, '9');
   assert.equal(run.acting_user_name, 'Rohan Das');
   assert.equal(run.acting_profile_name, 'Clerk');
-  assert.deepEqual(run.tools_used, ['fees.draft_reminder']);
-  assert.equal(run.input.tool, 'fees.draft_reminder');
-  assert.match(String(run.output?.message), /₹12,500/);
+  assert.deepEqual(run.tools_used, ['ptm.draft_invitation']);
+  assert.equal(run.input.tool, 'ptm.draft_invitation');
+  assert.match(String(run.output?.message), /Room 4/);
   assert.equal(run.output?.sends, false);
   assert.equal(run.error, null);
 
@@ -151,14 +161,14 @@ test('a read tool with a tool session reaches the MCP call as that person (regre
 
 test('a refused run is written as denied under the caller and then rejected with 403', async () => {
   const store = new MemoryAgentStore();
-  const agent = await createAgent(context(feesAdmin, allow, store), reminderAgent);
+  const agent = await createAgent(context(feesAdmin, allow, store), invitationAgent);
 
   await assert.rejects(runAgent(context(feesClerk, deny, store), agent.id), (error: unknown) => {
     assert.ok(error instanceof AgentEngineDenied);
     assert.equal(error.status, 403);
     assert.equal(error.run.status, 'denied');
     assert.equal(error.run.acting_user_id, '9');
-    assert.match(error.run.error ?? '', /update rights for agents\.fees/);
+    assert.match(error.run.error ?? '', /update rights for agents\.ptm/);
     return true;
   });
 
@@ -210,21 +220,21 @@ test('a session without an institute or user cannot do anything', async () => {
 
 test('listing agents works centrally and per-module', async () => {
   const store = new MemoryAgentStore();
-  await createAgent(context(feesAdmin, allow, store), reminderAgent);
+  await createAgent(context(feesAdmin, allow, store), invitationAgent);
 
   // Centralized listing across all modules returns the created agent
   const centralList = await listAgents(context(feesAdmin, allow, store));
   assert.equal(centralList.length, 1);
-  assert.equal(centralList[0].name, reminderAgent.name);
+  assert.equal(centralList[0].name, invitationAgent.name);
 
   // Invalid module name rejects with 400
   await assert.rejects(listAgents(context(feesAdmin, allow, store), { module: 'invalid_module_name' }), (error: unknown) =>
     error instanceof AgentEngineError && error.status === 400);
 
   // Denied rights rejects with 403
-  await assert.rejects(listAgents(context(feesClerk, deny, store), { module: reminderAgent.module }), (error: unknown) =>
+  await assert.rejects(listAgents(context(feesClerk, deny, store), { module: invitationAgent.module }), (error: unknown) =>
     error instanceof AgentEngineError && error.status === 403);
-  assert.equal((await listAgents(context(feesAdmin, allow, store), { module: reminderAgent.module })).length, 1);
+  assert.equal((await listAgents(context(feesAdmin, allow, store), { module: invitationAgent.module })).length, 1);
 });
 
 test('updating an agent updates configuration, tools, and timestamp', async () => {

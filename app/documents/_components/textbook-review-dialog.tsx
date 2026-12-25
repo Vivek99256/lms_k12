@@ -172,8 +172,23 @@ export function TextbookReviewDialog({
   const badNames = useMemo(() => emptyNameKeys(draft), [draft]);
   const approval = useMemo(() => countApproved(draft), [draft]);
   const dirty = hasEdits(edits);
+  // Unsaved edits are never dropped silently: closing the review asks first, and leaving the page shows the browser's own warning.
+  const requestClose = useCallback(() => {
+    if (dirty && !window.confirm('You have unsaved edits in this review. Close without saving them?')) return;
+    onClose();
+  }, [dirty, onClose]);
+  useEffect(() => {
+    if (!dirty) return;
+    const warn = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      e.returnValue = '';
+    };
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, [dirty]);
   useEffect(() => {
     // A finished run wrote suggestions beside the review; show them unless the reviewer has unsaved edits (those are never overwritten).
+    // With unsaved edits the next save or action reloads it; a reload now would discard them.
     // eslint-disable-next-line react-hooks/set-state-in-effect -- reload after the background run
     if (runFinished > 0 && !dirty) void load(true);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- only a finished run reloads
@@ -259,6 +274,8 @@ export function TextbookReviewDialog({
   }
 
   async function confirmSuggested(scope: TextbookIntelligenceScope) {
+    // Pending edits are saved first, so the server confirms against the review the reviewer is looking at.
+    if (!(await save())) return;
     setBusy('generate');
     try {
       const res = await IdmsApi.confirmTextbookIntelligence(textbookId, scope);
@@ -274,6 +291,7 @@ export function TextbookReviewDialog({
   }
 
   async function regenerate(scope: TextbookIntelligenceScope) {
+    if (!(await save())) return;
     setBusy('generate');
     try {
       const res = await IdmsApi.regenerateTextbookIntelligence(textbookId, scope);
@@ -328,6 +346,7 @@ export function TextbookReviewDialog({
 
   async function generateMissing(scope: TextbookIntelligenceScope & { retryFailed?: boolean }) {
     if (!review) return;
+    if (!(await save())) return;
     try {
       // Queued and batched on the server: the review stays usable while it runs and this screen follows its progress.
       setRun(await IdmsApi.startTextbookIntelligenceRun(textbookId, scope));
@@ -451,7 +470,7 @@ export function TextbookReviewDialog({
   }
 
   return (
-    <Dialog open onOpenChange={(open) => !open && onClose()}>
+    <Dialog open onOpenChange={(open) => !open && requestClose()}>
       <DialogContent className="max-h-[90vh] max-w-5xl overflow-y-auto">
         <DialogHeader>
           <div className="flex flex-wrap items-center gap-2 pr-6">
@@ -571,7 +590,8 @@ export function TextbookReviewDialog({
               <TextbookCompletenessPanel
                 completeness={review.completeness}
                 busy={busy === 'generate' || runActive}
-                disabledReason={dirty ? 'Save your edits first so the suggestions are written for the saved review.' : busy !== null ? 'Another action is running.' : null}
+                disabledReason={blocked ? 'Fix the highlighted names first; your edits are saved automatically before this runs.' : busy !== null ? 'Another action is running.' : null}
+                unsavedNote={dirty ? 'You have unsaved edits. They are saved first when you use these buttons.' : null}
                 onGenerate={(scope) => void generateMissing(scope)}
                 onConfirm={(scope) => void confirmSuggested(scope)}
                 run={run}
@@ -582,7 +602,7 @@ export function TextbookReviewDialog({
               <TextbookIntelligenceScopes
                 chapters={draft}
                 busy={busy === 'generate' || runActive}
-                disabledReason={dirty ? 'Save your edits first so the comparison uses the saved review.' : busy !== null ? 'Another action is running.' : null}
+                disabledReason={blocked ? 'Fix the highlighted names first; your edits are saved automatically before this runs.' : busy !== null ? 'Another action is running.' : null}
                 onGenerate={(scope) => void generateMissing(scope)}
                 onRegenerate={(scope) => void regenerate(scope)}
               />
@@ -682,7 +702,7 @@ export function TextbookReviewDialog({
                 run,
                 regenerate: (conceptKey) => void regenerate({ conceptKeys: [conceptKey] }),
                 busy: busy === 'generate' || runActive,
-                disabledReason: dirty ? 'Save your edits first.' : busy !== null ? 'Another action is running.' : null,
+                disabledReason: blocked ? 'Fix the highlighted names first.' : busy !== null ? 'Another action is running.' : null,
               }}
             >
             <div className="space-y-2">
@@ -738,7 +758,7 @@ export function TextbookReviewDialog({
                 </Button>
               </>
             )}
-            <Button variant="outline" onClick={onClose}>
+            <Button variant="outline" onClick={requestClose}>
               Close
             </Button>
             {!approvalPlan && review && (

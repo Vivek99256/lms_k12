@@ -137,7 +137,6 @@ export function RichTextField({ label, value, onChange, required, disabled, erro
     if (editor.getHTML() !== next) {
       editor.commands.setContent(next, { emitUpdate: false });
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [value, editor]);
 
   useEffect(() => {

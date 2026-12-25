@@ -179,6 +179,7 @@ test('a module that appears in the LMS menu gets an Intelligence item beneath it
     'document-templates': 'Document Templates',
     ptm: 'PTM',
     consent: 'Consent',
+    alumni: 'Alumni Management',
   };
 
   // task-management is deliberately NOT label-matched (an unrelated legacy
