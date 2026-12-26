@@ -2,7 +2,7 @@
 
 import { createPortal } from 'react-dom';
 import { useEffect, useState } from 'react';
-import { LifeBuoy } from 'lucide-react';
+import { Headset } from 'lucide-react';
 import { isAdminProfile } from '@/lib/ai/adapters/shared-utils';
 
 const SUPPORT_URL = 'https://g2gv0.vercel.app/portal/login';
@@ -48,7 +48,7 @@ export default function SupportButton() {
       title="Support"
       aria-label="Open support portal"
     >
-      <LifeBuoy className="h-5 w-5" />
+      <Headset className="h-5 w-5" />
     </button>
   );
 
