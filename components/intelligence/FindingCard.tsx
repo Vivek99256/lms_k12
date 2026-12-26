@@ -61,7 +61,7 @@ export function FindingCard({ finding, className }: { finding: Finding; classNam
         <div className="space-y-1 border-t border-border pt-2">
           <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Root-cause chain</p>
           <ol className="space-y-1 pl-4 text-xs text-muted-foreground">
-            {finding.graph_path.map((step, index) => {
+            {finding.graph_path.map((step: Record<string, never>, index: number) => {
               const s = step as Record<string, unknown>;
               return (
                 <li key={index} className="list-decimal">
