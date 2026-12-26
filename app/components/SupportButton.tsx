@@ -41,15 +41,19 @@ export default function SupportButton() {
   }
 
   const button = (
-    <button
-      type="button"
-      onClick={() => window.open(SUPPORT_URL, '_blank', 'noopener,noreferrer')}
+    // A real anchor + target="_blank" navigates like any link click, so it is never
+    // subject to a popup blocker the way a script-called window.open() can be —
+    // that's what made this silently do nothing on some browsers/sites in production.
+    <a
+      href={SUPPORT_URL}
+      target="_blank"
+      rel="noopener noreferrer"
       className="fixed bottom-6 right-6 z-[60] flex h-12 w-12 items-center justify-center rounded-full bg-[#0D6EFD] text-white shadow-[0_12px_28px_rgba(13,110,253,0.35)] transition-transform duration-200 hover:scale-105 hover:bg-[#0b5ed7]"
       title="Support"
       aria-label="Open support portal"
     >
       <Headset className="h-5 w-5" />
-    </button>
+    </a>
   );
 
   if (typeof document === 'undefined') {
