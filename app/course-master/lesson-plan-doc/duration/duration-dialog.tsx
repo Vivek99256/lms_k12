@@ -215,7 +215,8 @@ export function DurationDialog({ subjectId, standardId, chapterId }: Props) {
           View duration calculation
         </Button>
       </DialogTrigger>
-      <DialogContent className="max-h-[85vh] max-w-3xl overflow-y-auto">
+      {/* grid-cols-1 lets the column shrink below its longest line, and cells wrap, so the dialog never scrolls sideways. */}
+      <DialogContent className="max-h-[85vh] max-w-3xl grid-cols-1 overflow-y-auto overflow-x-hidden break-words [&_td]:whitespace-normal [&_th]:whitespace-normal">
         <DialogHeader>
           <DialogTitle>
             Duration calculation

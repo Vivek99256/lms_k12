@@ -975,11 +975,14 @@ export function CatalogueAgentControlCard({ onValidated }: CatalogueAgentControl
   }, []);
 
   // Stage 4: Classroom Resources & Assessment
-  const [selectedResourceTypes, setSelectedResourceTypes] = useState<string[]>([
-    'Presentation',
-    'Revision Notes',
-  ]);
-  const [includeAssessment, setIncludeAssessment] = useState<boolean>(true);
+  // Opened from a lesson with the content already picked: only that is listed and made (nothing extra is switched on by default).
+  const [askedResources] = useState(() => parseAiStackScope(searchParams).resources);
+  const resourceChoices = askedResources ? CLASSROOM_RESOURCE_TYPES.filter((r) => (askedResources as string[]).includes(r.id)) : CLASSROOM_RESOURCE_TYPES;
+  const offerAssessment = !askedResources || askedResources.includes('Assessment');
+  const [selectedResourceTypes, setSelectedResourceTypes] = useState<string[]>(() =>
+    askedResources ? askedResources.filter((r) => r !== 'Assessment') : ['Presentation', 'Revision Notes']
+  );
+  const [includeAssessment, setIncludeAssessment] = useState<boolean>(() => (askedResources ? askedResources.includes('Assessment') : true));
 
   // Synchronized 3-Agent Pipeline Execution State
   const [pipelineRunning, setPipelineRunning] = useState(false);
@@ -1027,7 +1030,7 @@ export function CatalogueAgentControlCard({ onValidated }: CatalogueAgentControl
           );
           const hintedStd = res.standards.find((s) => s.id === scopeHintRef.current.standardId);
           scopeHintRef.current.standardId = null;
-          const defaultStd = hintedStd || std7 || res.standards[0];
+          const defaultStd = hintedStd || (scopeHintRef.current.resources ? undefined : std7 || res.standards[0]);
           if (defaultStd) {
             setSelectedStandardIds([defaultStd.id]);
           }
@@ -1071,6 +1074,7 @@ export function CatalogueAgentControlCard({ onValidated }: CatalogueAgentControl
             if (hintedSubjectId !== null) return [hintedSubjectId];
             const valid = prev.filter((id) => subs.some((s) => s.subject_id === id));
             if (valid.length > 0) return valid;
+            if (scopeHintRef.current.resources) return [];
             // Prefer Science or first available subject
             const scienceSub = subs.find((s) => s.subject_name.toLowerCase().includes('science'));
             return scienceSub ? [scienceSub.subject_id] : subs.length > 0 ? [subs[0].subject_id] : [];
@@ -1112,6 +1116,7 @@ export function CatalogueAgentControlCard({ onValidated }: CatalogueAgentControl
             if (hintedChapterId !== null) return [hintedChapterId];
             const valid = prev.filter((id) => chaps.some((c) => c.id === id));
             if (valid.length > 0) return valid;
+            if (scopeHintRef.current.resources) return [];
             const ch3 = chaps.find((c) => c.chapter_name.toLowerCase().includes('chapter 3') || c.sort_order === 3);
             return ch3 ? [ch3.id] : chaps.length > 0 ? [chaps[0].id] : [];
           });
@@ -1181,10 +1186,10 @@ export function CatalogueAgentControlCard({ onValidated }: CatalogueAgentControl
   };
 
   const toggleAllResourceTypes = () => {
-    if (selectedResourceTypes.length === CLASSROOM_RESOURCE_TYPES.length) {
+    if (selectedResourceTypes.length === resourceChoices.length) {
       setSelectedResourceTypes([]);
     } else {
-      setSelectedResourceTypes(CLASSROOM_RESOURCE_TYPES.map((r) => r.id));
+      setSelectedResourceTypes(resourceChoices.map((r) => r.id));
     }
   };
 
@@ -1498,7 +1503,8 @@ export function CatalogueAgentControlCard({ onValidated }: CatalogueAgentControl
       chapter_ids: selectedChapterIds,
       teaching_approach: selectedTeachingApproach,
       student_experiences: [selectedStudentExperience],
-      selected_resources: selectedResourceTypes,
+      // An empty list means "everything" to the server, so an assessment-only run names itself.
+      selected_resources: selectedResourceTypes.length > 0 ? selectedResourceTypes : ['Assessment'],
       selected_template: selectedTemplate,
       generate_assessment: includeAssessment,
       ...(selectedImages ? { selected_images: selectedImages } : {}),
@@ -3173,7 +3179,9 @@ export function CatalogueAgentControlCard({ onValidated }: CatalogueAgentControl
                       Stage 4 – Select Classroom Resources
                     </h4>
                     <p className="text-xs text-slate-500 mt-0.5">
-                      Select required classroom resources. Support single, multiple, or all content types.
+                      {askedResources
+                        ? 'Only the content you picked from your lesson is listed.'
+                        : 'Select required classroom resources. Support single, multiple, or all content types.'}
                     </p>
                   </div>
 
@@ -3182,14 +3190,14 @@ export function CatalogueAgentControlCard({ onValidated }: CatalogueAgentControl
                     onClick={toggleAllResourceTypes}
                     className="inline-flex items-center gap-1.5 rounded-lg border border-indigo-200 bg-indigo-50 px-3 py-1.5 text-xs font-bold text-indigo-700 hover:bg-indigo-100 transition cursor-pointer"
                   >
-                    {selectedResourceTypes.length === CLASSROOM_RESOURCE_TYPES.length
+                    {selectedResourceTypes.length === resourceChoices.length
                       ? 'Deselect All Resources'
                       : 'Select All Content Types'}
                   </button>
                 </div>
 
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                  {CLASSROOM_RESOURCE_TYPES.map((res) => {
+                  {resourceChoices.map((res) => {
                     const isChecked = selectedResourceTypes.includes(res.id);
                     return (
                       <button
@@ -3218,6 +3226,7 @@ export function CatalogueAgentControlCard({ onValidated }: CatalogueAgentControl
                 </div>
 
                 {/* Assessment Option */}
+                {offerAssessment ? (
                 <label className="flex items-center justify-between rounded-xl border border-indigo-200 bg-indigo-50/50 p-3.5 cursor-pointer hover:bg-indigo-50/80 transition">
                   <div className="flex items-center gap-3">
                     <input
@@ -3239,6 +3248,7 @@ export function CatalogueAgentControlCard({ onValidated }: CatalogueAgentControl
                     Bloom&apos;s Calibrated
                   </span>
                 </label>
+                ) : null}
 
                 {/* Optional images for generated resources */}
                 <div className="rounded-xl border border-slate-200 bg-white p-3.5 space-y-2">

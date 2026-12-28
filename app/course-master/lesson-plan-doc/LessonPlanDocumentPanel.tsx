@@ -46,9 +46,11 @@ import type { Chapter } from '../data/chapters';
 import { getCurriculumSession } from '../data/curriculum';
 import { fetchLessonPlanDocument, type LessonPlanActivity, type LessonPlanDocument } from '../data/lessonPlanDocument';
 import { fetchLessonPlanGenerationStatus, startLessonPlanGeneration } from '../data/lessonPlanGeneration';
-import { describeGeneration, type GenerationStatus } from '@/lib/course-master/lesson-plan-generation';
+import { DURATION_ADVISORY_CODES, describeGeneration, type GenerationStatus } from '@/lib/course-master/lesson-plan-generation';
 import { RevisionBanner } from './revisions/revision-banner';
 import { DurationDialog } from './duration/duration-dialog';
+import { SchedulePanel } from './schedule/schedule-panel';
+import { ProgressPanel } from './schedule/progress-panel';
 
 export type Category = 'summary' | 'teaching' | 'learning' | 'map';
 
@@ -323,16 +325,21 @@ export function LessonPlanDocumentPanel({
 
     const session = getCurriculumSession();
     if (!session) {
-      setPlanError('Your session is missing or expired. Please sign in again.');
+      // Reported after the effect has run: a state change made synchronously inside an effect renders the panel twice.
+      queueMicrotask(() => setPlanError('Your session is missing or expired. Please sign in again.'));
       return;
     }
 
     let cancelled = false;
-    setPlanLoading(true);
-    setPlanError(null);
-    setExpanded(new Set());
-    setGeneration(null);
-    setGenerationError(null);
+    // Everything shown for the previous chapter is cleared before the new one loads; done as one batched update outside the effect body.
+    queueMicrotask(() => {
+      if (cancelled) return;
+      setPlanLoading(true);
+      setPlanError(null);
+      setExpanded(new Set());
+      setGeneration(null);
+      setGenerationError(null);
+    });
 
     fetchLessonPlanDocument(session, {
       subjectId,
@@ -551,11 +558,27 @@ export function LessonPlanDocumentPanel({
               {generation.advisories.length ? ` ${generation.advisories.length} item(s) had no stored data and are left empty.` : ''}
             </p>
           ) : null}
+          {generation?.source === 'generated' && generation.periods && generation.periods.required !== generation.periods.planned ? (
+            <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-2.5 text-[13px] text-amber-900" role="note">
+              <p className="font-medium">
+                Duration: the curriculum time allows {generation.periods.required} periods; the stored content fills {generation.periods.planned} teaching days.
+              </p>
+              <ul className="mt-1 list-disc pl-5">
+                {generation.advisories
+                  .filter((a) => DURATION_ADVISORY_CODES.includes(a.code))
+                  .map((a) => (
+                    <li key={a.code}>{a.message}</li>
+                  ))}
+              </ul>
+            </div>
+          ) : null}
           {generation?.state === 'completed' ? (
             <div className="flex justify-end">
               <DurationDialog subjectId={String(subjectId)} standardId={String(standardId)} chapterId={String(chapterId)} />
             </div>
           ) : null}
+          {generation?.state === 'completed' && generation.lesson_plan_id ? <SchedulePanel lessonPlanId={generation.lesson_plan_id} /> : null}
+          {generation?.state === 'completed' && generation.lesson_plan_id ? <ProgressPanel lessonPlanId={generation.lesson_plan_id} /> : null}
           {generation?.state === 'completed' ? (
             <RevisionBanner
               chapterId={chapterId}

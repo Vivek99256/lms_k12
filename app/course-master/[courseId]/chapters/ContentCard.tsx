@@ -242,7 +242,7 @@ function styleFor(type: string) {
   return TYPE_STYLES[type] ?? FALLBACK_STYLE;
 }
 
-const GENERATED_SOURCES = ['gamma ai', 'aigenerated', 'claude ai'];
+const GENERATED_SOURCES = ['gamma ai', 'aigenerated', 'claude ai', 'lesson plan (stored data)'];
 
 function isGenerated(source: string): boolean {
   return GENERATED_SOURCES.includes(source.trim().toLowerCase());
