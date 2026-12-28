@@ -30,6 +30,18 @@ export function startSlideOf(raw: string | null | undefined, deck: Pick<StudyDec
   return deck.slides.some((slide) => slide.n === n) ? n : null;
 }
 
+/**
+ * The slides of one lesson (`?lesson=7-10,21`), as numbers this deck has, in deck order. Null when the link names no lesson or nothing in it
+ * exists here; the whole deck is then shown.
+ */
+export function lessonSlidesOf(raw: string | null | undefined, deck: Pick<StudyDeck, 'slides'>): number[] | null {
+  if (typeof raw !== 'string' || !/^\d{1,4}(-\d{1,4})?(,\d{1,4}(-\d{1,4})?)*$/.test(raw.replace(/\s/g, ''))) return null;
+  const ranges = raw.replace(/\s/g, '').split(',').map((part) => part.split('-').map(Number));
+  const wanted = deck.slides.map((slide) => slide.n).filter((n) => ranges.some(([from, to = from]) => n >= from && n <= to));
+
+  return wanted.length > 0 ? wanted : null;
+}
+
 // eslint-disable-next-line @typescript-eslint/no-unused-vars -- kept so callers need not change; every slide is one screen
 export function stepsOf(_slide: DeckSlide): StepKind[] {
   return ['teach'];

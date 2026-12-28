@@ -36,6 +36,8 @@ export interface GenerationStatus {
   protection?: Protection | null;
   /** completed only: suggested revisions waiting for a decision */
   pending_revisions?: number;
+  /** completed + generated only: periods the curriculum time allows vs periods the stored content fills */
+  periods?: { required: number; planned: number } | null;
 }
 
 export interface GenerationView {
@@ -52,6 +54,15 @@ export interface GenerationView {
 
 export function isGenerationState(value: unknown): value is GenerationState {
   return value === 'completed' || value === 'generating' || value === 'pending' || value === 'failed' || value === 'not_generated';
+}
+
+/** The duration advisory codes the backend raises when allowed time and planned days differ. */
+export const DURATION_ADVISORY_CODES = ['periods_exceed_stored_content', 'curriculum_hours_far_from_content', 'hours_estimated_from_unit_share'];
+
+function parsePeriods(v: unknown): { required: number; planned: number } | null {
+  if (typeof v !== 'object' || v === null) return null;
+  const p = v as Record<string, unknown>;
+  return typeof p.required === 'number' && typeof p.planned === 'number' ? { required: p.required, planned: p.planned } : null;
 }
 
 export function describeGeneration(status: GenerationStatus | null, chapterName: string): GenerationView {
@@ -126,5 +137,6 @@ export function parseGenerationStatus(raw: unknown): GenerationStatus | null {
     queued: r.queued === true,
     protection: isProtection(r.protection) ? r.protection : null,
     pending_revisions: typeof r.pending_revisions === 'number' && r.pending_revisions > 0 ? Math.floor(r.pending_revisions) : 0,
+    periods: parsePeriods(r.periods),
   };
 }

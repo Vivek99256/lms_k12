@@ -10,6 +10,8 @@ import { AllWidgetsHiddenNotice, CustomizeDashboard } from '@/app/dashboard/_com
 import { useDashboardPreferences } from '@/app/dashboard/_lib/useDashboardPreferences';
 import type { DashboardWidget } from '@/app/dashboard/_lib/dashboard-preferences';
 import { friendlyError } from '@/lib/user-messages';
+import { TodayLessonsPanel } from '@/app/dashboard/_components/TodayLessonsPanel';
+import { TeacherHomeworkPanel } from '@/app/dashboard/_components/TeacherHomeworkPanel';
 
 /** Everything on this dashboard a user can hide for themselves. Ids are stored per user — don't rename them. */
 const TEACHER_WIDGETS = [
@@ -19,6 +21,7 @@ const TEACHER_WIDGETS = [
   { id: 'kpi.homework_to_review', label: 'Homework to review', group: 'kpi' },
   { id: 'kpi.assignments_to_grade', label: 'Assignments to grade', group: 'kpi' },
   { id: 'chart.students_by_class', label: 'Students by class', group: 'chart' },
+  { id: 'panel.todays_lessons', label: 'Today\'s lessons', group: 'panel' },
   { id: 'panel.quick_actions', label: 'Quick actions', group: 'panel' },
   { id: 'panel.my_classes', label: 'My classes list', group: 'panel' },
   { id: 'panel.assignments_to_grade', label: 'Assignments awaiting grading', group: 'panel' },
@@ -107,6 +110,9 @@ export default function TeacherDashboard() {
               )}
             </div>
           )}
+
+          {show('panel.todays_lessons') && <TodayLessonsPanel />}
+          {show('panel.todays_lessons') && <TeacherHomeworkPanel />}
 
           {show('panel.quick_actions') && (
             <SectionPanel title="Quick actions" className="mb-6">
