@@ -16,6 +16,7 @@ import {
   type VideoGenerationConfig,
   type VideoHistoryResult,
 } from '@/lib/videoGeneration/types';
+import { OfflineModeSwitch } from './offline/offline-mode-switch';
 import { SourceReadinessPanel } from './SourceReadinessPanel';
 import { VideoConfigStep } from './VideoConfigStep';
 import { VideoHistoryPanel } from './VideoHistoryPanel';
@@ -208,59 +209,61 @@ export function VideoGenerationWorkspace({
         </div>
       </div>
 
-      {mode === 'overview' ? (
-        <>
-          <SourceReadinessPanel
-            readiness={readiness}
-            loading={readinessLoading}
-            error={readinessError}
-            onRefresh={handleRefresh}
-          />
-          <VideoHistoryPanel
-            chapterTitle={chapter.title}
-            history={history}
-            loading={historyLoading}
-            existingClassroomVideoCount={readiness?.existingClassroomVideoCount ?? 0}
+      <OfflineModeSwitch chapterId={chapter.id} canCreate={canCreate}>
+        {mode === 'overview' ? (
+          <>
+            <SourceReadinessPanel
+              readiness={readiness}
+              loading={readinessLoading}
+              error={readinessError}
+              onRefresh={handleRefresh}
+            />
+            <VideoHistoryPanel
+              chapterTitle={chapter.title}
+              history={history}
+              loading={historyLoading}
+              existingClassroomVideoCount={readiness?.existingClassroomVideoCount ?? 0}
+              canCreate={canCreate}
+              onStartNewVideo={() => {
+                setGenerateError(null);
+                setMode('configure');
+              }}
+              onOpenProject={openProject}
+              onDiscardProject={handleDiscard}
+              actionError={generateError}
+              onOpenClassroomVideos={onOpenClassroomVideos}
+            />
+          </>
+        ) : mode === 'project' && activeProjectId !== null ? (
+          <VideoProjectStep
+            key={activeProjectId}
+            projectId={activeProjectId}
+            renderAvailable={history?.renderAvailable ?? false}
             canCreate={canCreate}
-            onStartNewVideo={() => {
-              setGenerateError(null);
-              setMode('configure');
-            }}
+            onBack={() => setMode('overview')}
+            onChanged={refreshHistory}
             onOpenProject={openProject}
-            onDiscardProject={handleDiscard}
-            actionError={generateError}
             onOpenClassroomVideos={onOpenClassroomVideos}
           />
-        </>
-      ) : mode === 'project' && activeProjectId !== null ? (
-        <VideoProjectStep
-          key={activeProjectId}
-          projectId={activeProjectId}
-          renderAvailable={history?.renderAvailable ?? false}
-          canCreate={canCreate}
-          onBack={() => setMode('overview')}
-          onChanged={refreshHistory}
-          onOpenProject={openProject}
-          onOpenClassroomVideos={onOpenClassroomVideos}
-        />
-      ) : (
-        <VideoConfigStep
-          chapterTitle={chapter.title}
-          standardLabel={standardLabel}
-          subjectLabel={subjectLabel}
-          config={config}
-          readiness={readiness}
-          backendReady={history?.backendReady ?? false}
-          cinematic3dEnabled={history?.cinematic3dEnabled ?? false}
-          visualEngineV2Styles={history?.visualEngineV2Styles ?? []}
-          onChange={setConfig}
-          onResetDefaults={() => setConfig({ ...DEFAULT_VIDEO_CONFIG })}
-          onBackToOverview={() => setMode('overview')}
-          onGeneratePlan={handleGeneratePlan}
-          generating={generating}
-          error={generateError}
-        />
-      )}
+        ) : (
+          <VideoConfigStep
+            chapterTitle={chapter.title}
+            standardLabel={standardLabel}
+            subjectLabel={subjectLabel}
+            config={config}
+            readiness={readiness}
+            backendReady={history?.backendReady ?? false}
+            cinematic3dEnabled={history?.cinematic3dEnabled ?? false}
+            visualEngineV2Styles={history?.visualEngineV2Styles ?? []}
+            onChange={setConfig}
+            onResetDefaults={() => setConfig({ ...DEFAULT_VIDEO_CONFIG })}
+            onBackToOverview={() => setMode('overview')}
+            onGeneratePlan={handleGeneratePlan}
+            generating={generating}
+            error={generateError}
+          />
+        )}
+      </OfflineModeSwitch>
     </div>
   );
 }
