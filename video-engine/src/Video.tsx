@@ -7,6 +7,7 @@ import type {Manifest} from './schema';
 import {SceneProvider} from './components/scene';
 import {Shell} from './components/shell';
 import {TEMPLATES} from './templates/registry';
+import {OFFLINE_TEMPLATES} from './templates/offline-registry';
 import {C, CAPTION_Y, FONT_SANS} from './lib/theme';
 import {prog} from './lib/anim';
 import {Scene3D} from './cinematic3d/Scene3D.tsx';
@@ -40,7 +41,7 @@ export const ChapterVideo: React.FC<{manifest: Manifest}> = ({manifest}) => {
   return (
     <AbsoluteFill style={{background: cinematic ? C.night : C.paper}}>
       {manifest.scenes.map((scene, i) => {
-        const Template = TEMPLATES[scene.template];
+        const Template = TEMPLATES[scene.template] ?? OFFLINE_TEMPLATES[scene.template];
         if (!Template) throw new Error(`No renderer for template "${scene.template}" (scene ${scene.id}).`);
         const from = start;
         start += scene.durationInFrames;
