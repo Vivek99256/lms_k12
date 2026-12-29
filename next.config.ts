@@ -77,7 +77,7 @@ const nextConfig: NextConfig = {
   distDir: process.env.NEXT_DIST_DIR || '.next',
   outputFileTracingIncludes: {
     "/api/docs/search": ["./docs/**/*"],
-    "/docs/*": ["./docs/**/*"],
+    "/docs/**": ["./docs/**/*"],
   },
   // Source maps cost build memory (see node_modules/next/dist/docs/01-app/02-guides/memory-usage.md).
   // The ~690-page build was SIGKILLed for OOM on Vercel.

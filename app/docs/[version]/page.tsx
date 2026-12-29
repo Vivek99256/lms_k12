@@ -1,7 +1,7 @@
 import fs from "fs";
 import matter from "gray-matter";
-import { notFound } from "next/navigation";
-import { AVAILABLE_VERSIONS } from "@/lib/docs/docs-types";
+import { notFound, redirect } from "next/navigation";
+import { findVersionMeta } from "@/lib/docs/docs-types";
 import { 
   buildDocNavTree, 
   flattenDocNav, 
@@ -51,10 +51,13 @@ export async function generateMetadata({ params }: VersionDocPageProps) {
 export default async function VersionDocPage({ params }: VersionDocPageProps) {
   const { version, slug } = await params;
 
-  // Validate version: accepts 1.0.0 or v1
-  const isValidVersion = AVAILABLE_VERSIONS.some((v) => v.version === version) || version === "v1";
-  if (!isValidVersion) {
+  // Only registered versions are served; legacy aliases such as v1 redirect to their canonical version URL.
+  const versionMeta = findVersionMeta(version);
+  if (!versionMeta) {
     notFound();
+  }
+  if (versionMeta.version !== version) {
+    redirect(`/docs/${versionMeta.version}${slug && slug.length > 0 ? `/${slug.map(encodeURIComponent).join("/")}` : ""}`);
   }
 
   const filePath = resolveDocFilePath(version, slug || []);
