@@ -55,7 +55,7 @@ export function ValidationPanel({ detail, canValidate, busy, dirty, onValidate }
         {validation?.summary.source_data.missing.length ? (
           <p className="text-xs text-muted-foreground">Missing from the chapter data (not a fault of the draft): {validation.summary.source_data.missing.join(' ')}</p>
         ) : null}
-        <p className="text-xs text-muted-foreground">No drawing has been verified by rendering it, and no voice exists for offline drafts.</p>
+        <p className="text-xs text-muted-foreground">No drawing has been verified by rendering it.</p>
       </div>
     </Panel>
   );

@@ -171,13 +171,13 @@ domTest('a refused source request shows the server’s message', async () => {
   root.unmount();
 });
 
-domTest('the plan preview shows each sentence with its source, and includes a held-back concept when asked', async () => {
+domTest('the offline video script shows each sentence, and includes a held-back concept when asked', async () => {
   offlineEnabled = true;
   const root = await mount();
-  await click(control('Plan preview (offline)')!);
+  await click(control('Offline video')!);
   await settle();
   assert.match(text(), /Partial: a draft with gaps/);
-  assert.match(text(), /Plants prepare food\.lms_concept #201 definition/);
+  assert.match(text(), /Plants prepare food\./);
   assert.match(text(), /Concept: Stomata/);
   assert.ok(calls.some((url) => url.includes('/chapters/10/plan?language=auto&length=standard')));
 

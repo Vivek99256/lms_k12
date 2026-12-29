@@ -38,7 +38,7 @@ export function VisualFields({ scene, animations, readOnly, onChange }: VisualFi
       <Field
         id="scene-template"
         label="Drawing"
-        hint={spec ? (spec.support === 'partial' ? `Partly built. ${spec.note ?? ''}` : 'The video engine has this drawing. Offline drafts cannot be rendered yet.') : 'This drawing is not available.'}
+        hint={spec ? (spec.support === 'partial' ? `Partly built. ${spec.note ?? ''}` : 'The video engine has this drawing.') : 'This drawing is not available.'}
       >
         <select id="scene-template" className={selectClass} disabled={readOnly} value={scene.visual.template} onChange={(event) => onChange({ template: event.target.value, params: {} })}>
           {spec ? null : <option value={scene.visual.template}>{scene.visual.template}</option>}

@@ -20,6 +20,7 @@ import {
 import Link from 'next/link';
 
 import { mapApiLinkToRoute } from '@/app/data/routeMapper';
+import { isPermissionOnlyMenuLink } from '@/app/data/menuMappers';
 import { ModuleAuditTrail } from '@/app/_components/module-audit-trail';
 import { ModuleIntelligence } from '@/app/_components/module-intelligence';
 import { ModuleKnowledgeGraph } from '@/app/_components/ModuleKnowledgeGraph';
@@ -934,7 +935,8 @@ export function ModuleCategoryPage({
   }, [categoryKey, category, staticScreens, platformModuleKey, moduleName]);
 
   const tabs = useMemo<Tab[]>(() => {
-    const menuTabs = (category?.items ?? []).map<Tab>((item: ModuleCategoryItem) => {
+    const screenItems = (category?.items ?? []).filter((item) => !isPermissionOnlyMenuLink(item.link));
+    const menuTabs = screenItems.map<Tab>((item: ModuleCategoryItem) => {
       const route = mapApiLinkToRoute(item.link);
 
       return {

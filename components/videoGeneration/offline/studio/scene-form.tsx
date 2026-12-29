@@ -36,7 +36,7 @@ export function SceneForm({ scene, options, readOnly, onChange }: SceneFormProps
       {text('title', 'Scene title')}
       {area('description', 'Description', 2, 'For teachers. Not shown to students.')}
       {area('narration', 'Narration', 5)}
-      {area('subtitle', 'Subtitle text', 3, 'Shown under the picture. It does not change when the narration changes.')}
+      {area('subtitle', 'Subtitle text', 3, 'Shown under the picture. It follows the narration unless you write something different here.')}
       {!readOnly && scene.subtitle !== scene.narration ? (
         <button type="button" className="text-xs text-primary underline-offset-4 hover:underline" onClick={() => onChange({ subtitle: scene.narration })}>
           Copy narration into subtitles

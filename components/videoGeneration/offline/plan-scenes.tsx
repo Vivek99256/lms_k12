@@ -2,15 +2,6 @@ import type { OfflinePlan, OfflinePlanScene } from '@/lib/videoGeneration/offlin
 import { humanise } from '@/lib/videoGeneration/offline/format';
 import { Nothing, Panel } from './parts';
 
-/** Where a sentence comes from: a stored field, or a fixed phrase around stored names. */
-function origin(part: OfflinePlanScene['narration_parts'][number]): string {
-  if (part.refs.length === 0) return 'Fixed phrase';
-  const refs = part.refs
-    .map((ref) => `${ref.table} #${ref.id} ${ref.field}${ref.llm_model ? ` (${ref.llm_model})` : ''}`)
-    .join(', ');
-  return part.origin === 'composed' ? `Fixed phrase with ${refs}` : refs;
-}
-
 function Scene({ scene, number }: { scene: OfflinePlanScene; number: number }) {
   return (
     <li className="rounded-lg border border-border p-3">
@@ -26,7 +17,6 @@ function Scene({ scene, number }: { scene: OfflinePlanScene; number: number }) {
         {scene.narration_parts.map((part, index) => (
           <li key={index} className="text-sm text-foreground">
             {part.text}
-            <span className="ml-2 font-mono text-[11px] text-muted-foreground">{origin(part)}</span>
           </li>
         ))}
       </ul>
