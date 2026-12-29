@@ -45,7 +45,17 @@ export function CurriculumAiPanel({ ai, busy, readOnly, notice, onGenerate }: {
           </div>
         )}
       </div>
-      {ai.needs_standard && <p className="text-xs text-slate-600">Choose the standard first, so suggestions are made for that standard only.</p>}
+      {ai.auto && ai.auto.status !== 'generated' && ai.auto.status !== 'cached' && ai.auto.message && (
+        <p className="text-xs text-amber-800">Automatic generation after extraction: {ai.auto.message} Extracted records are kept; use the button to try again.</p>
+      )}
+      {ai.rebuild && (
+        <p className="text-xs text-slate-600">
+          Last re-extraction: outcomes {ai.rebuild.before.outcomes} before, {ai.rebuild.after.outcomes} now. {ai.rebuild.outcomes.carried_over} re-linked to your decisions
+          {ai.rebuild.outcomes.only_before > 0 ? `, ${ai.rebuild.outcomes.only_before} from the earlier run have no match (${ai.rebuild.outcomes.only_before_pdf_stated} stated in the PDF)` : ''}
+          {ai.rebuild.decisions_without_record.length > 0 ? `; ${ai.rebuild.decisions_without_record.length} decisions kept but need a manual look` : ''}. Nothing was deleted.
+        </p>
+      )}
+      {ai.needs_standard &&<p className="text-xs text-slate-600">Choose the standard first, so suggestions are made for that standard only.</p>}
       {notice && <InlineMessage type={notice.tone} text={notice.text} />}
     </section>
   );

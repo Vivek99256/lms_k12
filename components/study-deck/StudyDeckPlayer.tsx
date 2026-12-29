@@ -38,6 +38,10 @@ export interface StudyDeckPlayerProps {
   storage?: StorageLike | null;
   /** Open on this slide instead of where the learner left off (a link from the PDF names one). Ignored if the deck has no such slide. */
   startSlide?: number | null;
+  /** Show one scheduled lesson: only these slides can be reached, and the saved place in the whole chapter is left alone. */
+  only?: number[] | null;
+  /** Offered with `only`: leave the lesson view and open the whole deck. */
+  onShowAll?: () => void;
   /**
    * Editing mode, offered only while a teacher reviews a draft: a Change image button on every slide with a picture. The player itself
    * stays read-only; it only reports which slide the teacher wants to change, and the caller opens the editor.
@@ -56,7 +60,10 @@ export interface StudyDeckPlayerProps {
  * It does not open the PPTX. Nothing is written to the database by the lesson itself: progress lives in this browser
  * (see lib/study-deck/progress.ts), and the practice questions are the existing shared players.
  */
-export function StudyDeckPlayer({ deck, bank, assetBase, userKey, storage = null, startSlide = null, imageEditing = null }: StudyDeckPlayerProps) {
+export function StudyDeckPlayer({ deck, bank, assetBase, userKey, storage: chapterStorage = null, startSlide = null, only = null, onShowAll, imageEditing = null }: StudyDeckPlayerProps) {
+  // The lesson view is the same deck with the other slides out of reach; positions and totals are counted within it.
+  const view = useMemo(() => (only ? { ...deck, slides: deck.slides.filter((s) => only.includes(s.n)) } : deck), [deck, only]);
+  const storage = only ? null : chapterStorage;
   const router = useRouter();
   const chapterId = deck.chapter.id;
   const storeKey = progressKey(userKey, chapterId);
@@ -64,7 +71,9 @@ export function StudyDeckPlayer({ deck, bank, assetBase, userKey, storage = null
   const [progress, dispatch] = useReducer(progressReducer, undefined, () => {
     const saved = loadProgress(storage, storeKey, chapterId);
 
-    return startSlide !== null && deck.slides.some((s) => s.n === startSlide) ? progressReducer(saved, { type: 'goto', n: startSlide }) : saved;
+    const open = startSlide !== null && view.slides.some((s) => s.n === startSlide) ? startSlide : only ? view.slides[0]?.n ?? null : null;
+
+    return open !== null ? progressReducer(saved, { type: 'goto', n: open }) : saved;
   });
   const [finished, setFinished] = useState(false);
   const [step, setStep] = useState(0);
@@ -134,13 +143,14 @@ export function StudyDeckPlayer({ deck, bank, assetBase, userKey, storage = null
   }, [slide.n, stepIndex, finished]);
 
   const goto = useCallback((n: number) => {
+    if (only && !only.includes(n)) return;
     if (n !== currentRef.current) setTrail((previous) => [...previous, currentRef.current]);
     setDirection('next');
     setFinished(false);
     setOutlineOpen(false);
     setStep(0);
     dispatch({ type: 'goto', n });
-  }, []);
+  }, [only]);
 
   const onResult = useCallback((key: string, result: ResultInput, conceptId: number | null, questionId: number | null) => {
     dispatch({ type: 'result', key, result, conceptId, questionId });
@@ -150,7 +160,7 @@ export function StudyDeckPlayer({ deck, bank, assetBase, userKey, storage = null
   const exploredDone = Boolean(progress.activities[(stepKind === 'example' ? exampleKey : interactionKey)(slide)]?.done);
   const waiting = !finished && slide.next === -1;
   const hint = finished ? null : pendingHint(slide, stepKind, exploredDone) ?? (waiting ? 'Choose an answer to continue.' : null);
-  const totals = deckTotals(deck, progress, playable);
+  const totals = deckTotals(view, progress, playable);
   // The lesson wears the colours of the topic on screen: the chrome around the slide follows it.
   const brand = deck.theme === 'professional' ? THEMES.navy : THEMES.brand;
   const theme = finished ? brand : themeOf(deck, slide);
@@ -158,12 +168,12 @@ export function StudyDeckPlayer({ deck, bank, assetBase, userKey, storage = null
   const forward = useCallback(() => {
     if (finished || slide.next === -1) return;
     // A slide may name where Continue goes (the branches of a story); otherwise it is the next screen.
-    if (typeof slide.next === 'number' && slide.next > 0 && deck.slides.some((s) => s.n === slide.next)) {
+    if (typeof slide.next === 'number' && slide.next > 0 && view.slides.some((s) => s.n === slide.next)) {
       goto(slide.next);
       return;
     }
     setDirection('next');
-    const next = nextPosition(deck, { n: slide.n, step: stepIndex });
+    const next = nextPosition(view, { n: slide.n, step: stepIndex });
     if (!next) {
       setFinished(true);
       return;
@@ -173,13 +183,13 @@ export function StudyDeckPlayer({ deck, bank, assetBase, userKey, storage = null
       dispatch({ type: 'goto', n: next.n });
     }
     setStep(next.step);
-  }, [deck, finished, goto, slide.n, slide.next, stepIndex]);
+  }, [view, finished, goto, slide.n, slide.next, stepIndex]);
 
   const back = useCallback(() => {
     setDirection('back');
     if (finished) {
       setFinished(false);
-      setStep(stepsOf(deck.slides[lastIndex]).length - 1);
+      setStep(stepsOf(slide).length - 1);
       return;
     }
     if (trail.length > 0) {
@@ -190,11 +200,11 @@ export function StudyDeckPlayer({ deck, bank, assetBase, userKey, storage = null
       dispatch({ type: 'goto', n: previous });
       return;
     }
-    const before = previousPosition(deck, { n: slide.n, step: stepIndex });
+    const before = previousPosition(view, { n: slide.n, step: stepIndex });
     if (!before) return;
     if (before.n !== slide.n) dispatch({ type: 'goto', n: before.n });
     setStep(before.step);
-  }, [deck, finished, lastIndex, slide.n, stepIndex, trail]);
+  }, [view, finished, slide, stepIndex, trail]);
 
   const exit = () => {
     if (typeof window !== 'undefined' && window.history.length > 1) router.back();
@@ -215,8 +225,9 @@ export function StudyDeckPlayer({ deck, bank, assetBase, userKey, storage = null
     return () => window.removeEventListener('keydown', onKey);
   }, [forward, back, outlineOpen, practiceOpen]);
 
-  const atStart = !finished && index === 0 && stepIndex === 0 && trail.length === 0;
-  const last = !finished && slide.next === undefined && nextPosition(deck, { n: slide.n, step: stepIndex }) === null;
+  const place = view.slides.findIndex((s) => s.n === slide.n);
+  const atStart = !finished && place === 0 && stepIndex === 0 && trail.length === 0;
+  const last = !finished && slide.next === undefined && nextPosition(view, { n: slide.n, step: stepIndex }) === null;
   // The end of a path leads back to the choice of products, and says so.
   const toProducts = typeof slide.next === 'number' && deck.slides.find((s) => s.n === slide.next)?.interaction?.kind === 'hub';
   const nav =
@@ -236,7 +247,12 @@ export function StudyDeckPlayer({ deck, bank, assetBase, userKey, storage = null
           Exit
         </button>
         <p className="min-w-0 flex-1 truncate text-sm font-semibold text-sd-strong">{deck.title ?? deck.chapter.name}</p>
-        <p className="shrink-0 text-xs font-medium text-slate-700">{finished ? 'Finished' : `Slide ${slide.n} of ${deck.slides.length}`}</p>
+        <p className="shrink-0 text-xs font-medium text-slate-700">{finished ? 'Finished' : only ? `Slide ${slide.n} · ${place + 1} of ${view.slides.length} in this lesson` : `Slide ${slide.n} of ${deck.slides.length}`}</p>
+        {only && onShowAll ? (
+          <button type="button" onClick={onShowAll} className="inline-flex items-center rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-sm text-slate-800 hover:bg-slate-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-sd-accent">
+            All slides
+          </button>
+        ) : null}
         {!finished ? <ImageEditButton target={{ slide: slide.n }} /> : null}
         {!finished && (slide.activities.length > 0 || slidePlays(deck.concepts, slide).length > 0) ? (
           <button
@@ -249,7 +265,7 @@ export function StudyDeckPlayer({ deck, bank, assetBase, userKey, storage = null
             <span className="hidden sm:inline">Practice</span>
           </button>
         ) : null}
-        {hubSlide !== null && !finished && slide.n !== hubSlide ? (
+        {!only && hubSlide !== null && !finished && slide.n !== hubSlide ? (
           <button
             type="button"
             onClick={() => goto(hubSlide)}
@@ -268,15 +284,17 @@ export function StudyDeckPlayer({ deck, bank, assetBase, userKey, storage = null
           {fullScreen ? <Minimize className="h-4 w-4" aria-hidden="true" /> : <Maximize className="h-4 w-4" aria-hidden="true" />}
           <span className="hidden sm:inline">{fullScreen ? 'Exit full screen' : 'Full screen'}</span>
         </button>
-        <button
-          type="button"
-          onClick={() => setOutlineOpen(true)}
-          aria-label="Outline"
-          className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-sm text-slate-800 hover:bg-slate-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-sd-accent"
-        >
-          <List className="h-4 w-4" aria-hidden="true" />
-          <span className="hidden sm:inline">Outline</span>
-        </button>
+        {only ? null : (
+          <button
+            type="button"
+            onClick={() => setOutlineOpen(true)}
+            aria-label="Outline"
+            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-sm text-slate-800 hover:bg-slate-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-sd-accent"
+          >
+            <List className="h-4 w-4" aria-hidden="true" />
+            <span className="hidden sm:inline">Outline</span>
+          </button>
+        )}
       </header>
       <div
         role="progressbar"
@@ -296,11 +314,12 @@ export function StudyDeckPlayer({ deck, bank, assetBase, userKey, storage = null
           {finished ? (
             <SlideStage theme={brand}>
             <SummaryScreen
-              deck={deck}
+              deck={view}
               progress={progress}
               playable={playable}
               onRestart={() => {
                 dispatch({ type: 'reset' });
+                if (only) dispatch({ type: 'goto', n: view.slides[0].n });
                 memory.clear();
                 setFinished(false);
                 setStep(0);

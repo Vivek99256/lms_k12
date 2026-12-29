@@ -16,9 +16,12 @@ import { getSubjectAndChapters, type Chapter, type SubjectWithChapters } from '.
 import type { Course } from '../../../data/courses';
 import { fetchLmsCourses, type LmsSubject } from '../../../data/lmsCourses';
 import {
+  fetchChapterMapping,
   fetchCurriculumData,
   getCurriculumLabel,
   getCurriculumSession,
+  saveChapterMapping,
+  type ChapterMappingSnapshot,
   type CurriculumApiResult,
   type CurriculumAssessment,
   type CurriculumConcept,
@@ -27,6 +30,7 @@ import {
 } from '../../../data/curriculum';
 import { Tooltip } from '@/components/ui/tooltip';
 import { CourseMasterTabs } from '../../../_components/CourseMasterTabs';
+import { ChapterSourceBadge, UnitMappingPanel, linkShareLabel, type MappingDecision } from './unit-mapping-panel';
 
 type ResolvedCurriculumTarget = {
   subjectId: string;
@@ -387,7 +391,16 @@ function ConceptRow({
  * concepts eacch, so a single expanded unit would run to two hundred rows and
  * bury every other unit on the page.
  */
-function ChapterRow({ chapter }: { chapter: UnitChapter }) {
+function ChapterRow({
+  chapter,
+  onUnlink,
+  busy,
+}: {
+  chapter: UnitChapter;
+  /** Present only for a linked textbook chapter the viewer may unlink. */
+  onUnlink?: () => void;
+  busy?: boolean;
+}) {
   const [isOpen, setIsOpen] = useState(false);
   const [openTopicId, setOpenTopicId] = useState<number | null>(null);
   const topics = chapter.topics ?? [];
@@ -421,9 +434,22 @@ function ChapterRow({ chapter }: { chapter: UnitChapter }) {
           {chapter.extracted_name && chapter.extracted_name !== chapter.chapter_name ? (
             <span className="mt-0.5 block text-[12px] text-[#94A3B8]">{chapter.extracted_name}</span>
           ) : null}
+          {/* A linked chapter carries only its share of the unit; the unit's own periods and hours stay on the unit. */}
+          {linkShareLabel(chapter) ? (
+            <span className="mt-0.5 block text-[12px] text-[#64748B]" title={chapter.link?.evidence_note ?? undefined}>
+              {linkShareLabel(chapter)}
+            </span>
+          ) : null}
+          {chapter.source === 'curriculum' ? (
+            <span className="mt-0.5 block text-[12px] italic text-[#94A3B8]">
+              No textbook chapter is linked to this yet
+              {chapter.declared_page ? ` · curriculum page ${chapter.declared_page}` : ''}
+            </span>
+          ) : null}
         </span>
 
         <span className="flex shrink-0 items-center gap-1.5">
+          <ChapterSourceBadge source={chapter.source} />
           {chapter.periods != null ? (
             <span className="rounded-full bg-[#EEF2FF] px-2.5 py-1 text-[11px] font-semibold text-[#4F46E5]">
               {chapter.periods} {chapter.periods === 1 ? 'period' : 'periods'}
@@ -441,6 +467,19 @@ function ChapterRow({ chapter }: { chapter: UnitChapter }) {
           ) : null}
         </span>
       </button>
+
+      {onUnlink ? (
+        <div className="flex justify-end border-t border-[#E2E8F0] px-3 py-1.5">
+          <button
+            type="button"
+            disabled={busy}
+            onClick={onUnlink}
+            className="rounded-md px-2 py-1 text-[12px] font-semibold text-[#B91C1C] hover:bg-[#FEF2F2] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#4F46E5] disabled:opacity-50"
+          >
+            Unlink from this unit
+          </button>
+        </div>
+      ) : null}
 
       {isOpen && hasChapterDetail ? (
         <div className="border-t border-[#E2E8F0] px-3 py-3">
@@ -575,6 +614,22 @@ function topicLabel(name: string, index: number): string {
   return `${index + 1}. ${trimmed}`;
 }
 
+/** The PDF's unit prose split at sentence ends so it reads as a list; the words themselves are untouched. */
+function syllabusPoints(blocks: string[]): string[] {
+  return blocks
+    .flatMap((block) => {
+      const sentences = block.split(/(?<=[.;])\s+(?=[A-Z\u0900-\u0DFF])/u);
+      // A unit written as one long comma-separated topic list (Chemistry) has a single sentence; each item is a topic.
+      // A multi-sentence unit keeps its commas, which there sit inside a topic.
+      if (sentences.length === 1 && (block.match(/,\s/g)?.length ?? 0) >= 4 && !block.includes(':')) {
+        return block.replace(/\.\s*$/, '').split(/,\s+(?![^()]*\))/u);
+      }
+      return sentences;
+    })
+    .map((point) => point.trim())
+    .filter((point) => point.length > 0);
+}
+
 export default function CurriculumPage() {
   const router = useRouter();
   const params = useParams();
@@ -586,6 +641,11 @@ export default function CurriculumPage() {
   const [error, setError] = useState<string | null>(null);
   const [openUnitId, setOpenUnitId] = useState<number | null>(null);
   const [openOutcomeId, setOpenOutcomeId] = useState<number | null>(null);
+  const [mapping, setMapping] = useState<ChapterMappingSnapshot | null>(null);
+  const [mappingBusy, setMappingBusy] = useState(false);
+  const [mappingError, setMappingError] = useState<string | null>(null);
+  // What the units were loaded for, kept so a mapping change can refresh them in place (no spinner, nothing collapses).
+  const [loadedFor, setLoadedFor] = useState<{ subjectId: string; standardId?: string; subInstituteId?: string | number } | null>(null);
 
   // Same courseId parsing the Lesson plans tab uses: "<subjectId>-<standardId>",
   // passed through verbatim rather than through normalizeNumericString, which
@@ -659,6 +719,18 @@ export default function CurriculumPage() {
         setCurriculumResponse(curriculumResult);
         setOpenUnitId(curriculumResult.unit_data[0]?.unit_number ?? null);
         setOpenOutcomeId(curriculumResult.outcomes[0]?.id ?? null);
+        setLoadedFor({ subjectId: target.subjectId, standardId: target.standardId, subInstituteId: target.subjectData?.subject?.sub_institute_id });
+
+        // Suggestions for the units come from a separate, read-only call; the units show without it if it fails.
+        if (target.standardId) {
+          fetchChapterMapping(target.standardId, target.subjectId, session.academicYearId)
+            .then((snapshot) => {
+              if (!cancelled) setMapping(snapshot);
+            })
+            .catch(() => {
+              if (!cancelled) setMapping(null);
+            });
+        }
       } catch {
         if (!cancelled) {
           setError('Couldn’t load curriculum data.');
@@ -676,6 +748,36 @@ export default function CurriculumPage() {
       cancelled = true;
     };
   }, [courseId]);
+
+  // Approve, reject or unlink one chapter of one unit, then re-read the units and suggestions so the page matches the server.
+  async function decideMapping(decision: MappingDecision) {
+    const session = getCurriculumSession();
+    if (!session || !loadedFor?.standardId) return;
+    setMappingBusy(true);
+    setMappingError(null);
+    try {
+      await saveChapterMapping({
+        standard_id: Number(loadedFor.standardId),
+        subject_id: Number(loadedFor.subjectId),
+        theme_record_key: decision.themeRecordKey,
+        academic_year: decision.academicYear,
+        chapter_id: decision.chapterId,
+        decision: decision.decision,
+        evidence_type: decision.evidenceType,
+        share_percent: decision.sharePercent,
+      });
+      const [fresh, snapshot] = await Promise.all([
+        fetchCurriculumData(session, loadedFor.subjectId, loadedFor.standardId, loadedFor.subInstituteId),
+        fetchChapterMapping(loadedFor.standardId, loadedFor.subjectId, session.academicYearId),
+      ]);
+      setCurriculumResponse(fresh);
+      setMapping(snapshot);
+    } catch (e) {
+      setMappingError(e instanceof Error ? e.message : 'The chapter link could not be saved.');
+    } finally {
+      setMappingBusy(false);
+    }
+  }
 
   const course = buildLiveCourse(courseId, subjectData);
   const curriculumData = curriculumResponse?.curriculum_data ?? null;
@@ -830,10 +932,16 @@ export default function CurriculumPage() {
                         0
                       );
                       const ToggleIcon = isOpen ? ChevronDown : ChevronRight;
+                      // A unit read from the stored curriculum states its own periods and hours once, at unit level.
+                      const isStoredUnit = unit.required_periods !== undefined;
                       const subtitleParts = [
                         chapterCount > 0 ? `${chapterCount} chapter${chapterCount === 1 ? '' : 's'}` : null,
                         unit.total_marks != null ? `${unit.total_marks} marks` : null,
-                        unitPeriods > 0 ? `${unitPeriods} periods` : (unit.planned_periods ? String(unit.planned_periods) : null),
+                        isStoredUnit
+                          ? (unit.required_periods != null ? `${unit.required_periods} periods` : null)
+                          : unitPeriods > 0 ? `${unitPeriods} periods` : (unit.planned_periods ? String(unit.planned_periods) : null),
+                        isStoredUnit && unit.instructional_hours != null ? `${unit.instructional_hours} h` : null,
+                        isStoredUnit && (unit.learning_outcome_count ?? 0) > 0 ? `${unit.learning_outcome_count} learning outcomes` : null,
                       ].filter(Boolean);
 
                       return (
@@ -871,13 +979,29 @@ export default function CurriculumPage() {
                                 Chapters
                               </p>
                               {chapterCount === 0 ? (
-                                <p className="mt-3 text-[14px] text-[#64748B]">No chapters available.</p>
+                                <p className="mt-3 text-[14px] text-[#64748B]">
+                                  {isStoredUnit
+                                    ? 'No chapters are mapped to this unit yet. The curriculum does not name chapters for it; approve a textbook chapter below once one is uploaded.'
+                                    : 'No chapters available.'}
+                                </p>
                               ) : hasChapters ? (
                                 <div className="mt-3 space-y-2">
                                   {chapters.map((chapter, index) => (
                                     <ChapterRow
                                       key={chapter.chapter_id ?? `${unit.unit_number}-${index}`}
                                       chapter={chapter}
+                                      busy={mappingBusy}
+                                      onUnlink={
+                                        mapping?.can_manage && chapter.link && chapter.chapter_id != null
+                                          ? () =>
+                                              void decideMapping({
+                                                themeRecordKey: chapter.link!.theme_record_key,
+                                                academicYear: unit.academic_year,
+                                                chapterId: chapter.chapter_id as number,
+                                                decision: 'unlinked',
+                                              })
+                                          : undefined
+                                      }
                                     />
                                   ))}
                                 </div>
@@ -893,6 +1017,79 @@ export default function CurriculumPage() {
                                   ))}
                                 </div>
                               )}
+
+                              {(unit.syllabus_text?.length ?? 0) > 0 ? (
+                                <div className="mt-4">
+                                  <p className="text-[12px] font-semibold uppercase tracking-[0.14em] text-[#64748B]">
+                                    Topics in the curriculum
+                                  </p>
+                                  <ul className="mt-2 space-y-1.5">
+                                    {syllabusPoints(unit.syllabus_text ?? []).map((point, pointIndex) => (
+                                      <li key={pointIndex} className="flex gap-2 text-[13px] leading-5 text-[#0F172A]">
+                                        <span aria-hidden className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-[#4F46E5]" />
+                                        <span>
+                                          {(() => {
+                                            // "Heading: details" is the PDF's own topic heading; a sentence without a colon is shown whole.
+                                            const colon = point.indexOf(':');
+                                            return colon > 2 && colon < 90 ? (
+                                              <>
+                                                <strong className="font-semibold">{point.slice(0, colon)}</strong>
+                                                {point.slice(colon)}
+                                              </>
+                                            ) : (
+                                              point
+                                            );
+                                          })()}
+                                        </span>
+                                      </li>
+                                    ))}
+                                  </ul>
+                                </div>
+                              ) : null}
+
+                              {(unit.practical_sections ?? []).map((section, sectionIndex) => (
+                                <div key={`${section.name}-${sectionIndex}`} className="mt-4">
+                                  <p className="text-[12px] font-semibold uppercase tracking-[0.14em] text-[#64748B]">
+                                    {section.name || 'Practicals'}
+                                  </p>
+                                  {([['Experiments', section.experiments], ['Activities', section.activities]] as const).map(([label, items]) =>
+                                    items.length > 0 ? (
+                                      <div key={label} className="mt-2">
+                                        <p className="text-[13px] font-semibold text-[#334155]">{label} ({items.length})</p>
+                                        <ol className="mt-1 space-y-1.5">
+                                          {items.map((item, itemIndex) => (
+                                            <li key={itemIndex} className="flex gap-2 text-[13px] leading-5 text-[#0F172A]">
+                                              <span className="w-5 shrink-0 text-right font-mono text-[12px] text-[#64748B]">{item.number ?? itemIndex + 1}</span>
+                                              <span>{item.text}</span>
+                                            </li>
+                                          ))}
+                                        </ol>
+                                      </div>
+                                    ) : null
+                                  )}
+                                </div>
+                              ))}
+
+                              {mappingError ? (
+                                <p role="alert" className="mt-3 text-[13px] text-[#B91C1C]">{mappingError}</p>
+                              ) : null}
+                              <UnitMappingPanel unit={unit} mapping={mapping} busy={mappingBusy} onDecide={(d) => void decideMapping(d)} />
+
+                              {(unit.learning_outcomes?.length ?? 0) > 0 ? (
+                                <details className="mt-4">
+                                  <summary className="cursor-pointer text-[12px] font-semibold uppercase tracking-[0.14em] text-[#64748B]">
+                                    Learning outcomes ({unit.learning_outcomes?.length})
+                                  </summary>
+                                  <ul className="mt-2 space-y-1.5">
+                                    {unit.learning_outcomes?.map((lo, loIndex) => (
+                                      <li key={`${lo.code ?? 'lo'}-${loIndex}`} className="flex gap-2 text-[13px] leading-5 text-[#0F172A]">
+                                        <span className="shrink-0 font-mono text-[12px] text-[#64748B]">{lo.code ?? '—'}</span>
+                                        <span>{lo.description}</span>
+                                      </li>
+                                    ))}
+                                  </ul>
+                                </details>
+                              ) : null}
                             </div>
                           ) : null}
                         </div>

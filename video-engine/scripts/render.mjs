@@ -33,7 +33,7 @@ if (!manifestPath) fail('--manifest is required');
 let manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
 
 // ---- gate: template support ----------------------------------------------------------------------------------------------------------
-const registry = fs.readFileSync(path.join(root, 'src/templates/registry.ts'), 'utf8');
+const registry = ['registry.ts', 'offline-registry.ts'].map((f) => fs.readFileSync(path.join(root, 'src/templates', f), 'utf8')).join('\n');
 const supported = new Set([...registry.matchAll(/^\s{2}([a-z][a-z0-9_]*):\s/gm)].map((m) => m[1]));
 const unsupported = manifest.scenes.filter((s) => !supported.has(s.template));
 if (unsupported.length) fail(`UNSUPPORTED_VISUALS ${unsupported.map((s) => `${s.id}:${s.template}`).join(', ')}`, 3);

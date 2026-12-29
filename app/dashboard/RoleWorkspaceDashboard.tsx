@@ -1591,7 +1591,7 @@ function RoleWorkspaceView({
           )}
 
           {extra && (
-            <SectionBlock id="my-learning" icon={Compass} title="My learning path" subtitle="Your adaptive learning, chapter by chapter">
+            <SectionBlock id="my-learning" icon={Compass} title={data.role === 'teacher' ? 'My scheduled lessons' : 'My learning path'} subtitle={data.role === 'teacher' ? 'Lessons on the timetable and the homework proposed from them' : 'Your adaptive learning, chapter by chapter'}>
               {/* The learning path fetches its own data, so it starts only when the user gets near it. */}
               <LazyMount>{extra}</LazyMount>
             </SectionBlock>

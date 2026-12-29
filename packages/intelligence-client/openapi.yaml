@@ -51,6 +51,12 @@ tags:
     description: Text, questions and summaries, routed through model management.
   - name: Graph
     description: Knowledge and context graph queries.
+  - name: Entity
+    description: Cross-product entity resolution.
+  - name: Evidence
+    description: Subject-scoped structured evidence.
+  - name: Reasoning
+    description: Live pattern/root-cause/future-risk detectors for one subject.
   - name: Signals
     description: Opportunity and gap signals.
   - name: Workflows
@@ -230,8 +236,11 @@ paths:
 
         `data.result` is `{found, start, nodes, edges, truncated}`. A start record that does not exist, or
         is outside the caller's scope, answers `200` with `found: false` (the two cannot be told apart).
-        Nodes are `{entity, id, label, attributes, via, depth}`; edges are `{from, to, relation}` where `from`
-        and `to` are `entity:id`. Which store (SQL or the graph database) answered is not returned.
+        Nodes are `{entity, id, label, attributes, via, depth}`; edges are `{id, from, to, relation, provenance}`
+        where `from` and `to` are `entity:id`. `confidence` is always `null` — a deterministic walk is not a
+        probabilistic claim. `data.result.edges[].id`/`.provenance` were added 2026-12 (Universal Graph
+        Intelligence API) as an additive widening — previously computed internally but not returned;
+        existing callers reading only `from`/`to`/`relation` are unaffected.
         Some entities are only reachable when the token carries a `client_id`; without it they return nothing.
       parameters:
         - $ref: '#/components/parameters/TraceIdHeader'
@@ -262,6 +271,222 @@ paths:
         '422': { $ref: '#/components/responses/ValidationFailed' }
         '429': { $ref: '#/components/responses/RateLimited' }
         '502': { $ref: '#/components/responses/EngineUnavailable' }
+
+  /graph/search:
+    post:
+      tags: [Graph]
+      operationId: graphSearch
+      summary: Search the knowledge graph by free text
+      description: |
+        Added 2026-12 (Universal Graph Intelligence API) alongside `entity.resolve` and
+        `evidence.retrieve` — one contract for 5 capabilities (`graph.search`, `graph.traverse`
+        [= this gateway's existing `/graph/query`], `entity.resolve`, `evidence.retrieve`,
+        `recommend`) shared across K-12, G2G and EB, each implementing it against its own
+        existing engines (see `mapping.md`). Not available to student accounts — search reaches
+        named records.
+
+        `data.result` is `{term, hits, truncated}`. A hit is `{node: {entity, id}, label, relevance,
+        explanation}`. `confidence` (top-level) and `relevance` (per hit) are always `null` — this
+        engine does substring matching, not ranked scoring; no score is invented. `truncated` is
+        `true` only when the result count reached `input.limit` (more may exist).
+
+        **Hosts.** G2G answers the same contract from its own copy of this search engine
+        (`GraphModuleBrowser`, `GET /api/ai/v1/graph/search`, query-string `q`/`labels[]`/`limit` —
+        a different transport and field names, same response shape). EB answers it from
+        `GraphQueryPort::search()` (`POST /api/v1/graph-intelligence/{tenantId}/search`, reachable
+        cross-product via a K-12/G2G service JWT). See each product's own mapping doc.
+      parameters:
+        - $ref: '#/components/parameters/TraceIdHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: '#/components/schemas/RequestEnvelope'
+                - type: object
+                  required: [input]
+                  properties:
+                    input:
+                      $ref: '#/components/schemas/GraphSearchInput'
+      responses:
+        '200':
+          description: Search results
+          headers:
+            X-Trace-Id: { $ref: '#/components/headers/TraceId' }
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ResultResponse'
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/ValidationFailed' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '502': { $ref: '#/components/responses/EngineUnavailable' }
+
+  /entity/resolve:
+    post:
+      tags: [Entity]
+      operationId: entityResolve
+      summary: Resolve a named candidate to a canonical cross-product entity
+      description: |
+        Added 2026-12 (Universal Graph Intelligence API). K-12 has no live local
+        entity-resolution engine (its own `App\Domain\Graph\Enrichment\*` is `@deprecated` dead
+        code) — this gateway is a thin cross-product proxy to Enterprise Brain's real resolver
+        (`EntityResolver`/`ConfidenceScorer`), called server-to-server via a short-lived service
+        JWT (`App\Support\CrossProductJwt`, never a client-supplied credential). `confidence` here
+        is a REAL number (EB's own `ConfidenceScorer` score), unlike `graph.search`/`graph.traverse`
+        above — entity resolution genuinely is a probabilistic claim.
+
+        `data.result` is `{status, matched, candidates}`. `status` is EB's own enum
+        (`matched_existing`, `merged_duplicate`, `ambiguous_match`, `new_entity`) — passed through
+        verbatim, never force-fitted into a smaller set. `matched`/each candidate is
+        `{node: {entity, id}, confidence, explanation, provenance}` — `provenance` is honestly
+        `null` today (EB's candidate source, the Neo4j sync outbox, keeps no original provenance
+        for an already-projected node). If EB cannot be reached, `data.result.status` is
+        `"unavailable"` with an explanation — never a fabricated match.
+
+        **Hosts.** G2G answers the same contract via its own `EbGraphQueryClient`
+        (`POST /api/ai/v1/entities/resolve`). EB answers it directly
+        (`POST /api/v1/graph-intelligence/{tenantId}/entities/resolve`, gated `permission:update`
+        since it persists a resolution decision).
+      parameters:
+        - $ref: '#/components/parameters/TraceIdHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: '#/components/schemas/RequestEnvelope'
+                - type: object
+                  required: [input]
+                  properties:
+                    input:
+                      $ref: '#/components/schemas/EntityResolveInput'
+      responses:
+        '200':
+          description: Entity resolution result
+          headers:
+            X-Trace-Id: { $ref: '#/components/headers/TraceId' }
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ResultResponse'
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/ValidationFailed' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '502': { $ref: '#/components/responses/EngineUnavailable' }
+
+  /evidence/retrieve:
+    post:
+      tags: [Evidence]
+      operationId: evidenceRetrieve
+      summary: Retrieve subject-scoped structured evidence
+      description: |
+        Added 2026-12 (Universal Graph Intelligence API). Subject-scoped structured evidence
+        from `ai_evidence` (native `confidence`/provenance columns) — deliberately NOT the
+        RAG/document-chunk evidence contract behind this product's own `/ask`-style endpoint,
+        which stays exactly where it is and is out of this contract. Not available to student
+        accounts — evidence names real students, staff and their results.
+
+        `data.result` is `{subject, items, count}`. An item is `{id, kind, summary, confidence,
+        verified, is_generated, observed_at, provenance: {source_type, source_table,
+        source_service}, explanation}`. `confidence` is a real number (or `null` when the store
+        has none for that row) — never fabricated.
+
+        **Hosts.** G2G's backing table (`competency_evidence`) has NO native confidence column —
+        its `GET /api/ai/v1/evidence` always returns `confidence: null` and surfaces the real
+        `verification` status in `explanation` instead; a known, documented gap, not papered over.
+        EB answers from `hpbrain_evidence` (also a native `confidence`/`provenance json` column),
+        `POST /api/v1/graph-intelligence/{tenantId}/evidence`.
+      parameters:
+        - $ref: '#/components/parameters/TraceIdHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: '#/components/schemas/RequestEnvelope'
+                - type: object
+                  required: [input]
+                  properties:
+                    input:
+                      $ref: '#/components/schemas/EvidenceRetrieveInput'
+      responses:
+        '200':
+          description: Evidence items
+          headers:
+            X-Trace-Id: { $ref: '#/components/headers/TraceId' }
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ResultResponse'
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/ValidationFailed' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+
+  /graph/reason:
+    post:
+      tags: [Reasoning]
+      operationId: graphReason
+      summary: Run pattern/root-cause/future-risk detectors for one subject
+      description: |
+        The 6th Universal Graph Intelligence API capability. Runs a fixed set of
+        `SignalDetector` implementations LIVE for one subject (a student or this
+        institute) and returns their findings — never persists to `ai_signals`/
+        `ai_cases`, so every finding is `governed: false, persisted: false`: a live
+        read, not a stored recommendation. Not available to student accounts — it
+        reaches named students' own records.
+
+        Tenant/teacher isolation is enforced before any detector runs: a `student`
+        subject outside the caller's assigned classes, or a `sub_institute` subject
+        that is not the caller's own tenant, both come back as
+        `{findings: [], restricted: true, reason: "..."}` rather than a 403 — the
+        caller made a well-formed request, it is just scoped to nothing they may see.
+
+        `data.result` is `{subject, findings, restricted, reason}`. A finding is
+        `{signal_key, domain, score, severity, confidence, headline, narrative,
+        graph_path, evidence, governed, persisted}` — see the `Finding` schema.
+        There is no single top-level `confidence`; each finding carries its own.
+
+        **Hosts.** K-12 only as of this rollout. G2G and EB have no equivalent yet —
+        see `docs/graph-intelligence-mcp-tools.md`'s "A known, documented gap: `graph.reason` is K-12
+        only today" section.
+      parameters:
+        - $ref: '#/components/parameters/TraceIdHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: '#/components/schemas/RequestEnvelope'
+                - type: object
+                  required: [input]
+                  properties:
+                    input:
+                      $ref: '#/components/schemas/GraphReasonInput'
+      responses:
+        '200':
+          description: Findings for this subject, or a restricted result
+          headers:
+            X-Trace-Id: { $ref: '#/components/headers/TraceId' }
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ResultResponse'
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/ValidationFailed' }
+        '429': { $ref: '#/components/responses/RateLimited' }
 
   /signals:
     post:
@@ -794,6 +1019,97 @@ components:
           items: { type: string, maxLength: 80 }
         max_depth: { type: integer, minimum: 1, maximum: 6, default: 2 }
         limit: { type: integer, minimum: 1, maximum: 200, default: 50 }
+
+    GraphSearchInput:
+      type: object
+      additionalProperties: false
+      properties:
+        term: { type: string, maxLength: 200, description: Free-text search term. Omit for a sample of nodes. }
+        labels:
+          type: array
+          maxItems: 20
+          items: { type: string, maxLength: 100 }
+          description: Optional node-label filter. An unknown label is silently dropped, never a 422.
+        limit: { type: integer, minimum: 1, maximum: 100, default: 30 }
+
+    EntityResolveInput:
+      type: object
+      required: [label, candidate]
+      additionalProperties: false
+      properties:
+        label: { type: string, maxLength: 100, description: 'The graph label/entity type to resolve against, e.g. Person, Organization.' }
+        candidate:
+          type: object
+          required: [name]
+          additionalProperties: false
+          properties:
+            name: { type: string, maxLength: 300 }
+            external_id: { type: string, maxLength: 191 }
+            domain_context: { type: string, maxLength: 64 }
+            attributes: { type: object, additionalProperties: true }
+
+    EvidenceRetrieveInput:
+      type: object
+      required: [subject_entity_key, subject_id]
+      additionalProperties: false
+      properties:
+        subject_entity_key: { type: string, maxLength: 100 }
+        subject_id: { type: string, maxLength: 64 }
+        kind: { type: string, maxLength: 100 }
+        limit: { type: integer, minimum: 1, maximum: 200, default: 50 }
+
+    GraphReasonInput:
+      type: object
+      required: [subject]
+      additionalProperties: false
+      properties:
+        subject:
+          type: object
+          required: [entity, id]
+          additionalProperties: false
+          properties:
+            entity: { type: string, enum: [student, sub_institute] }
+            id: { type: string, maxLength: 64 }
+        domain:
+          type: string
+          maxLength: 100
+          description: Restrict to detectors in this domain only. Omitted means every applicable detector.
+
+    Finding:
+      type: object
+      description: |
+        One detector's result, live and unpersisted. The shared shape this and any
+        future product's own `reason`-equivalent capability targets.
+      properties:
+        signal_key: { type: string }
+        domain: { type: string }
+        score: { type: number, nullable: true }
+        severity: { type: string }
+        confidence: { type: number, nullable: true }
+        headline: { type: string }
+        narrative: { type: string }
+        graph_path:
+          type: array
+          nullable: true
+          items: { type: object }
+        evidence:
+          type: array
+          items: { type: object }
+        governed: { type: boolean }
+        persisted: { type: boolean }
+
+    Provenance:
+      type: object
+      required: [source_type]
+      additionalProperties: false
+      description: |
+        How one item's data was derived. `source_type` is always present; the rest are present only
+        when that source type has them (a `table` row has `source_table`, a `service` computation has
+        `source_service`, neither is guessed).
+      properties:
+        source_type: { type: string, enum: [table, service, sql, graph, unknown] }
+        source_table: { type: [string, 'null'] }
+        source_service: { type: [string, 'null'] }
 
     SignalsInput:
       type: object

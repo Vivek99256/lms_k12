@@ -48,6 +48,8 @@ import {
   textbookLimitsSchema,
   storedTreeSchema,
   textbookReviewSchema,
+  textbookVersionSchema,
+  freshOptionsSchema,
   textbookRowSchema,
 } from './textbook-schemas';
 import { z } from 'zod';
@@ -332,6 +334,8 @@ export class ApiError extends Error {
   retryAfter?: number;
   /** Per-key messages from a 422, e.g. textbook chapter key -> reasons. */
   errors?: Record<string, string[]>;
+  /** Machine-readable reason from the server envelope, e.g. confirmation_required. */
+  code?: string;
 
   constructor(message: string, status: number, retryAfter?: number, errors?: Record<string, string[]>) {
     super(message);
@@ -369,7 +373,9 @@ async function requestApi<T>(path: string, options: RequestInit = {}): Promise<T
 
   const json = await response.json().catch(() => ({}));
   if (!response.ok || json.status === 0) {
-    throw new ApiError(json.message || `Request failed with code ${response.status}`, response.status, undefined, readErrorMap(json.errors));
+    const err = new ApiError(json.message || `Request failed with code ${response.status}`, response.status, undefined, readErrorMap(json.errors));
+    if (typeof json.error_code === 'string') err.code = json.error_code;
+    throw err;
   }
   return json as T;
 }
@@ -396,6 +402,9 @@ export type TextbookIntelligenceRun = {
   done?: number;
   generated?: number;
   to_confirm?: number;
+  /** Whole-chapter figures, so a run for chosen concepts is never read as the chapter's result. */
+  chapter_to_confirm?: number;
+  chapter_missing?: number;
   scope?: { chapter_keys?: string[] | null; concept_keys?: string[] | null; force?: boolean };
   failed?: { concept_key: string; concept: string; topic: string; chapter: string; section: string; reason: string }[];
 };
@@ -628,11 +637,19 @@ export const IdmsApi = {
     );
   },
 
-  async retryExtraction(id: number) {
-    return requestApi<{ status: number; message: string; data: PdfExtractionSummary }>(
-      `/documents/${id}/extraction/retry`,
-      { method: 'POST' },
-    );
+  async retryExtraction(id: number, confirmed = false): Promise<{ status: number; message: string; data: PdfExtractionSummary }> {
+    try {
+      return await requestApi<{ status: number; message: string; data: PdfExtractionSummary }>(
+        `/documents/${id}/extraction/retry${confirmed ? '?confirm=1' : ''}`,
+        { method: 'POST' },
+      );
+    } catch (e) {
+      // Review work or stored curriculum exists: ask once, then retry with confirmation. Declining leaves everything as it was.
+      if (!confirmed && e instanceof ApiError && e.code === 'confirmation_required' && typeof window !== 'undefined' && window.confirm(e.message)) {
+        return IdmsApi.retryExtraction(id, true);
+      }
+      throw e;
+    }
   },
 
   /** The Curriculum tab: every curriculum document with its extraction and storage counts. */
@@ -669,6 +686,15 @@ export const IdmsApi = {
   /** Suggest the goals, competencies or outcomes the PDF lacks with the Curriculum Intelligence AI module. Saved as review state only. */
   async generateCurriculumAi(id: number, force = false) {
     return requestApi<{ status: number; success: boolean; message: string; generation: { status: AiStatus; message: string; calls?: number }; data: CurriculumReviewView }>(`/documents/${id}/curriculum/generate-ai`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ force }),
+    });
+  },
+
+  /** Estimate periods for units that print no duration. Saved as review state, marked ai_estimated; needs review. */
+  async estimateCurriculumHoursAi(id: number, force = false) {
+    return requestApi<{ status: number; success: boolean; message: string; generation: { status: string; message: string }; data: CurriculumReviewView }>(`/documents/${id}/curriculum/estimate-hours-ai`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ force }),
@@ -896,6 +922,29 @@ export const IdmsApi = {
   /** Reads topics and concepts again after the structure build failed; the text extraction is kept. */
   async rebuildTextbook(textbookId: number) {
     return requestApi<{ status: number; message?: string }>(`/documents/${textbookId}/textbook/rebuild`, { method: 'POST' });
+  },
+
+  /** Starts a complete new reading of the original PDF as a new version; the earlier version is kept. Needs explicit confirmation. */
+  async freshReextractTextbook(textbookId: number, extractionOnly = false) {
+    return requestApi<{ status: number; message?: string }>(`/documents/${textbookId}/textbook/fresh-reextract`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ confirm: true, extraction_only: extractionOnly }) });
+  },
+
+  /** What a fresh re-extraction would spend (paid AI steps), stated before it starts. */
+  async getFreshOptions(textbookId: number) {
+    const res = await requestApi<{ status: number; data: unknown }>(`/documents/${textbookId}/textbook/fresh-options`);
+    return parseResponse(freshOptionsSchema, res.data, 'the fresh re-extraction options');
+  },
+
+  /** Every reading of a textbook, newest first. */
+  async getTextbookVersions(textbookId: number) {
+    const res = await requestApi<{ status: number; data: unknown }>(`/documents/${textbookId}/textbook/versions`);
+    return parseResponse(z.array(textbookVersionSchema), res.data, 'the textbook versions');
+  },
+
+  /** An earlier version of the review, read only. */
+  async getTextbookVersionReview(textbookId: number, extractionId: number) {
+    const res = await withTimeout(60_000, 'loading the earlier version', (signal) => requestApi<{ status: number; data: unknown }>(`/documents/${textbookId}/textbook/versions/${extractionId}/review`, { signal }));
+    return parseResponse(textbookReviewSchema, res.data, 'the earlier version');
   },
 
   async getTextbookReview(textbookId: number) {

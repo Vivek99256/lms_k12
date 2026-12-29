@@ -11,6 +11,11 @@ import {
 } from '@/app/dashboard/_lib/dashboard-api';
 import { DashboardError, DashboardSkeleton, EmptyState } from '@/app/dashboard/_components/DashboardPrimitives';
 import RequireStaff from '@/app/lms/_shared/RequireStaff';
+import { getCurriculumSession } from '@/app/course-master/data/curriculum';
+import { fetchTimetableLessons } from '@/app/course-master/data/lessonSchedule';
+import { LessonContentPanel } from '@/app/course-master/lesson-plan-doc/schedule/lesson-content-panel';
+import { LessonSlideLinks } from '@/app/course-master/lesson-plan-doc/schedule/lesson-slide-links';
+import { formatLessonDate, lessonForCell, statusLabel, type TimetableLesson } from '@/lib/course-master/lesson-schedule';
 
 type TimetableRow = TeacherTimetableSummary['timetable'][number];
 
@@ -23,6 +28,11 @@ const WEEK_DAYS: Array<{ code: string; label: string }> = [
   { code: 'S', label: 'Saturday' },
 ];
 
+// The local calendar date: toISOString() would give yesterday in the early hours in India.
+function isoDate(date: Date): string {
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+}
+
 function formatTime(value: string): string {
   return value ? value.slice(0, 5) : '';
 }
@@ -31,6 +41,9 @@ export default function TeacherTimetablePage() {
   const [rows, setRows] = useState<TimetableRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [lessons, setLessons] = useState<TimetableLesson[]>([]);
+  const [lessonsFailed, setLessonsFailed] = useState(false);
+  const today = isoDate(new Date());
 
   const load = useCallback(() => {
     setLoading(true);
@@ -40,6 +53,14 @@ export default function TeacherTimetablePage() {
       .then((data) => setRows(data.timetable || []))
       .catch((err: Error) => setError(err.message))
       .finally(() => setLoading(false));
+    // The teacher's own lessons for the coming week, one per slot. A failure here never hides the timetable itself.
+    const lessonSession = getCurriculumSession();
+    if (!lessonSession) return;
+    const now = new Date();
+    setLessonsFailed(false);
+    fetchTimetableLessons(lessonSession, {}, isoDate(now), isoDate(new Date(now.getTime() + 6 * 86400000)))
+      .then(setLessons)
+      .catch(() => setLessonsFailed(true));
   }, []);
 
   useEffect(() => {
@@ -94,6 +115,9 @@ export default function TeacherTimetablePage() {
             </button>
           </header>
 
+          {lessonsFailed ? (
+            <p role="alert" className="text-sm text-rose-700">Your planned lessons could not be loaded. Refresh to try again.</p>
+          ) : null}
           {loading && <DashboardSkeleton />}
           {!loading && error && <DashboardError message={error} onRetry={load} />}
 
@@ -129,6 +153,7 @@ export default function TeacherTimetablePage() {
                         </td>
                         {WEEK_DAYS.map((day) => {
                           const cell = cellFor(period.period_id, day.code);
+                          const lesson = lessonForCell(lessons, day.code, period.period_id);
                           return (
                             <td key={day.code} className="px-4 py-3 align-top">
                               {cell ? (
@@ -137,6 +162,17 @@ export default function TeacherTimetablePage() {
                                   <div className="mt-0.5 text-xs text-slate-500">
                                     {cell.standard_name} - {cell.division_name}
                                   </div>
+                                  {lesson ? (
+                                    <div className="mt-2 min-w-[180px] border-t border-indigo-100 pt-2 text-xs text-slate-700">
+                                      <p className="font-medium text-slate-900">{lesson.concept ?? lesson.topic ?? lesson.chapter}</p>
+                                      {lesson.chapter ? <p>{lesson.chapter}</p> : null}
+                                      <p>
+                                        {lesson.date === today ? 'Today' : formatLessonDate(lesson.date)} · {statusLabel(lesson.status)}
+                                      </p>
+                                      <LessonSlideLinks study={lesson.study} today={lesson.date === today} />
+                                      <LessonContentPanel materials={lesson.materials} />
+                                    </div>
+                                  ) : null}
                                 </div>
                               ) : (
                                 <span className="text-slate-300">-</span>

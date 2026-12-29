@@ -203,6 +203,47 @@ const EXECUTORS: Record<string, Executor> = {
       }),
     ).then((output) => ({ output })),
 
+  /** Whole-school fee position (demand, collected, outstanding). Backed by `fees.position`. */
+  'fees.position': (args, context) =>
+    readViaMcp(context, 'fees.position', given({ academic_year: text(args.academic_year) })).then((output) => ({ output })),
+
+  /** Same cohort sweep as `fees.list_defaulters`, under the registry's own `fees.arrears` key. */
+  'fees.arrears': (args, context) =>
+    readViaMcp(
+      context,
+      'fees.arrears',
+      given({
+        standard_id: count(args.standard_id ?? args.class_id),
+        division_id: count(args.division_id ?? args.section_id),
+        min_amount: typeof args.min_amount === 'number' ? args.min_amount : undefined,
+        limit: count(args.limit),
+      }),
+    ).then((output) => ({ output })),
+
+  /** Pending fee heads for a student or cohort. Backed by `fees.getPending`. */
+  'fees.getPending': (args, context) =>
+    readViaMcp(
+      context,
+      'fees.getPending',
+      given({ student_id: count(args.student_id), standard_id: count(args.standard_id ?? args.class_id) }),
+    ).then((output) => ({ output })),
+
+  /** Past reminders and cooldown windows. Backed by `fees.reminder_history`. */
+  'fees.reminder_history': (args, context) =>
+    readViaMcp(
+      context,
+      'fees.reminder_history',
+      given({ days: count(args.days), student_id: count(args.student_id) }),
+    ).then((output) => ({ output })),
+
+  /** Preview only: `preview_only` is forced true here, so an agent can never send from this tool. */
+  'fees.send_reminders': (args, context) =>
+    readViaMcp(
+      context,
+      'fees.send_reminders',
+      given({ channel: text(args.channel), limit: count(args.limit), preview_only: true }),
+    ).then((output) => ({ output })),
+
   /**
    * Who is attending least, from the marked register itself.
    *

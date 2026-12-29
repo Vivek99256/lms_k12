@@ -10,7 +10,7 @@ import { createDraftImageAdapter, fetchDraftImageAccess } from '@/lib/coursePres
 import { createStoredImageAdapter, loadStoredImageStates, refusingAdapter, unavailableStates, viewerKind, withItemFallbacks } from '@/lib/coursePresentation/storedImages';
 import { actionSentence, pictureItemsOf, stateFor, withEditedImage, withEditedState, type ImageEditStates, type ImageTarget } from '@/lib/study-deck/imageEditing';
 import { CHAPTER_DATA_PREVIEW_TITLE, readDraftRun, readPreviewRequest } from '@/lib/coursePresentation/previewAddress';
-import { startSlideOf } from '@/lib/study-deck/stage';
+import { lessonSlidesOf, startSlideOf } from '@/lib/study-deck/stage';
 import type { BankQuestion } from '@/lib/h5p/question-bank-h5p-map';
 import { learnerKey, loadBank, loadStudyDeck, PILOT_NOTE, type LoadedDeck } from '../data';
 
@@ -40,6 +40,9 @@ export default function StudyDeckPage() {
   const contentId = Number.isFinite(contentParam) && contentParam > 0 ? contentParam : null;
   // ...and `&slide=<n>` opens that slide (the PDF links each activity to its slide this way).
   const slideParam = search?.get('slide') ?? null;
+  // `&lesson=7-10` shows just the slides of one scheduled lesson (the teacher's lesson for today).
+  const lessonParam = search?.get('lesson') ?? null;
+  const [showAll, setShowAll] = useState(false);
   const [state, setState] = useState<State>({ phase: 'loading' });
   const [attempt, setAttempt] = useState(0);
   // Reviewing a draft: which picture is being changed, what was last done, what the server says may be done to each picture, and whether this
@@ -203,7 +206,10 @@ export default function StudyDeckPage() {
         bank={state.bank}
         assetBase={state.loaded.assetBase}
         userKey={learnerKey()}
+        key={showAll ? 'deck' : 'lesson'}
         startSlide={startSlideOf(slideParam, state.loaded.deck)}
+        only={showAll ? null : lessonSlidesOf(lessonParam, state.loaded.deck)}
+        onShowAll={() => setShowAll(true)}
         storage={typeof window !== 'undefined' ? window.localStorage : null}
       />
       {adapter && mayEditImages && target && editedState ? (

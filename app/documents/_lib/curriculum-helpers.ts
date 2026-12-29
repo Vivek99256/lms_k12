@@ -99,6 +99,8 @@ export function hasStoredCurriculum(row: CurriculumRow): boolean {
 /** Failed extraction -> retry the extraction; failed storing -> review and approve again. */
 export function retryKind(row: CurriculumRow): 'extraction' | 'storing' | null {
   if (row.curriculum_status === 'store_failed') return 'storing';
+  // The text was read but the curriculum data could not be built from it; extracting again rebuilds it from the stored PDF.
+  if (row.curriculum_status === 'structure_failed') return 'extraction';
   if (row.stage === 'failed' && row.extraction?.can_retry) return 'extraction';
   return null;
 }
@@ -106,6 +108,11 @@ export function retryKind(row: CurriculumRow): 'extraction' | 'storing' | null {
 /** "–" when the server has no number yet; never a made-up zero. */
 export function countText(value: number | null | undefined): string {
   return value === null || value === undefined ? '–' : String(value);
+}
+
+/** List columns: an empty count reads as a dash too, so a document with nothing extracted yet does not look like a row of zeros. */
+export function listCountText(value: number | null | undefined): string {
+  return value ? String(value) : '–';
 }
 
 export function progressText(row: CurriculumRow): string | null {

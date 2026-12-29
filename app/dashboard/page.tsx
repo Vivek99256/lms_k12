@@ -6,6 +6,8 @@ import { resolveDashboardRole, type DashboardRole } from '@/app/dashboard/_lib/r
 import AdminDashboard from '@/app/dashboard/AdminDashboard';
 import TeacherDashboard from '@/app/dashboard/TeacherDashboard';
 import StudentDashboard from '@/app/dashboard/StudentDashboard';
+import { TodayLessonsPanel } from '@/app/dashboard/_components/TodayLessonsPanel';
+import { TeacherHomeworkPanel } from '@/app/dashboard/_components/TeacherHomeworkPanel';
 import RoleWorkspaceDashboard from '@/app/dashboard/RoleWorkspaceDashboard';
 
 /**
@@ -34,6 +36,11 @@ function PlaceholderAiContext() {
   return null;
 }
 
+// The teacher's role home does not mount TeacherDashboard, so the scheduled-lesson panels are added here.
+function TeacherLessonWork() {
+  return (<><TodayLessonsPanel /><TeacherHomeworkPanel /></>);
+}
+
 export default function Dashboard() {
   const [role, setRole] = useState<DashboardRole | null>(null);
 
@@ -52,7 +59,7 @@ export default function Dashboard() {
   }
 
   // A student's own learning path (the adaptive chapter dashboard) sits under the new home rather than being lost.
-  if (role === 'workspace') return <RoleWorkspaceDashboard renderExtra={(r) => (r === 'student' ? <StudentDashboard /> : null)} />;
+  if (role === 'workspace') return <RoleWorkspaceDashboard renderExtra={(r) => (r === 'student' ? <StudentDashboard /> : r === 'teacher' ? <TeacherLessonWork /> : null)} />;
 
   return (
     <>

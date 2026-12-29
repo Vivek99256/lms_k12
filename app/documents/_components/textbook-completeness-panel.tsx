@@ -14,6 +14,7 @@ const REASON_LABEL: Record<string, string> = {
   ai_unavailable: 'No AI provider is set up',
   ai_refused: 'The AI provider refused the request (HTTP 403); check the key',
   ai_busy: 'The AI provider was busy or refused the request; retry in a moment',
+  ai_budget: 'The paid AI request allowance for the run was used up; press Retry failed sections to continue',
   no_valid_answer: 'The answer did not pass the quality checks',
   source_too_short: 'Too little textbook text to write it reliably',
   needs_source_evidence: 'Needs the textbook source text',
@@ -30,11 +31,14 @@ export function TextbookCompletenessPanel({
   completeness,
   busy,
   disabledReason,
+  unsavedNote,
   onGenerate,
   onConfirm,
   run,
   onRetryFailed,
 }: {
+  /** Shown when there are unsaved edits that these actions save first. */
+  unsavedNote?: string | null;
   /** Progress of the background generation, when one has been started. */
   run?: TextbookIntelligenceRun | null;
   onRetryFailed?: () => void;
@@ -71,6 +75,7 @@ export function TextbookCompletenessPanel({
         </Button>
       </div>
       {disabledReason && <p className="text-[11px] text-slate-500">{disabledReason}</p>}
+      {!disabledReason && unsavedNote && <p className="text-[11px] text-slate-500">{unsavedNote}</p>}
       {run && run.status !== 'none' && <GenerationRun run={run} busy={busy} onRetryFailed={onRetryFailed} />}
       <dl className="grid grid-cols-2 gap-2 text-xs sm:grid-cols-5">
         {[
@@ -166,7 +171,13 @@ function GenerationRun({ run, busy, onRetryFailed }: { run: TextbookIntelligence
           {active ? 'Generating missing sections' : run.status === 'done' ? 'Generation finished' : run.status === 'cancelled' ? 'Generation cancelled' : run.status === 'blocked' ? 'Generation waiting' : run.status === 'failed' ? 'Generation failed' : 'Generation finished with gaps'}
         </span>
         {active && total > 0 && <span className="tabular-nums text-slate-700">{done} of {total} concepts</span>}
-        {!active && (run.generated ?? 0) > 0 && <span className="tabular-nums text-slate-700">{run.generated} suggested items, {run.to_confirm ?? 0} sections to confirm</span>}
+        {!active && (run.generated ?? 0) > 0 && (
+          <span className="tabular-nums text-slate-700">
+            {run.generated} suggested items, {run.to_confirm ?? 0} sections to confirm
+            {run.scope?.concept_keys ? ` in the ${run.scope.concept_keys.length} selected concept(s)` : ''}
+            {run.scope?.concept_keys && run.chapter_to_confirm !== undefined ? `; ${run.chapter_to_confirm} in the whole chapter` : ''}
+          </span>
+        )}
         {!active && failed.length > 0 && onRetryFailed && run.status !== 'blocked' && (
           <Button variant="outline" size="sm" className="ml-auto" disabled={busy} onClick={onRetryFailed}>
             Retry failed sections

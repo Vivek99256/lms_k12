@@ -102,6 +102,8 @@ describe('api_url: where an AI call goes (resolveAiBaseUrl)', () => {
 
   it('local and live resolve independently from the same code', () => {
     assert.deepEqual(load(BOTH, 'localhost', [null]).resolved, [DEV]);
-    assert.deepEqual(load(BOTH, 'erp.example.com', [null]).resolved, [PROD]);
+    // Live: the production ERP host does not serve /api/ai/*, so with no AI host named and no usable session host
+    // resolveAiBaseUrl falls back to the shared dev AI backend instead of the ERP host (named AI host: see above).
+    assert.deepEqual(load(BOTH, 'erp.example.com', [null]).resolved, ['https://dev.triz.co.in']);
   });
 });

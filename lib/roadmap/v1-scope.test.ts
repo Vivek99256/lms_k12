@@ -77,13 +77,11 @@ test('query strings, hashes and trailing slashes do not defeat the filter', () =
 });
 
 test('the dashboard role is found in free-text profile names', () => {
-  assert.equal(resolveDashboardRole('Teacher'), 'teacher');
-  assert.equal(resolveDashboardRole('Class Teacher'), 'teacher');
-  assert.equal(resolveDashboardRole('Senior Teacher'), 'teacher');
-  assert.equal(resolveDashboardRole('HOD'), 'teacher');
-  assert.equal(resolveDashboardRole('Student'), 'student');
-  assert.equal(resolveDashboardRole('Super Admin'), 'admin');
-  assert.equal(resolveDashboardRole('Principal'), 'admin');
+  // Teachers, students and the core admin profiles all open the role workspace now (the server picks the layout).
+  for (const name of ['Teacher', 'Class Teacher', 'Senior Teacher', 'HOD', 'Student', 'Super Admin', 'Principal']) {
+    assert.equal(resolveDashboardRole(name), 'workspace', name);
+  }
+  assert.equal(resolveDashboardRole('College Admin'), 'admin');
   assert.equal(resolveDashboardRole(''), 'admin');
   assert.equal(resolveDashboardRole(undefined), 'admin');
 });
@@ -113,7 +111,8 @@ test('other legacy names that have a page under a new name are mapped to it', ()
 
 test('a link that can only 404 is kept out of the sidebar', () => {
   // Legacy Blade-only screens and AI containers: no Next.js page exists for any of these.
-  for (const link of ['leave.report', 'payroll_type.index', 'ai_agents.fees', 'ai_admin.agents', 'platform_services.workflow', 'my-leave', 'ai_agents', 'student_change_request_type.index', 'lmsCommunication.index']) {
+  // leave.report is mapped to the real /hrit/leave-management/leave-reports page, so it is no longer in this list.
+  for (const link of ['payroll_type.index', 'ai_agents.fees', 'ai_admin.agents', 'platform_services.workflow', 'my-leave', 'ai_agents', 'student_change_request_type.index', 'lmsCommunication.index']) {
     assert.equal(isVisibleMenuLink(link), false, link);
   }
 });

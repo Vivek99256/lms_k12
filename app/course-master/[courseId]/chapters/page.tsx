@@ -6501,7 +6501,9 @@ export default function ChapterListPage() {
                         {selectedContentItem.type}
                       </Badge>
                       <Badge className="rounded-full bg-[#eef2ff] px-3 py-1 text-xs font-medium text-[#3157ff] hover:bg-[#eef2ff]">
-                        {isGeneratedContent(selectedContentItem.source) ? (
+                        {selectedContentItem.source === 'Stored data' ? (
+                          <Database size={12} className="mr-1.5" />
+                        ) : isGeneratedContent(selectedContentItem.source) ? (
                           <Sparkles size={12} className="mr-1.5" />
                         ) : (
                           <Upload size={12} className="mr-1.5" />

@@ -10,6 +10,7 @@
  */
 import { useEffect, useState } from 'react';
 import { API_BASE_URL } from '@/app/components/utils/api_url';
+import { buildSessionContext, createAuthHeaders } from '@/lib/erp-client';
 
 /**
  * Optional local-development override for the ERP host — same escape hatch
@@ -144,6 +145,25 @@ export type UnitChapter = {
   concept_count: number;
   /** Periods the syllabus plans for this chapter. */
   periods: number | null;
+  /**
+   * Where the row comes from: a name the curriculum PDF itself prints, a textbook chapter a person linked to the unit, or
+   * both when they are the same chapter. Absent on curricula read from the older lms_units tables.
+   */
+  source?: 'curriculum' | 'textbook' | 'curriculum_and_textbook';
+  declared_number?: string | null;
+  declared_page?: number | null;
+  /** Set for a linked textbook chapter: its share of the unit (the unit's own periods and hours are never repeated). */
+  link?: ChapterLinkMeta | null;
+};
+
+export type ChapterLinkMeta = {
+  share_percent: number;
+  allocated_periods: number | null;
+  allocated_hours: number | null;
+  evidence_type: string | null;
+  evidence_note: string | null;
+  evidence_page: number | null;
+  theme_record_key: string;
 };
 
 export type UnitData = {
@@ -155,7 +175,102 @@ export type UnitData = {
   chapter_id: number;
   /** The unit's chapters, each with its concepts. */
   chapters?: UnitChapter[];
+  /** Stored-curriculum units only. */
+  theme_kind?: 'theory' | 'practical';
+  academic_year?: string;
+  theme_record_key?: string | null;
+  theme_record_keys?: string[];
+  required_periods?: number | null;
+  instructional_hours?: number | null;
+  learning_outcome_count?: number;
+  /** The unit's content exactly as the curriculum PDF prints it (stored units only). */
+  syllabus_text?: string[];
+  /** Practical units: numbered experiments and activities by section, as printed. */
+  practical_sections?: Array<{
+    name: string;
+    experiments: Array<{ number: number | null; text: string }>;
+    activities: Array<{ number: number | null; text: string }>;
+  }>;
+  learning_outcomes?: Array<{ code: string | null; description: string }>;
 };
+
+export type ChapterMappingSuggestion = {
+  chapter_id: number;
+  chapter_name: string;
+  theme_record_key: string;
+  academic_year: string;
+  unit_number: number;
+  unit_name: string;
+  score: number;
+  confidence: 'high' | 'medium' | 'low';
+  ambiguous: boolean;
+  shared_terms: string[];
+  also_matches: Array<{ theme_record_key: string; unit_number: number; unit_name: string; score: number }>;
+  /** Estimate of how much of the unit's outcomes this chapter covers; null when the unit lists too few outcomes to tell. */
+  share_estimate?: ChapterShareEstimate | null;
+};
+
+export type ChapterShareEstimate = {
+  percent: number;
+  possible_percent: number;
+  covered: string[];
+  partial: string[];
+  uncovered: string[];
+  total: number;
+  needs_review: boolean;
+  unit_hours: number | null;
+  unit_periods: number | null;
+  hours: number | null;
+  periods: number | null;
+};
+
+export type ChapterMappingSnapshot = {
+  available: boolean;
+  can_manage: boolean;
+  units: Array<{
+    unit_number: number;
+    name: string;
+    academic_year: string;
+    theme_record_keys: string[];
+    themes: Array<{ theme_record_key: string; name: string }>;
+  }>;
+  chapters: Array<{ id: number; name: string; mapped: boolean }>;
+  suggestions: ChapterMappingSuggestion[];
+};
+
+async function mappingRequest<T>(path: string, init: RequestInit = {}): Promise<T> {
+  const session = buildSessionContext();
+  const response = await fetch(`${session.baseUrl || ''}/api/v1${path}`, {
+    ...init,
+    headers: { ...createAuthHeaders(session), ...(init.headers || {}) },
+  });
+  const json = (await response.json().catch(() => ({}))) as { status?: number; message?: string; data?: T };
+  if (!response.ok || json.status === 0) {
+    throw new Error(json.message || 'The chapter mapping request failed.');
+  }
+  return json.data as T;
+}
+
+/** Suggestions and approved mappings between the school's stored textbook chapters and the curriculum units. Read only. */
+export function fetchChapterMapping(standardId: string, subjectId: string, syear?: string): Promise<ChapterMappingSnapshot> {
+  const q = new URLSearchParams({ standard_id: standardId, subject_id: subjectId, ...(syear && /^\d{4}$/.test(syear) ? { syear } : {}) });
+  return mappingRequest<ChapterMappingSnapshot>(`/curriculum/chapter-mapping?${q.toString()}`);
+}
+
+/** Approve, reject or unlink one (unit, textbook chapter) pair. Stores a reference only; no chapter, topic or concept is copied. */
+export function saveChapterMapping(body: {
+  standard_id: number;
+  subject_id: number;
+  theme_record_key: string;
+  academic_year?: string;
+  chapter_id: number;
+  decision: 'approved' | 'rejected' | 'unlinked';
+  evidence_type?: 'content_match' | 'manual';
+  /** Share of the unit's hours this chapter carries (0-100). Required by the server when a chapter covers only part of a unit. */
+  share_percent?: number;
+}): Promise<{ theme_record_key: string; chapter_id: number; decision: string }> {
+  return mappingRequest(`/curriculum/chapter-mapping`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+}
 
 export type OutcomeNode = {
   id: number;

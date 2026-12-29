@@ -7,6 +7,7 @@ import {
   type GenerateData,
   type GenerateInput,
   type GraphQueryInput,
+  type GraphReasonInput,
   type Job,
   type JobStatus,
   type ModelsData,
@@ -42,6 +43,9 @@ export interface GenerateCall extends CallBase {
 }
 export interface GraphQueryCall extends CallBase {
   input: GraphQueryInput;
+}
+export interface GraphReasonCall extends CallBase {
+  input: GraphReasonInput;
 }
 export interface SignalsCall extends CallBase {
   input: SignalsInput;
@@ -86,6 +90,7 @@ const DEFAULT_TASK = {
   recommend: 'next_best_action',
   generate: 'generate_text',
   graphQuery: 'graph_query',
+  reason: 'graph_reason',
   signals: 'read_signals',
   workflows: 'start_workflow',
 } as const;
@@ -96,11 +101,17 @@ const IDEMPOTENCY_KEY = /^[A-Za-z0-9._:-]{8,128}$/;
 /**
  * The `operationId` each method serves. The coverage test compares this with the
  * OpenAPI file, so a new operation without a method fails the build.
+ *
+ * `graphSearch`/`entityResolve`/`evidenceRetrieve` are a pre-existing, documented gap
+ * (added to the spec by an earlier Phase 5 rollout with no corresponding client method)
+ * — not introduced or fixed by this file. `graphReason` is added in sync with both
+ * `reason()` below and the matching PHP-side `IntelligenceClient::reason()`.
  */
 export const OPERATION_METHODS = {
   recommend: 'recommend',
   generate: 'generate',
   graphQuery: 'graphQuery',
+  graphReason: 'reason',
   signals: 'signals',
   startWorkflow: 'startWorkflow',
   getJob: 'getJob',
@@ -151,6 +162,15 @@ export class IntelligenceClient {
 
   graphQuery(call: GraphQueryCall): Promise<GatewayResult<EngineData>> {
     return this.enveloped<EngineData>('/graph/query', DEFAULT_TASK.graphQuery, call);
+  }
+
+  /**
+   * graph.reason — pattern/root-cause/future-risk detectors run live for one subject
+   * (a student or this institute). No single top-level `confidence`; each finding in
+   * `data.result.findings` carries its own. Never persisted or governed.
+   */
+  reason(call: GraphReasonCall): Promise<GatewayResult<EngineData>> {
+    return this.enveloped<EngineData>('/graph/reason', DEFAULT_TASK.reason, call);
   }
 
   signals(call: SignalsCall): Promise<GatewayResult<EngineData>> {

@@ -175,9 +175,9 @@ describe('the agent browser session (lib/agents/client.ts)', () => {
     assert.equal(client.readAgentBrowserSession().academicYear, '2027');
   });
 
-  it('puts the configured ERP host ahead of the login host (the opposite of resolveAiBaseUrl)', () => {
+  it('resolves the login host through resolveAiBaseUrl, so a usable login host wins over the configured ERP host', () => {
     restoreEnv = installBrowser({ local: { userData: json({ token: 't', host_name: 'https://login.example.test/' }) } });
-    assert.equal(client.readAgentBrowserSession().baseUrl, ERP);
+    assert.equal(client.readAgentBrowserSession().baseUrl, 'https://login.example.test');
   });
 
   it('returns an empty session on the server', () => {
