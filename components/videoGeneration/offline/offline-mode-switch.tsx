@@ -1,12 +1,11 @@
 'use client';
 
 import { useEffect, useState, type ReactNode } from 'react';
-import { Clapperboard, Database, ListVideo, Sparkles } from 'lucide-react';
+import { Database, ListVideo, Sparkles } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { fetchOfflineStatus, type OfflineStatus } from '@/lib/videoGeneration/offline/api';
 import { PlanPreview } from './plan-preview';
 import { SourceDataTab } from './source-data-tab';
-import { SceneBuilder } from './studio/scene-builder';
 
 interface OfflineModeSwitchProps {
   chapterId: string;
@@ -17,12 +16,12 @@ interface OfflineModeSwitchProps {
 
 /**
  * Adds the offline views beside the AI video screen, only when the server says offline mode is on for this user. With it off this renders the
- * AI screen alone. The AI screen, and the scene builder once opened, stay mounted while hidden, so switching views loses nothing.
+ * AI screen alone. The AI screen stays mounted while hidden, so switching views loses nothing.
+ * The scene builder is not offered here: its review steps were too long for teachers.
  */
 export function OfflineModeSwitch({ chapterId, canCreate, children }: OfflineModeSwitchProps) {
   const [status, setStatus] = useState<OfflineStatus | null>(null);
-  const [view, setView] = useState<'ai' | 'source' | 'plan' | 'builder'>('ai');
-  const [builderFor, setBuilderFor] = useState<string | null>(null);
+  const [view, setView] = useState<'ai' | 'source' | 'plan'>('ai');
   const enabled = status?.enabled === true;
 
   useEffect(() => {
@@ -51,16 +50,10 @@ export function OfflineModeSwitch({ chapterId, canCreate, children }: OfflineMod
             </Button>
           ) : null}
           {status.can.viewPlans ? (
-            <>
-              <Button type="button" variant={view === 'plan' ? 'default' : 'outline'} aria-pressed={view === 'plan'} onClick={() => setView('plan')}>
-                <ListVideo aria-hidden />
-                Plan preview (offline)
-              </Button>
-              <Button type="button" variant={view === 'builder' ? 'default' : 'outline'} aria-pressed={view === 'builder'} onClick={() => { setBuilderFor(chapterId); setView('builder'); }}>
-                <Clapperboard aria-hidden />
-                Scene builder (offline)
-              </Button>
-            </>
+            <Button type="button" variant={view === 'plan' ? 'default' : 'outline'} aria-pressed={view === 'plan'} onClick={() => setView('plan')}>
+              <ListVideo aria-hidden />
+              Offline video
+            </Button>
           ) : null}
         </div>
       ) : null}
@@ -70,11 +63,6 @@ export function OfflineModeSwitch({ chapterId, canCreate, children }: OfflineMod
       {showOffline && view === 'source' ? <SourceDataTab chapterId={chapterId} canCreate={canCreate && status?.can.create === true} /> : null}
       {/* The key drops one chapter's choices and confirmations when another chapter is opened. */}
       {showOffline && view === 'plan' ? <PlanPreview key={chapterId} chapterId={chapterId} canCreate={status?.can.create === true} /> : null}
-      {enabled && builderFor === chapterId ? (
-        <div hidden={view !== 'builder'}>
-          <SceneBuilder key={chapterId} chapterId={chapterId} can={status.can} installed={status.draftsInstalled} />
-        </div>
-      ) : null}
     </>
   );
 }

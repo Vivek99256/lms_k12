@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState, type FormEvent } from 'react';
-import { Download, RefreshCw } from 'lucide-react';
+import { Download, FileText, RefreshCw } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { fetchOfflinePlan } from '@/lib/videoGeneration/offline/api';
@@ -30,6 +30,7 @@ export function PlanPreview({ chapterId, canCreate = false }: { chapterId: strin
   const [error, setError] = useState<string | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
+  const [showScript, setShowScript] = useState(false);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -77,11 +78,18 @@ export function PlanPreview({ chapterId, canCreate = false }: { chapterId: strin
 
   return (
     <div className="space-y-4" data-testid="offline-plan-preview">
-      <p className="text-sm text-muted-foreground">
-        A draft made by fixed rules from what is stored for this chapter. No AI is used. The plan is not saved.
-      </p>
-
       <SampleVideoPanel chapterId={chapterId} canCreate={canCreate} confirmed={request.confirmed} />
+
+      <Button type="button" variant="outline" aria-expanded={showScript} onClick={() => setShowScript((shown) => !shown)}>
+        <FileText aria-hidden />
+        {showScript ? 'Hide script' : 'Show script'}
+      </Button>
+
+      {/* Hidden rather than removed, so that what was chosen and loaded stays. */}
+      <div className={showScript ? 'space-y-4' : 'hidden'}>
+      <p className="text-sm text-muted-foreground">
+        The script of the whole chapter, made by fixed rules from what is stored. No AI is used. It is not saved.
+      </p>
 
       <form onSubmit={submit} className="flex flex-wrap items-end gap-3" noValidate>
         <label className="flex flex-col gap-1 text-xs font-medium text-muted-foreground">
@@ -142,6 +150,7 @@ export function PlanPreview({ chapterId, canCreate = false }: { chapterId: strin
           <PlanScenes plan={plan} />
         </>
       ) : null}
+      </div>
     </div>
   );
 }

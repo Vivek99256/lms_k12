@@ -30,7 +30,7 @@ export function ReviewPanel({ detail, can, busy, dirty, onAct }: ReviewPanelProp
   const open = openWarnings(validation).length;
 
   return (
-    <Panel title="Review and approval" description="Approval records a decision. It does not render or publish anything.">
+    <Panel title="Review and approval" description="Approval records a decision. It publishes nothing; an approved draft can then be made into a video.">
       <div className="space-y-3">
         {canSubmit || canApprove || canReturn ? (
           <Field id="review-comment" label="Comment">

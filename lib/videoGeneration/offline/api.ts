@@ -77,6 +77,13 @@ export async function request(path: string, failure: string, body?: object, sign
   return read(await send(`${BASE()}/${path}`, init), failure);
 }
 
+/** A file made from a JSON POST under the offline routes. A refusal carries the server's own sentence. */
+export async function offlinePostBlob(path: string, failure: string, body: object): Promise<Blob> {
+  const res = await send(`${BASE()}/${path}`, { method: 'POST', headers: { ...authorisation(), 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  if (!res.ok) await read(res, failure);
+  return res.blob();
+}
+
 /** A private file under the offline routes, fetched with the session token. */
 export async function offlineBlob(path: string, failure: string, signal?: AbortSignal): Promise<Blob> {
   const res = await send(`${BASE()}/${path}`, { headers: authorisation(), signal, cache: 'no-store' });

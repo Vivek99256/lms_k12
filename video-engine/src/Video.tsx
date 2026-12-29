@@ -8,6 +8,8 @@ import {SceneProvider} from './components/scene';
 import {Shell} from './components/shell';
 import {TEMPLATES} from './templates/registry';
 import {OFFLINE_TEMPLATES} from './templates/offline-registry';
+import {Stage} from './lesson/kit';
+import {Aside} from './lesson/layouts';
 import {C, CAPTION_Y, FONT_SANS} from './lib/theme';
 import {prog} from './lib/anim';
 import {Scene3D} from './cinematic3d/Scene3D.tsx';
@@ -53,6 +55,19 @@ export const ChapterVideo: React.FC<{manifest: Manifest}> = ({manifest}) => {
                 <V2ManifestProvider value={{visualSpeed: manifest.visualSpeed ?? 1, captionStyle: manifest.captionStyle, captions: manifest.captions}}>
                   <Template />
                 </V2ManifestProvider>
+              </SceneProvider>
+            ) : scene.template.startsWith('les_') ? (
+              // A lesson layout draws on its own stage: no chapter ribbon, scene counter or callout.
+              <SceneProvider scene={scene} fps={manifest.fps} meta={manifest.meta}>
+                <Stage theme={manifest.theme ?? 'light'} heading={scene.title} captioned={Boolean(scene.params._captioned)} progress={(from + scene.durationInFrames) / manifest.scenes.reduce((n, s) => n + s.durationInFrames, 0)}>
+                  {Array.isArray(scene.params.aside) ? (
+                    // Pictures a teacher added to this scene: the layout draws smaller and leaves them the right side.
+                    <>
+                      <AbsoluteFill style={{transform: 'scale(0.78)', transformOrigin: '0 58%'}}><Template /></AbsoluteFill>
+                      <Aside pictures={scene.params.aside} />
+                    </>
+                  ) : <Template />}
+                </Stage>
               </SceneProvider>
             ) : scene.scene3d ? <Scene3D data={scene.scene3d} durationInFrames={scene.durationInFrames} /> : (
               <SceneProvider scene={scene} fps={manifest.fps} meta={manifest.meta}>

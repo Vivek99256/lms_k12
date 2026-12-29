@@ -13,6 +13,7 @@ import { cn } from '@/lib/utils';
 import { ConfirmDialog, type Confirmation } from './confirm-dialog';
 import { CoveragePanel } from './coverage-panel';
 import { humanKind } from './fields';
+import { DraftVideoPanel } from './draft-video';
 import { HistoryPanel } from './history-panel';
 import { IssueList } from './issue-list';
 import { ReviewPanel } from './review-panel';
@@ -206,6 +207,8 @@ export function DraftEditor({ chapterId, initial, options, can, onClose, onOpenC
         </>
       ) : null}
       <ReviewPanel key={`${saved.draft.revision}-${saved.draft.status}`} detail={saved} can={can} busy={busy} dirty={dirty} onAct={act} />
+      <DraftVideoPanel chapterId={chapterId} draftId={saved.draft.id} canCreate={can.create}
+        ready={saved.draft.status === 'approved' && !dirty && !saved.draft.archived} />
       <ConfirmDialog request={confirmation} onClose={() => setConfirmation(null)} />
     </div>
   );
