@@ -185,7 +185,7 @@ async function fetchReportProxyJson<T extends ReportApiPayload>(
     headers: init?.headers ?? buildReportProxyHeaders(session),
     body: init?.body,
     cache: 'no-store',
-    credentials: 'include',
+    credentials: 'same-origin',
   });
   const contentType = response.headers.get('content-type') || '';
   const text = await response.text();
@@ -212,7 +212,7 @@ export async function fetchReportProxyText(
       Accept: 'text/html,application/xhtml+xml',
     },
     cache: 'no-store',
-    credentials: 'include',
+    credentials: 'same-origin',
   });
   const text = await response.text();
 

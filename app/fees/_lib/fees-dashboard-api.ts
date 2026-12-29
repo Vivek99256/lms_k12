@@ -130,7 +130,7 @@ export async function fetchFeesDashboardSummary(
     signal,
     headers: buildDashboardProxyHeaders(session),
     cache: 'no-store',
-    credentials: 'include',
+    credentials: 'same-origin',
     body: JSON.stringify({
       type: 'JSON',
       sub_institute_id: request.sub_institute_id,

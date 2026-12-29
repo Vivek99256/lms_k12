@@ -20,6 +20,7 @@ import {
   getApiBaseUrl,
   getFeesSession,
   joinUrl,
+  readApiStatus,
   readFirstString,
   readString,
   type ApiStatusPayload,
@@ -104,6 +105,12 @@ export default function NachS4ExcelImportPage() {
         method: 'POST',
         body: form,
       });
+
+      // The server answers 200 even when nothing was imported, so the status field decides.
+      if (readApiStatus(payload) !== 1) {
+        setMessage({ type: 'error', text: stripHtml(payload.message || '') || "Couldn't import S4 file. Try again." });
+        return;
+      }
 
       const responseMessage = payload.message || 'S4 file imported successfully.';
       setMessage({ type: 'success', text: stripHtml(responseMessage) || 'S4 file imported successfully.' });

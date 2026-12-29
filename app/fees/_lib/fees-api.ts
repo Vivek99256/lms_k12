@@ -240,7 +240,8 @@ export async function fetchLaravelJson<T>(session: FeesSession, url: string, ini
   const response = await fetch(url, {
     ...init,
     headers,
-    credentials: init?.credentials ?? 'include',
+    // The ERP authenticates with the bearer token. 'include' on a cross-origin call is blocked by its CORS headers.
+    credentials: init?.credentials ?? 'same-origin',
   });
   const contentType = response.headers.get('content-type') || '';
   const text = await response.text();
