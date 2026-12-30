@@ -399,13 +399,17 @@ export function PipelineOutputsPanel({ module, title }: { module: PipelineModule
     const s = readModuleWorkspaceSession();
     const ctx = { token: s.token ?? undefined, instituteId: s.instituteId ?? undefined, academicYear: s.academicYear ?? undefined, baseUrl: s.baseUrl ?? undefined };
     const am = AGENT_MODULE[module];
+    // Exam & Assessment can accumulate hundreds of completed chapters; keep history reads lighter and skip the redundant state fetch.
+    const isHeavy = module === 'exam_assessment';
+    const outputsLimit = isHeavy ? 3 : 8;
+    const runsLimit = isHeavy ? 50 : 300;
     const [o, reg, rn, st] = await Promise.allSettled([
-      getPipelineOutputs(module, ctx, 8),
+      getPipelineOutputs(module, ctx, outputsLimit),
       fetchAgents({ module: am }),
-      fetchRuns({ module: am, limit: 300 }),
-      getPipelineState(module, ctx),
+      fetchRuns({ module: am, limit: runsLimit }),
+      isHeavy ? Promise.resolve(null) : getPipelineState(module, ctx),
     ]);
-    if (st.status === 'fulfilled') setAutomation(st.value.automation ?? null);
+    if (st.status === 'fulfilled' && st.value) setAutomation(st.value.automation ?? null);
     if (o.status === 'fulfilled') {
       setData(o.value);
       setError(null);
@@ -448,7 +452,19 @@ export function PipelineOutputsPanel({ module, title }: { module: PipelineModule
 
       {(module === 'admission' || module === 'transport' || module === 'inventory') && <PipelineActionsPanel module={module} label={LABEL[module]} />}
 
-      {error && <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-800">{error}</p>}
+      {error && (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-800">
+          <span>{error}</span>
+          <button
+            type="button"
+            onClick={() => void load()}
+            disabled={loading}
+            className="inline-flex items-center gap-1 rounded-md border border-red-200 bg-white px-2.5 py-1 text-xs font-semibold text-red-700 hover:bg-red-50 disabled:opacity-60"
+          >
+            <RefreshCw className={`h-3 w-3 ${loading ? 'animate-spin' : ''}`} /> Retry
+          </button>
+        </div>
+      )}
       {loading && !data && <p className="flex items-center gap-2 text-sm text-slate-500"><Loader2 className="h-4 w-4 animate-spin" /> Loading…</p>}
 
       {data && !output && !error && (

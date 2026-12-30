@@ -48,6 +48,8 @@ export interface TemplateSummary {
   status: TemplateStatus;
   version: number;
   updatedAt: string;
+  /** A ready-made platform sample (read-only; customize saves a copy). */
+  isSample: boolean;
 }
 
 export interface TemplateDetail extends TemplateSummary {
@@ -200,6 +202,7 @@ function mapSummary(entry: unknown): TemplateSummary {
     status: (readString(row.status) || 'draft') as TemplateStatus,
     version: readNumberId(row.version),
     updatedAt: readString(row.updated_at),
+    isSample: row.is_sample === true || row.is_sample === 1 || row.is_sample === '1',
   };
 }
 
@@ -318,10 +321,48 @@ export async function restoreVersion(
 // Merge fields
 // ---------------------------------------------------------------------------
 
+/** What the records you fill a template for are called in this product. */
+export const RECORD_LABEL = 'student';
+
+/**
+ * Product-neutral tokens the built-in sample designs use. Each resolves to this
+ * product's own field, so one sample works in every product.
+ */
+const TOKEN_ALIASES: Record<string, string> = {
+  recipient_name: 'student_name',
+  full_name: 'student_name',
+  id_number: 'admission_no',
+  phone: 'student_mobile',
+  date: 'document_date',
+  email: 'student_email',
+  organisation_name: 'school_name',
+  organisation_address: 'school_address',
+  organisation_phone: 'school_mobile',
+  organisation_email: 'school_email',
+  organisation_logo: 'school_logo',
+  designation: 'class_division',
+  photo: 'student_photo',
+};
+
+const COMMON_GROUP: MergeFieldGroup = {
+  key: 'common',
+  label: 'Common',
+  fields: [
+    { token: 'recipient_name', label: 'Recipient name' },
+    { token: 'id_number', label: 'ID number' },
+    { token: 'phone', label: 'Phone' },
+    { token: 'date', label: 'Date' },
+    { token: 'designation', label: 'Designation / class' },
+    { token: 'photo', label: 'Photo (image)' },
+    { token: 'organisation_name', label: 'Organisation name' },
+    { token: 'organisation_logo', label: 'Organisation logo (image)' },
+  ],
+};
+
 export async function fetchMergeFields(signal?: AbortSignal): Promise<MergeFieldGroup[]> {
   const data = await get('/merge-fields', signal);
 
-  return toArray(data.groups).map((entry) => {
+  const groups = toArray(data.groups).map((entry) => {
     const group = toRecord(entry);
     return {
       key: readString(group.key),
@@ -332,6 +373,8 @@ export async function fetchMergeFields(signal?: AbortSignal): Promise<MergeField
       }),
     };
   });
+
+  return [COMMON_GROUP, ...groups];
 }
 
 /** Resolved {{token}} → value map. Pass a student to fill the student/guardian groups. */
@@ -344,10 +387,13 @@ export async function fetchMergeData(
     reference_no: options.referenceNo ?? '',
   });
 
-  const values = toRecord(data.values);
-  return Object.fromEntries(
-    Object.entries(values).map(([token, value]) => [token, readString(value)])
+  const values = Object.fromEntries(
+    Object.entries(toRecord(data.values)).map(([token, value]) => [token, readString(value)])
   );
+  for (const [alias, target] of Object.entries(TOKEN_ALIASES)) {
+    if (!(alias in values)) values[alias] = values[target] ?? '';
+  }
+  return values;
 }
 
 export async function searchPreviewStudents(
@@ -367,4 +413,22 @@ export async function searchPreviewStudents(
       division: readString(row.division_name),
     };
   });
+}
+
+// ---------------------------------------------------------------------------
+// Edit with AI
+//
+// G2G answers this through its AI API (`/api/ai/design-templates/ai-edit`). K-12's
+// governed generation path (policy, ai_templates, audit rows) has not been wired to
+// it yet, so the shared UI hides the AI controls here instead of offering a button
+// that can only fail.
+// ---------------------------------------------------------------------------
+
+export const AI_EDIT_AVAILABLE = false;
+
+export async function aiEditTemplate(
+  _instruction: string,
+  _content: string
+): Promise<{ content: string; summary: string }> {
+  throw new Error('Edit with AI is not available in this product yet.');
 }

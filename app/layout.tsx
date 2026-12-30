@@ -3,6 +3,7 @@ import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
 import ConditionalApp from "./components/ConditionalApp";
 import { AuthProvider } from "@/contexts/AuthContext";
+import { AutoFieldAssist } from "@/components/ai/AutoFieldAssist";
 
 export const dynamic = 'force-dynamic';
 
@@ -44,6 +45,7 @@ export default function RootLayout({
       <body className="app-shell-background min-h-full flex flex-col" suppressHydrationWarning>
         <AuthProvider>
           <ConditionalApp>{children}</ConditionalApp>
+          <AutoFieldAssist />
         </AuthProvider>
       </body>
     </html>

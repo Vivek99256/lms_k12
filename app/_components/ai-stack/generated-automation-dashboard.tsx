@@ -9,7 +9,8 @@
 import { useCallback, useEffect, useState } from 'react';
 import { CheckCircle2, Loader2, ShieldCheck } from 'lucide-react';
 
-import { approveGeneratedDraft, getModuleAutomationLatest, type ModuleAutomationLatest } from '@/lib/intelligence/client';
+import { approveGeneratedDraft, getModuleAutomationLatest, setModuleAutomationSchedule, type ModuleAutomationLatest } from '@/lib/intelligence/client';
+import { ScheduleSelect } from '@/app/ai/autonomous-dev/_components/AutomationSchedule';
 import { readModuleWorkspaceSession } from '@/lib/module-ai/module-ai-stack';
 
 import { formatWhen } from './ai-stack-chrome';
@@ -56,6 +57,28 @@ export function GeneratedAutomationDashboard({ module, refreshToken = 0, onChang
 
   useEffect(() => { void load(); }, [load, refreshToken]);
 
+  // A scheduled automation runs without this screen, so the screen looks again by itself.
+  const every = data?.schedule?.every_minutes ?? 0;
+  useEffect(() => {
+    if (!every) return;
+    const timer = window.setInterval(() => void load(), 60_000);
+    return () => window.clearInterval(timer);
+  }, [every, load]);
+
+  const [saving, setSaving] = useState(false);
+  async function reschedule(id: string, minutes: number | null) {
+    setSaving(true);
+    setError('');
+    try {
+      await setModuleAutomationSchedule(readModuleWorkspaceSession(), id, minutes);
+      await load();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not save the schedule.');
+    } finally {
+      setSaving(false);
+    }
+  }
+
   async function approve(fingerprint: string, runReference: string) {
     setApproving(true);
     setError('');
@@ -84,10 +107,38 @@ export function GeneratedAutomationDashboard({ module, refreshToken = 0, onChang
 
       <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
         <Tile title="Last run" value={run ? label(run.status) : 'Not run yet'} hint={run ? formatWhen(run.at) : 'Press Run automation to start.'} />
-        <Tile title="Records matching" value={run ? `${matched}` : '—'} hint={run && total > 0 ? `of ${total} record(s) read for this institute` : undefined} />
+        {data.monitor
+          ? <Tile title="Jobs needing attention" value={`${data.monitor.filter((j) => j.state !== 'ok').length}`} hint={`of ${data.monitor.length} watched, right now`} />
+          : <Tile title="Records matching" value={run ? `${matched}` : '—'} hint={run && total > 0 ? `of ${total} record(s) read for this institute` : undefined} />}
         <Tile title="Runs logged" value={`${data.run_log.length}`} />
-        <Tile title="Changes data" value={data.automation?.changes_data ? 'Yes, after approval' : 'No, report only'} />
+        {data.monitor
+          ? <Tile title="Can run a command" value={data.automation?.agents.some((a) => a.role === 'safe_retry') ? 'Yes, after approval' : 'No, report only'} />
+          : <Tile title="Changes data" value={data.automation?.changes_data ? 'Yes, after approval' : 'No, report only'} />}
       </div>
+
+      {data.automation?.proposal && (
+        <div className="space-y-1 rounded-xl border border-slate-200 bg-white p-3 text-xs">
+          <ScheduleSelect value={data.schedule?.every_minutes ?? null} disabled={saving} onChange={(m) => void reschedule(String(data.automation?.proposal), m)} />
+          {data.schedule && (
+            <p className="text-slate-500">
+              Next run {formatWhen(data.schedule.next_run_at)}
+              {data.schedule.last_run_at ? ` · last scheduled run ${formatWhen(data.schedule.last_run_at)}${data.schedule.last_status ? ` (${label(data.schedule.last_status)})` : ''}` : ' · not run by the schedule yet'}
+            </p>
+          )}
+          {data.schedule?.last_note && <p className="text-amber-800">{data.schedule.last_note}</p>}
+        </div>
+      )}
+
+      {data.monitor && (
+        <ul className="space-y-1.5" aria-label="Watched jobs">
+          {data.monitor.map((j) => (
+            <li key={j.key} className="flex flex-wrap items-start gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs">
+              <span className="min-w-0 flex-1"><b className="text-slate-900">{j.label}</b><span className="block text-slate-600">{j.detail}</span></span>
+              <span className={pill(j.state === 'ok' ? 'completed' : j.state === 'stale' || j.state === 'failing' ? 'failed' : 'awaiting_approval')}>{j.state}</span>
+            </li>
+          ))}
+        </ul>
+      )}
 
       {data.automation && data.automation.jobs.length > 1 && (
         <div className="space-y-2 rounded-xl border border-slate-200 bg-white p-3 text-xs" aria-label="Requirements this automation serves">

@@ -23,6 +23,8 @@ import { readModuleWorkspaceSession } from '@/lib/module-ai/module-ai-stack';
 
 import { SectionCard } from '../../_components/console-ui';
 import { AutomationManageActions } from './AutomationManageActions';
+import { ScheduleSelect } from './AutomationSchedule';
+import { BackgroundJobMonitorCard } from './BackgroundJobMonitorCard';
 import { type AutomationSuggestion, createActivateAndRun, isAutomationSuggestion, runExistingRequirement } from '@/lib/intelligence/auto-create-automation';
 import { AdvicePanel, ExistingAgentsPanel } from './ModuleUnderstanding';
 import { useAutomationModules } from './useAutomationModules';
@@ -131,6 +133,7 @@ export function ModuleAutomationWizard({ preselect, menu, cards }: { preselect?:
   const { modules, error: moduleError } = useAutomationModules(menu, cards);
   const [module, setModule] = useState('');
   const [instruction, setInstruction] = useState('');
+  const [scheduleMinutes, setScheduleMinutes] = useState<number | null>(null);
   const [proposal, setProposal] = useState<ModuleAutomationProposal | null>(null);
   const [recent, setRecent] = useState<ModuleAutomationProposal[]>([]);
   const [busy, setBusy] = useState<string | null>(null);
@@ -210,7 +213,7 @@ export function ModuleAutomationWizard({ preselect, menu, cards }: { preselect?:
       setStarted(null); setCompletedNotice(null); setAutoNote(''); setSuggestion(null); setAutoSteps([]); setAutoFailed(false);
       let done;
       try {
-        done = await createActivateAndRun(context, { module, instruction, extendOf }, {
+        done = await createActivateAndRun(context, { module, instruction, extendOf, ...(scheduleMinutes ? { scheduleMinutes } : {}) }, {
           onStep: (t) => setAutoSteps((cur) => (cur[cur.length - 1] === t ? cur : [...cur, t])),
           onProposal: (x) => { setProposal(x); void loadRecent(); },
         });
@@ -245,6 +248,7 @@ export function ModuleAutomationWizard({ preselect, menu, cards }: { preselect?:
   }
 
   return (
+    <div className="space-y-4">
     <SectionCard title="Create automation for a module" description="Pick a module, describe the manual work in your own words, and press one button. We build the agents, test them safely and run them on your data. Anything that would change your data waits for your approval first.">
       <div className="space-y-4">
         <SimpleSteps module={!!module || !!completedNotice} ready={!!completedNotice || (!!module && instruction.trim().length >= 10)} running={busy === 'auto'} finished={!!completedNotice || started === 'completed' || proposal?.status === 'active'} />
@@ -278,6 +282,7 @@ export function ModuleAutomationWizard({ preselect, menu, cards }: { preselect?:
 
         <div className="space-y-2 rounded-lg border border-primary/30 bg-primary/5 p-3">
           <p className="text-xs font-medium text-foreground">Step 3 · Create &amp; run</p>
+          <ScheduleSelect value={scheduleMinutes} onChange={setScheduleMinutes} disabled={busy !== null} />
           <div className="flex flex-wrap items-center gap-3">
             <button
               type="button"
@@ -411,7 +416,7 @@ export function ModuleAutomationWizard({ preselect, menu, cards }: { preselect?:
             onClose={closeProposal}
             onTest={() => void act('test', async () => { const u = await testModuleAutomation(context, proposal.id); setProposal(u); void loadRecent(); })}
             onApprove={() => void act('approve', async () => { const u = await approveModuleAutomation(context, proposal.id); setProposal(u); void loadRecent(); })}
-            onActivate={() => void act('activate', async () => { const u = await activateModuleAutomation(context, proposal.id); setProposal(u); void loadRecent(); })}
+            onActivate={() => void act('activate', async () => { const u = scheduleMinutes ? await activateModuleAutomation(context, proposal.id, scheduleMinutes) : await activateModuleAutomation(context, proposal.id); setProposal(u); void loadRecent(); })}
             onStart={() => void act('start', async () => {
               const r = await startModuleAutomation(context, proposal.id);
               const runStatus = String(r.run?.status ?? 'completed');
@@ -429,6 +434,8 @@ export function ModuleAutomationWizard({ preselect, menu, cards }: { preselect?:
         )}
       </div>
     </SectionCard>
+    <BackgroundJobMonitorCard />
+    </div>
   );
 }
 
