@@ -18,7 +18,7 @@ export function useAutomationModules(menu?: MenuModule[], cards?: ModuleCard[]):
   const [backend, setBackend] = useState<ModuleOption[]>([]);
   const [error, setError] = useState('');
   useEffect(() => {
-    listAutomationModules(readModuleWorkspaceSession()).then(setBackend).catch((c) => setError(errorMessage(c)));
+    listAutomationModules(readModuleWorkspaceSession()).then((list) => setBackend(list.filter((m) => m.module !== 'system_health'))).catch((c) => setError(errorMessage(c)));
   }, []);
   const modules = useMemo<WizardModule[]>(
     () => (menu && menu.length ? wizardModules(menu, backend, cards ?? []) : backend.map((b) => ({ ...b, group: undefined as string | undefined }))),
