@@ -547,6 +547,9 @@ export interface RunPipelineOptions {
   teaching_approach?: string;
   student_experiences?: string[];
   selected_resources?: string[];
+  /** Teacher training only: the whole chapter (default) or one concept of a single chapter. */
+  teacher_training_scope?: 'chapter' | 'concept';
+  teacher_training_concept_id?: number;
   selected_template?: 'modern_tech' | 'academic_classic' | 'vibrant_creative' | 'stem_blueprint' | 'warm_editorial' | 'minimalist_clean' | 'infographic_visual' | 'gamified_quest' | string;
   generate_assessment?: boolean;
   /** Optional user-chosen images (http(s) URL or site path) for the generated layouts. Omitted when none are chosen. */
@@ -798,6 +801,18 @@ export async function retryResource(context: IntelligenceContext, item: PendingR
   });
   const data = await handleResponse<{ item?: ResourceStatusItem }>(res);
   return data?.item ?? null;
+}
+
+/** The visible concepts of one chapter, for choosing a single concept. Read-only. */
+export async function getChapterConcepts(context: IntelligenceContext, chapterId: number): Promise<Array<{ id: number; name: string }>> {
+  const res = await fetch(resolveEndpoint(context, 'chapter-concepts'), {
+    method: 'POST',
+    headers: buildHeaders(context),
+    body: JSON.stringify({ chapter_id: chapterId }),
+    cache: 'no-store',
+  });
+  const data = await handleResponse<{ concepts?: Array<{ id: number; name: string }> }>(res);
+  return data?.concepts ?? [];
 }
 
 /** Where each background resource has got to: running, stored (with its content id) or failed (with the reason). Read-only. */
