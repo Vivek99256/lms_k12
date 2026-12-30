@@ -980,11 +980,16 @@ export function CatalogueAgentControlCard({ onValidated }: CatalogueAgentControl
   }, []);
 
   // Stage 4: Classroom Resources & Assessment
-  const [selectedResourceTypes, setSelectedResourceTypes] = useState<string[]>([
-    'Presentation',
-    'Revision Notes',
-  ]);
-  const [includeAssessment, setIncludeAssessment] = useState<boolean>(true);
+  // Opened from a lesson with the content already picked: only that is listed and made (nothing extra is switched on by default).
+  const [askedResources] = useState(() => parseAiStackScope(searchParams).resources);
+  const resourceChoices = askedResources ? CLASSROOM_RESOURCE_TYPES.filter((r) => (askedResources as string[]).includes(r.id)) : CLASSROOM_RESOURCE_TYPES;
+  const teacherChoices = askedResources ? [] : TEACHER_WORKSPACE_RESOURCE_TYPES;
+  const offerAssessment = !askedResources || askedResources.includes('Assessment');
+  const allChoices = [...resourceChoices, ...teacherChoices];
+  const [selectedResourceTypes, setSelectedResourceTypes] = useState<string[]>(() =>
+    askedResources ? askedResources.filter((r) => r !== 'Assessment') : ['Presentation', 'Revision Notes']
+  );
+  const [includeAssessment, setIncludeAssessment] = useState<boolean>(() => (askedResources ? askedResources.includes('Assessment') : true));
   // Teacher training: the whole chapter, or one concept. A concept deck needs exactly one chapter, so its concepts are listed for that.
   const [teacherScope, setTeacherScope] = useState<'chapter' | 'concept'>('chapter');
   const [teacherConceptId, setTeacherConceptId] = useState<number | null>(null);
@@ -1208,10 +1213,10 @@ export function CatalogueAgentControlCard({ onValidated }: CatalogueAgentControl
   };
 
   const toggleAllResourceTypes = () => {
-    if (selectedResourceTypes.length === ALL_RESOURCE_TYPES.length) {
+    if (selectedResourceTypes.length === allChoices.length) {
       setSelectedResourceTypes([]);
     } else {
-      setSelectedResourceTypes(ALL_RESOURCE_TYPES.map((r) => r.id));
+      setSelectedResourceTypes(allChoices.map((r) => r.id));
     }
   };
 
@@ -1532,7 +1537,8 @@ export function CatalogueAgentControlCard({ onValidated }: CatalogueAgentControl
       chapter_ids: selectedChapterIds,
       teaching_approach: selectedTeachingApproach,
       student_experiences: [selectedStudentExperience],
-      selected_resources: selectedResourceTypes,
+      // An empty list means "everything" to the server, so an assessment-only run names itself.
+      selected_resources: selectedResourceTypes.length > 0 ? selectedResourceTypes : ['Assessment'],
       ...(wantsTeacher
         ? { teacher_training_scope: teacherScope, ...(teacherScope === 'concept' && chosenTeacherConceptId !== null ? { teacher_training_concept_id: chosenTeacherConceptId } : {}) }
         : {}),
@@ -3221,13 +3227,13 @@ export function CatalogueAgentControlCard({ onValidated }: CatalogueAgentControl
                     onClick={toggleAllResourceTypes}
                     className="inline-flex items-center gap-1.5 rounded-lg border border-indigo-200 bg-indigo-50 px-3 py-1.5 text-xs font-bold text-indigo-700 hover:bg-indigo-100 transition cursor-pointer"
                   >
-                    {selectedResourceTypes.length === ALL_RESOURCE_TYPES.length
-                    {selectedResourceTypes.length === resourceChoices.length
+                    {selectedResourceTypes.length === allChoices.length
                       ? 'Deselect All Resources'
                       : 'Select All Content Types'}
                   </button>
                 </div>
 
+                {resourceChoices.length > 0 && (
                 <div className="space-y-2">
                   <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500">Classroom Resource (for students)</p>
 
@@ -3260,12 +3266,14 @@ export function CatalogueAgentControlCard({ onValidated }: CatalogueAgentControl
                   })}
                 </div>
                 </div>
+                )}
 
+                {teacherChoices.length > 0 && (
                 <div className="space-y-2">
                   <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500">Teacher Workspace (for teachers)</p>
                   <p className="text-[11px] text-slate-500">An editable PowerPoint deck on how to teach, written from the textbook and the concept intelligence and stored in Teacher Workspace. One concept gives the 18-slide training deck; the whole chapter gives a framing, two slides per concept and a chapter-level close.</p>
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                  {TEACHER_WORKSPACE_RESOURCE_TYPES.map((res) => {
+                  {teacherChoices.map((res) => {
                     const isChecked = selectedResourceTypes.includes(res.id);
                     return (
                       <button
@@ -3293,6 +3301,7 @@ export function CatalogueAgentControlCard({ onValidated }: CatalogueAgentControl
                   })}
                 </div>
                 </div>
+                )}
 
                 {selectedResourceTypes.includes('Teacher training presentation') && (
                   <div className="rounded-xl border border-slate-200 bg-white p-3.5 space-y-2">
