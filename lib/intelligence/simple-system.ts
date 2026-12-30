@@ -171,7 +171,7 @@ export function sortSummaries(list: ModuleSummary[]): ModuleSummary[] {
   return [...list].sort((a, b) => rank[a.status] - rank[b.status] || a.label.localeCompare(b.label));
 }
 
-export type WizardModule = ModuleOption & { group?: string; href?: string };
+export type WizardModule = ModuleOption & { group?: string; href?: string; disabled?: boolean };
 
 /**
  * The modules offered when creating an automation: the sidebar's own modules (what the administrator knows), each tied to the

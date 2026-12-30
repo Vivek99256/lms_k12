@@ -132,7 +132,7 @@ function markStarted(id: string, status: string) {
 
 export function ModuleAutomationWizard({ preselect, menu, cards }: { preselect?: string | null; menu?: MenuModule[]; cards?: ModuleCard[] } = {}) {
   const context = readModuleWorkspaceSession();
-  const { modules, error: moduleError } = useAutomationModules(menu, cards);
+  const { modules, error: moduleError } = useAutomationModules(menu, cards, { tools: true });
   const [module, setModule] = useState('');
   const [instruction, setInstruction] = useState('');
   const [scheduleMinutes, setScheduleMinutes] = useState<number | null>(null);
@@ -265,7 +265,7 @@ export function ModuleAutomationWizard({ preselect, menu, cards }: { preselect?:
             <select value={module} onChange={(e) => choose(e.target.value)} className="mt-1 h-9 w-full rounded border border-border bg-background px-2 text-sm">
               <option value="">Select a module…</option>
               {[...new Set(modules.map((m) => m.group ?? ''))].map((g) => {
-                const opts = modules.filter((m) => (m.group ?? '') === g).map((m) => <option key={m.module} value={m.module}>{m.label}{m.has_agents ? ` (${m.agents.length} agent${m.agents.length === 1 ? '' : 's'})` : ' (no agents yet)'}</option>);
+                const opts = modules.filter((m) => (m.group ?? '') === g).map((m) => <option key={m.module} value={m.module} disabled={m.disabled}>{m.label}{m.disabled ? ' (no school data to work on)' : m.has_agents ? ` (${m.agents.length} agent${m.agents.length === 1 ? '' : 's'})` : ' (no agents yet)'}</option>);
                 return g ? <optgroup key={g} label={g}>{opts}</optgroup> : opts;
               })}
             </select>
