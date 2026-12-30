@@ -47,7 +47,6 @@ export default function RootLayout({
           <ConditionalApp>{children}</ConditionalApp>
           <AutoFieldAssist />
         </AuthProvider>
-        <script src="https://cdn.jsdelivr.net/npm/@mdi/font@7.4.47/scripts/verify.min.js" async></script>
       </body>
     </html>
   );

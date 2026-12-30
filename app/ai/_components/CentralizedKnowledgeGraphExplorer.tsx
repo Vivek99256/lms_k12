@@ -27,7 +27,7 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
-import { ArrowLeft, Loader2, Maximize, Minimize, Network, ServerCrash, Settings, X } from 'lucide-react';
+import { ArrowLeft, HeartPulse, Loader2, Maximize, Minimize, Network, ServerCrash, Settings, X } from 'lucide-react';
 
 import {
   fetchErpModuleGraph,
@@ -39,6 +39,7 @@ import {
   searchKnowledgeGraph,
 } from '@/lib/intelligence/client';
 import type { ErpModule, GraphPathResult } from '@/lib/intelligence/types';
+import KnowledgeGraphHealthPanel from './KnowledgeGraphHealthPanel';
 
 import GraphBreadcrumbHeader from '@/app/_components/graph/GraphBreadcrumbHeader';
 import GraphBubbleCanvas from '@/app/_components/graph/GraphBubbleCanvas';
@@ -179,6 +180,13 @@ export default function CentralizedKnowledgeGraphExplorer({
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [mode, setMode] = useState<'light' | 'dark'>('light');
   const dark = mode === 'dark';
+
+  // The Health tab (Epic 6, Shared Graph Intelligence) sits beside the module/
+  // submodule explorer rather than as a separate page — same session, same
+  // dark/light mode, same toolbar chrome. Switching tabs never touches the
+  // explorer's own state (selection, expanded groups, etc.), so coming back
+  // to Explorer lands exactly where it was left.
+  const [viewTab, setViewTab] = useState<'explorer' | 'health'>('explorer');
 
   const toggleFullscreen = () => {
     if (!isFullscreen) {
@@ -723,26 +731,67 @@ export default function CentralizedKnowledgeGraphExplorer({
             }`
       }
     >
-      <GraphSearchBar
-        session={session}
-        modules={modules}
-        onJumpToModule={jumpToModule}
-        onSearchResult={setSearchResults}
-        nodeTypeOptions={nodeTypeOptions}
-        relationshipTypeOptions={relationshipTypeOptions}
-        selectedNodeTypes={selectedNodeTypes}
-        onNodeTypesChange={setSelectedNodeTypes}
-        selectedRelationshipTypes={selectedRelationshipTypes}
-        onRelationshipTypesChange={setSelectedRelationshipTypes}
-        dark={dark}
-      />
+      {viewTab === 'explorer' && (
+        <GraphSearchBar
+          session={session}
+          modules={modules}
+          onJumpToModule={jumpToModule}
+          onSearchResult={setSearchResults}
+          nodeTypeOptions={nodeTypeOptions}
+          relationshipTypeOptions={relationshipTypeOptions}
+          selectedNodeTypes={selectedNodeTypes}
+          onNodeTypesChange={setSelectedNodeTypes}
+          selectedRelationshipTypes={selectedRelationshipTypes}
+          onRelationshipTypesChange={setSelectedRelationshipTypes}
+          dark={dark}
+        />
+      )}
 
       <div
         className={`flex items-center justify-between gap-3 border-b px-3 py-1.5 transition-colors ${
           dark ? 'border-white/10 bg-[#0a1230]' : 'border-slate-200 bg-slate-50'
         }`}
       >
-        <GraphBreadcrumbHeader crumbs={crumbs} dark={dark} />
+        <div className="flex min-w-0 shrink-0 items-center gap-3">
+          {/* Explorer / Health — one surface, two tabs, same toolbar either side of it (AI
+              Console, full screen). Not a separate page: see KnowledgeGraphHealthPanel's
+              own docblock for why this stays inside the Explorer rather than a new route. */}
+          <div className={`flex items-center gap-0.5 rounded-md border p-0.5 ${dark ? 'border-white/10 bg-white/5' : 'border-slate-200 bg-white'}`}>
+            <button
+              type="button"
+              onClick={() => setViewTab('explorer')}
+              className={`flex items-center gap-1.5 rounded px-2 py-1 text-xs font-medium transition-colors ${
+                viewTab === 'explorer'
+                  ? dark
+                    ? 'bg-white/15 text-white'
+                    : 'bg-slate-900 text-white'
+                  : dark
+                    ? 'text-slate-300 hover:text-white'
+                    : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              <Network className="h-3 w-3" />
+              Explorer
+            </button>
+            <button
+              type="button"
+              onClick={() => setViewTab('health')}
+              className={`flex items-center gap-1.5 rounded px-2 py-1 text-xs font-medium transition-colors ${
+                viewTab === 'health'
+                  ? dark
+                    ? 'bg-white/15 text-white'
+                    : 'bg-slate-900 text-white'
+                  : dark
+                    ? 'text-slate-300 hover:text-white'
+                    : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              <HeartPulse className="h-3 w-3" />
+              Health
+            </button>
+          </div>
+          {viewTab === 'explorer' && <GraphBreadcrumbHeader crumbs={crumbs} dark={dark} />}
+        </div>
         <div className="flex shrink-0 items-center gap-2">
           {!isFullscreen && (
             <Link
@@ -764,7 +813,7 @@ export default function CentralizedKnowledgeGraphExplorer({
             </span>
           )}
           <GraphSyncStatus />
-          {(expandedGroups.size > 0 || selectedNode || selectedEdge) && graphState === 'ready' && (
+          {viewTab === 'explorer' && (expandedGroups.size > 0 || selectedNode || selectedEdge) && graphState === 'ready' && (
             <button
               type="button"
               onClick={resetView}
@@ -778,29 +827,33 @@ export default function CentralizedKnowledgeGraphExplorer({
               Reset graph
             </button>
           )}
-          <button
-            type="button"
-            onClick={() => setPathFinderOpen((v) => !v)}
-            className={`rounded-md border px-2.5 py-1 text-xs font-medium transition-colors ${
-              dark
-                ? 'border-white/15 bg-white/5 text-slate-200 hover:bg-white/10'
-                : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-100'
-            }`}
-          >
-            {pathFinderOpen ? 'Hide path finder' : 'Path finder'}
-          </button>
-          <Link
-            href="/ai/knowledge-graph/settings"
-            className={`flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-xs font-medium transition-colors ${
-              dark
-                ? 'border-white/15 bg-white/5 text-slate-200 hover:bg-white/10'
-                : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-100'
-            }`}
-            title="Turn the Knowledge Graph on or off per module"
-          >
-            <Settings className="h-3.5 w-3.5" />
-            <span className="hidden sm:inline">Settings</span>
-          </Link>
+          {viewTab === 'explorer' && (
+            <button
+              type="button"
+              onClick={() => setPathFinderOpen((v) => !v)}
+              className={`rounded-md border px-2.5 py-1 text-xs font-medium transition-colors ${
+                dark
+                  ? 'border-white/15 bg-white/5 text-slate-200 hover:bg-white/10'
+                  : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-100'
+              }`}
+            >
+              {pathFinderOpen ? 'Hide path finder' : 'Path finder'}
+            </button>
+          )}
+          {viewTab === 'explorer' && (
+            <Link
+              href="/ai/knowledge-graph/settings"
+              className={`flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-xs font-medium transition-colors ${
+                dark
+                  ? 'border-white/15 bg-white/5 text-slate-200 hover:bg-white/10'
+                  : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-100'
+              }`}
+              title="Turn the Knowledge Graph on or off per module"
+            >
+              <Settings className="h-3.5 w-3.5" />
+              <span className="hidden sm:inline">Settings</span>
+            </Link>
+          )}
           <button
             type="button"
             onClick={toggleFullscreen}
@@ -817,6 +870,8 @@ export default function CentralizedKnowledgeGraphExplorer({
         </div>
       </div>
 
+      {viewTab === 'explorer' && (
+        <>
       {pathFinderOpen && <GraphPathFinder session={session} onResult={setPathResult} />}
 
       {searchResults && (
@@ -975,6 +1030,10 @@ export default function CentralizedKnowledgeGraphExplorer({
           </div>
         )}
       </div>
+        </>
+      )}
+
+      {viewTab === 'health' && <KnowledgeGraphHealthPanel session={session} dark={dark} />}
     </div>
   );
 }

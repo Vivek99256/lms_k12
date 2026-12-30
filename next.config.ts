@@ -77,7 +77,7 @@ const nextConfig: NextConfig = {
   distDir: process.env.NEXT_DIST_DIR || '.next',
   outputFileTracingIncludes: {
     "/api/docs/search": ["./docs/**/*"],
-    "/docs/*": ["./docs/**/*"],
+    "/docs/**": ["./docs/**/*"],
   },
   // Source maps cost build memory (see node_modules/next/dist/docs/01-app/02-guides/memory-usage.md).
   // The ~690-page build was SIGKILLed for OOM on Vercel.
@@ -85,6 +85,18 @@ const nextConfig: NextConfig = {
   enablePrerenderSourceMaps: false,
   experimental: {
     serverSourceMaps: false,
+    // Still OOMing on Vercel's 8GB build machine after the source-map fix above, so
+    // trading a slightly slower Webpack compile for lower peak memory (see the same
+    // memory-usage guide; Next.js itself calls this low-risk).
+    webpackMemoryOptimizations: true,
+  },
+  // This is a one-shot CI build (Vercel runs with no cache), so the persistent cache
+  // Webpack would otherwise write buys nothing here and only adds to the OOM above.
+  webpack: (config, { dev }) => {
+    if (config.cache && !dev) {
+      config.cache = Object.freeze({ type: "memory" });
+    }
+    return config;
   },
   async headers() {
     return [

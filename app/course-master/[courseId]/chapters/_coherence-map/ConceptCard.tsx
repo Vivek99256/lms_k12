@@ -56,6 +56,7 @@ export type ConceptCardData = {
   onCollapse: () => void;
   onApprove: (edge: CoherenceEdge) => void;
   onReject: (edge: CoherenceEdge) => void;
+  onRollback: (edge: CoherenceEdge) => void;
   onDelete: (edge: CoherenceEdge) => void;
   onHover: (id: string | null) => void;
 };
@@ -462,7 +463,17 @@ export function EdgeGroup({
 
                   {edge.kind === 'cross_curricular' && <Badge tone="teal">Cross-Curricular</Badge>}
                   {edge.link_type === 'gate' && <Badge tone="neutral">Blocks Next</Badge>}
+                  {suggested && edge.confidence !== null && (
+                    <Badge tone="sky">{Math.round(edge.confidence * 100)}% confidence</Badge>
+                  )}
                 </div>
+
+                {edge.explanation && (
+                  <p className="mt-1 flex items-start gap-1 text-[11px] leading-snug text-slate-500 bg-white/70 p-1.5 rounded-lg border border-slate-100">
+                    <Sparkles size={11} className="mt-0.5 shrink-0 text-amber-500" aria-hidden />
+                    <span>{edge.explanation}</span>
+                  </p>
+                )}
 
                 {edge.note && (
                   <p className="mt-1 text-[11px] leading-snug text-slate-500 bg-white/70 p-1.5 rounded-lg border border-slate-100">
@@ -482,6 +493,12 @@ export function EdgeGroup({
                       <ActionButton onClick={() => d.onReject(edge)} disabled={d.busy} tone="plain">
                         <X size={12} strokeWidth={2.4} aria-hidden />
                         Dismiss
+                      </ActionButton>
+                    )}
+                    {!suggested && edge.tagged_by === 'ai' && (
+                      <ActionButton onClick={() => d.onRollback(edge)} disabled={d.busy} tone="plain">
+                        <RotateCcw size={12} strokeWidth={2.4} aria-hidden />
+                        Roll back
                       </ActionButton>
                     )}
                     <ActionButton onClick={() => d.onDelete(edge)} disabled={d.busy} tone="danger">

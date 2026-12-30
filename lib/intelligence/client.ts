@@ -670,6 +670,92 @@ export function fetchOrganizationStaffGraph(
   });
 }
 
+// ---- Knowledge Graph Health (Epic 6 of the Shared Graph Intelligence program) ----
+//
+// A sibling family to the browser endpoints above, under the same
+// `/knowledge-graph/*` namespace on next_lms_erp's own backend (not EB) —
+// being built in parallel there as this is written. Every shape below is
+// deliberately loose (nullable/optional fields, defensive reads in the
+// panel that consumes them) because the migration behind it has not run
+// yet: `neo4j_available: false` and an empty `proposals` array are the
+// correct, honest answer until that lands, not a bug in this client.
+
+/** One product's current score in the health scan — "product" is whichever
+ *  key the backend uses for next_lms_erp / g2gv0 / hpbrain_backend etc. */
+export interface KnowledgeGraphHealthProductScore {
+  product: string;
+  product_label?: string | null;
+  quality_score?: number | null;
+  grade?: string | null;
+}
+
+export interface KnowledgeGraphHealthScanStatus {
+  /** False while Neo4j cannot be reached — render an honest "unavailable" state, never blank. */
+  neo4j_available: boolean;
+  status?: 'idle' | 'scanning' | 'error' | string | null;
+  last_scan_at?: string | null;
+  message?: string | null;
+}
+
+export type KnowledgeGraphHealthProposalStatus =
+  | 'pending'
+  | 'approved'
+  | 'rejected'
+  | 'applied'
+  | 'rolled_back'
+  | string;
+
+export interface KnowledgeGraphHealthProposal {
+  id: string | number;
+  title?: string | null;
+  description?: string | null;
+  product?: string | null;
+  status: KnowledgeGraphHealthProposalStatus;
+  created_at?: string | null;
+}
+
+export interface KnowledgeGraphHealthDashboard {
+  neo4j_available: boolean;
+  scan_status?: KnowledgeGraphHealthScanStatus | null;
+  products?: KnowledgeGraphHealthProductScore[] | null;
+  proposals?: KnowledgeGraphHealthProposal[] | null;
+}
+
+export function fetchKnowledgeGraphHealthDashboard(context: IntelligenceContext) {
+  return get<KnowledgeGraphHealthDashboard>(context, "/knowledge-graph/health/dashboard");
+}
+
+export function createKnowledgeGraphHealthProposal(
+  context: IntelligenceContext,
+  payload: Record<string, unknown>
+) {
+  return post<KnowledgeGraphHealthProposal>(context, "/knowledge-graph/health/proposals", payload);
+}
+
+function actOnKnowledgeGraphHealthProposal(
+  context: IntelligenceContext,
+  proposalId: string | number,
+  action: "approve" | "reject" | "apply" | "rollback"
+) {
+  return post<KnowledgeGraphHealthProposal>(
+    context,
+    `/knowledge-graph/health/proposals/${encodeURIComponent(String(proposalId))}/${action}`,
+    {}
+  );
+}
+
+export const approveKnowledgeGraphHealthProposal = (context: IntelligenceContext, proposalId: string | number) =>
+  actOnKnowledgeGraphHealthProposal(context, proposalId, "approve");
+
+export const rejectKnowledgeGraphHealthProposal = (context: IntelligenceContext, proposalId: string | number) =>
+  actOnKnowledgeGraphHealthProposal(context, proposalId, "reject");
+
+export const applyKnowledgeGraphHealthProposal = (context: IntelligenceContext, proposalId: string | number) =>
+  actOnKnowledgeGraphHealthProposal(context, proposalId, "apply");
+
+export const rollbackKnowledgeGraphHealthProposal = (context: IntelligenceContext, proposalId: string | number) =>
+  actOnKnowledgeGraphHealthProposal(context, proposalId, "rollback");
+
 // ---- Generation ------------------------------------------------------------
 
 export function listTemplates(context: IntelligenceContext, category?: string) {

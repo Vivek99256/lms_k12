@@ -22,6 +22,8 @@ export type GenerateInput = Schemas['GenerateInput'];
 export type GraphQueryInput = Schemas['GraphQueryInput'];
 export type SignalsInput = Schemas['SignalsInput'];
 export type WorkflowInput = Schemas['WorkflowInput'];
+export type GraphReasonInput = Schemas['GraphReasonInput'];
+export type Finding = Schemas['Finding'];
 
 type DataOf<T extends { data?: unknown }> = NonNullable<T['data']>;
 

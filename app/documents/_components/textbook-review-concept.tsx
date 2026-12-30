@@ -148,6 +148,7 @@ export function TextbookReviewConcept({
       )}
 
       <TextbookConceptIntelligence
+        conceptKey={concept.key}
         intelligence={concept.intelligence}
         readOnly={readOnly}
         edits={concept.intelligence_edits}

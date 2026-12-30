@@ -5,6 +5,14 @@ import type { ChapterDatabase } from '../_lib/textbook-schemas';
 
 const SOURCE_LABEL: Record<string, string> = { curriculum: 'From curriculum', textbook: 'From textbooks', ai_content: 'From AI content', other: 'Other sources' };
 
+const INTELLIGENCE_STATE_LABEL = {
+  not_stored: 'Not stored',
+  partially_stored: 'Partially stored',
+  stored_incomplete: 'Stored, intelligence incomplete',
+  stored_complete: 'Stored, intelligence complete',
+  pending_updates: 'Pending updates',
+} as const;
+
 function sourceItems(counts: Record<string, number>): Array<[string, number | null]> {
   return Object.entries(counts).map(([k, v]) => [SOURCE_LABEL[k] ?? SOURCE_LABEL.other, v]);
 }
@@ -41,6 +49,12 @@ export function CoverageCounts({ coverage, database = null }: { coverage: Covera
           Storage: {CHAPTER_STORAGE_LABEL[storageStatus]}
         </span>
         <span className={`rounded px-2 py-0.5 text-[11px] font-medium ${COVERAGE_BADGE[coverage.status]}`}>{COVERAGE_LABEL[coverage.status]}</span>
+        {coverage.intelligence && coverage.intelligence.state !== 'not_stored' && (
+          <span className="rounded bg-sky-100 px-2 py-0.5 text-[11px] font-medium text-sky-900">
+            {INTELLIGENCE_STATE_LABEL[coverage.intelligence.state]}
+            {(coverage.intelligence.pending_sections ?? 0) > 0 ? ` · ${coverage.intelligence.pending_sections} sections pending` : ''}
+          </span>
+        )}
         {(coverage.pending_updates ?? 0) > 0 && (
           <span className="rounded bg-orange-100 px-2 py-0.5 text-[11px] font-medium text-orange-800">
             {coverage.pending_updates} pending update{coverage.pending_updates === 1 ? '' : 's'}

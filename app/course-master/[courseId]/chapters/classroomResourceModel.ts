@@ -85,14 +85,14 @@ export type ChapterContentType =
   | 'Prayogshala'
   | 'Educational Posters'
   | 'Educational posters';
-export type ChapterContentSource = 'Gamma AI' | 'Claude AI' | 'Uploaded' | 'Authored';
+export type ChapterContentSource = 'Gamma AI' | 'Claude AI' | 'Stored data' | 'Uploaded' | 'Authored';
 
 /**
  * content_master.source values written by the Generate Content flow. It has used
  * more than one marker over time, so the badge matches against the whole set
  * rather than a single string.
  */
-export const GENERATED_CONTENT_SOURCES = ['gamma ai', 'aigenerated', 'claude ai'];
+export const GENERATED_CONTENT_SOURCES = ['gamma ai', 'aigenerated', 'claude ai', 'lesson plan (stored data)'];
 
 /**
  * Where a content row came from.
@@ -105,6 +105,8 @@ export function resolveContentSource(source: string | null | undefined): Chapter
   const normalized = (source ?? '').trim().toLowerCase();
   // Prayogshala activities are written in the LMS: neither uploaded files nor generated.
   if (normalized === 'authored') return 'Authored';
+  // Built by rules from the chapter's stored data, no model involved: its own label, never an AI one.
+  if (normalized === 'lesson plan (stored data)') return 'Stored data';
   if (!GENERATED_CONTENT_SOURCES.includes(normalized)) return 'Uploaded';
   // Name the provider that actually wrote the row. Anything generated but not
   // Claude keeps the historical 'Gamma AI' label, including the legacy

@@ -4,7 +4,7 @@ import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import {
   BadgeCheck, Bell, BookOpen, Bot, Boxes, CalendarClock, ChartLine, ChevronDown,
-  CirclePlus, ClipboardCheck, FileClock, FileText, GraduationCap, LayoutDashboard,
+  CirclePlus, ClipboardCheck, FileClock, FileText, GitMerge, GraduationCap, LayoutDashboard,
   LayoutTemplate, Lightbulb, LogOut, Map as MapIcon, Menu, MessageSquareText,
   MessagesSquare, Plug, Rocket, Server, Share2, Shield, ShieldCheck,
   Network, Smartphone, Upload, UserPlus, Waypoints, Workflow,
@@ -20,6 +20,7 @@ import type { MenuSearchEntry } from '@/app/data/menuSearch';
 import { AI_CAPABILITIES, capabilityHref } from '@shared/ai-intelligence-core';
 import { canAccessDocuments } from '@/app/documents/_lib/document-access';
 import { canManageRoleAccess } from '@/app/general/role_access/access';
+import { LATEST_VERSION } from '@/lib/docs/docs-types';
 
 const platformServicesItems = [
   'RBAC',
@@ -77,7 +78,28 @@ const ORCHESTRATION_ROUTE = '/ai/orchestration';
 
 const DEV_PILOT_MENU_LABEL = 'Autonomous Development';
 const DEV_PILOT_ROUTE = '/ai/dev-pilot';
-const aiIntelligenceItems = [...AI_CAPABILITIES.map((capability) => capability.name), ORCHESTRATION_MENU_LABEL, DEV_PILOT_MENU_LABEL];
+
+/**
+ * Engine 7 of the Knowledge Graph program ("the detective" — pattern/root-cause/
+ * risk findings, each labelled FACT/HYPOTHESIS/PREDICTION). Added here rather than
+ * to the shared capability registry for the same reason Orchestration and
+ * Autonomous Development are: this is K-12's own screen, and G2G/Enterprise Brain
+ * each already have their own equivalent entry point in their own menus — the
+ * registry must not advertise a route only one product has.
+ */
+const GRAPH_REASONING_MENU_LABEL = 'Graph Reasoning';
+const GRAPH_REASONING_ROUTE = '/ai/graph-reasoning';
+
+/**
+ * Engine 5 of the Knowledge Graph program ("Relationship Discovery & Analytics" —
+ * bottleneck-concept ranking plus discovered-candidate review). Built and tested
+ * months before this entry was added, with zero frontend caller anywhere in this
+ * app until now — same reasoning as Graph Reasoning above for living here rather
+ * than in the shared capability registry.
+ */
+const RELATIONSHIP_DISCOVERY_MENU_LABEL = 'Relationship Discovery';
+const RELATIONSHIP_DISCOVERY_ROUTE = '/pal/learning-intelligence/relationship-discovery';
+const aiIntelligenceItems = [...AI_CAPABILITIES.map((capability) => capability.name), ORCHESTRATION_MENU_LABEL, DEV_PILOT_MENU_LABEL, GRAPH_REASONING_MENU_LABEL, RELATIONSHIP_DISCOVERY_MENU_LABEL];
 
 /**
  * Keyed by slug, not by name: the slug is the registry's stable identifier — it
@@ -113,6 +135,8 @@ const aiIntelligenceIcons: Record<string, LucideIcon> = {
   ),
   [ORCHESTRATION_MENU_LABEL]: Network,
   [DEV_PILOT_MENU_LABEL]: Workflow,
+  [GRAPH_REASONING_MENU_LABEL]: Waypoints,
+  [RELATIONSHIP_DISCOVERY_MENU_LABEL]: GitMerge,
 };
 
 /** Display text for menu entries whose lookup key (route/icon maps) is a different string. */
@@ -303,7 +327,8 @@ export default function Header({
     // an event bus: this product has none, and the standing decision is not to
     // build a second one beside the working outbox.
     'Event Bus': '/platform-services/event-bus',
-    'Version Docs': '/docs/1.0.0',
+    // Follows whichever docs version is marked latest, so a new release needs no edit here.
+    'Version Docs': `/docs/${LATEST_VERSION.version}`,
   };
 
   // A capability with a working screen keeps its own route; the rest resolve to
@@ -316,6 +341,8 @@ export default function Header({
     ),
     [ORCHESTRATION_MENU_LABEL]: ORCHESTRATION_ROUTE,
     [DEV_PILOT_MENU_LABEL]: DEV_PILOT_ROUTE,
+    [GRAPH_REASONING_MENU_LABEL]: GRAPH_REASONING_ROUTE,
+    [RELATIONSHIP_DISCOVERY_MENU_LABEL]: RELATIONSHIP_DISCOVERY_ROUTE,
   };
 
   /**

@@ -178,6 +178,7 @@ test('assessChapterSourceReadiness reports ready when textbook, intelligence, cu
           link_type: null,
           confidence: 1,
           note: null,
+          explanation: null,
         },
         {
           id: 'e2',
@@ -192,6 +193,7 @@ test('assessChapterSourceReadiness reports ready when textbook, intelligence, cu
           link_type: null,
           confidence: 1,
           note: null,
+          explanation: null,
         },
       ],
       stats: {

@@ -10,7 +10,7 @@ interface DocViewerProps {
   htmlContent: string;
   prevDoc?: { title: string; href: string } | null;
   nextDoc?: { title: string; href: string } | null;
-  meta?: Record<string, any>;
+  meta?: Record<string, unknown>;
 }
 
 export function DocViewer({
@@ -22,6 +22,11 @@ export function DocViewer({
   meta,
 }: DocViewerProps) {
   const [copied, setCopied] = useState<string | null>(null);
+  // Front-matter values are untyped YAML; only render them when they are plain strings or dates.
+  const asText = (v: unknown): string | null =>
+    typeof v === "string" ? v : v instanceof Date ? v.toISOString().slice(0, 10) : null;
+  const lastUpdated = asText(meta?.last_updated);
+  const description = asText(meta?.description);
 
   // Wrap tables in responsive scroll containers and setup client-side copy buttons
   useEffect(() => {
@@ -35,8 +40,34 @@ export function DocViewer({
       wrapper.appendChild(table);
     });
 
-    // 2. Setup client-side copy buttons for any code block rendered in htmlContent
-    const preBlocks = document.querySelectorAll<HTMLPreElement>(".doc-prose pre");
+    // 2. Render ```mermaid fences as diagrams. mermaid is imported lazily so pages without diagrams never load it.
+    const mermaidBlocks = Array.from(
+      document.querySelectorAll<HTMLElement>(".doc-prose pre > code.language-mermaid")
+    );
+    if (mermaidBlocks.length > 0) {
+      void import("mermaid").then(async ({ default: mermaid }) => {
+        const dark = document.documentElement.classList.contains("dark");
+        // securityLevel "strict" keeps diagram labels from injecting HTML/script.
+        mermaid.initialize({ startOnLoad: false, securityLevel: "strict", theme: dark ? "dark" : "neutral" });
+        for (const [i, code] of mermaidBlocks.entries()) {
+          const pre = code.parentElement;
+          if (!pre || pre.dataset.mermaidDone) continue;
+          pre.dataset.mermaidDone = "1";
+          try {
+            const { svg } = await mermaid.render(`doc-mermaid-${Date.now()}-${i}`, code.textContent ?? "");
+            const figure = document.createElement("div");
+            figure.className = "doc-mermaid my-6 flex justify-center overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4";
+            figure.innerHTML = svg;
+            pre.replaceWith(figure);
+          } catch {
+            // Leave the source visible if a diagram fails to parse.
+          }
+        }
+      });
+    }
+
+    // 3. Setup client-side copy buttons for any code block rendered in htmlContent
+    const preBlocks = document.querySelectorAll<HTMLPreElement>(".doc-prose pre:not(:has(> code.language-mermaid))");
     preBlocks.forEach((pre, index) => {
       if (pre.querySelector(".copy-code-btn")) return;
 
@@ -68,17 +99,17 @@ export function DocViewer({
             <Sparkles className="w-3 h-3 text-indigo-500" />
             Scholar Documentation v{version}
           </span>
-          {meta?.last_updated && (
+          {lastUpdated && (
             <span className="flex items-center gap-1 text-[11px]">
               <Calendar className="w-3 h-3 text-slate-400" />
-              Updated {meta.last_updated}
+              Updated {lastUpdated}
             </span>
           )}
         </div>
 
-        {meta?.description && (
+        {description && (
           <p className="mt-2 text-sm text-slate-600 dark:text-slate-400 leading-relaxed">
-            {meta.description}
+            {description}
           </p>
         )}
       </div>

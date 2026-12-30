@@ -1,10 +1,12 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { ArrowDown, ArrowUp, ChevronDown, ChevronRight } from 'lucide-react';
 
 import { approvalBlockedBy, otherTopics, type DraftChapter, type DraftConcept, type DraftSubtopic, type DraftTopic } from '../_lib/textbook-helpers';
+import { TextbookAddConcept, type NewConceptFields } from './textbook-add-concept';
 import { TextbookReviewConcept } from './textbook-review-concept';
+import type { ReviewFocus } from './textbook-quality-panel';
 
 const FIELD =
   'rounded border border-slate-300 bg-white px-2 py-1 text-xs focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-600 disabled:bg-slate-50 disabled:text-slate-600';
@@ -50,6 +52,7 @@ function ConceptList({ concepts, ownerKey, chapter, readOnly, badNames, parentHi
 
 export function TextbookReviewTopic({
   topic,
+  focus = null,
   chapter,
   readOnly,
   badNames,
@@ -61,8 +64,12 @@ export function TextbookReviewTopic({
   onTopic,
   onSubtopic,
   onConcept,
+  onAddConcept,
+  addDisabledReason = null,
 }: {
   topic: DraftTopic;
+  /** Set by the automatic-checks panel (already limited to this chapter). */
+  focus?: ReviewFocus | null;
   chapter: DraftChapter;
   readOnly: boolean;
   badNames: Set<string>;
@@ -74,14 +81,39 @@ export function TextbookReviewTopic({
   onTopic: (patch: Partial<DraftTopic>) => void;
   onSubtopic: (subKey: string, patch: Partial<DraftSubtopic>) => void;
   onConcept: (conceptKey: string, patch: Partial<DraftConcept>) => void;
+  /** Adds a concept by hand to this topic; resolves true when it was added. */
+  onAddConcept?: (topicKey: string, fields: NewConceptFields) => Promise<boolean>;
+  addDisabledReason?: string | null;
 }) {
   const [open, setOpen] = useState(false);
   const Chevron = open ? ChevronDown : ChevronRight;
   const conceptCount = topic.concepts.length + topic.subtopics.reduce((n, s) => n + s.concepts.length, 0);
+  // The chapter summary counts included concepts only; the topic line says so when some are held out.
+  const includedCount =
+    topic.concepts.filter((c) => c.included).length + topic.subtopics.reduce((n, s) => n + s.concepts.filter((c) => c.included).length, 0);
   const nameBad = badNames.has(topic.key);
+  const holdsFocus =
+    focus !== null &&
+    (focus.topic === topic.key ||
+      (focus.concept !== null && (topic.concepts.some((c) => c.key === focus.concept) || topic.subtopics.some((s) => s.concepts.some((c) => c.key === focus.concept)))));
+  const [seenFocus, setSeenFocus] = useState<number | null>(null);
+  if (focus && holdsFocus && focus.nonce !== seenFocus) {
+    setSeenFocus(focus.nonce);
+    setOpen(true);
+  }
+  useEffect(() => {
+    if (!focus || !holdsFocus) return;
+    // The children render after the state change: wait one frame, then bring the concept (or the topic) into view.
+    const frame = window.requestAnimationFrame(() => {
+      const el = document.getElementById(focus.concept ? `concept-${focus.concept}-name` : `topic-${topic.key}`) ?? document.getElementById(`topic-${topic.key}`);
+      el?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+      el?.focus({ preventScroll: true });
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [focus, holdsFocus, topic.key]);
 
   return (
-    <div className={`rounded-lg border ${topic.included ? 'border-slate-200' : 'border-slate-200 bg-slate-50'}`}>
+    <div id={`topic-${topic.key}`} tabIndex={-1} className={`rounded-lg border outline-none ${topic.included ? 'border-slate-200' : 'border-slate-200 bg-slate-50'}`}>
       <div className="flex flex-wrap items-center gap-2 px-3 py-2">
         <button
           type="button"
@@ -101,7 +133,7 @@ export function TextbookReviewTopic({
           onChange={(e) => onTopic({ name: e.target.value })}
         />
         <span className="text-[11px] text-slate-500">
-          {conceptCount} concepts · page {topic.page ?? '–'}
+          {includedCount === conceptCount ? `${conceptCount} concepts` : `${includedCount} of ${conceptCount} concepts included`} · page {topic.page ?? '–'}
         </span>
         {topic.match.status === 'matched' ? (
           <span className="rounded bg-emerald-50 px-1.5 py-0.5 text-[10px] font-medium text-emerald-700">
@@ -181,6 +213,14 @@ export function TextbookReviewTopic({
               parentHint={approvalBlockedBy(topic.approved, null)}
               onMoveConceptOrder={onMoveConceptOrder}
               onConcept={onConcept}
+            />
+          )}
+          {!readOnly && onAddConcept && (
+            <TextbookAddConcept
+              topicName={topic.name}
+              empty={conceptCount === 0}
+              disabledReason={addDisabledReason}
+              onAdd={(fields) => onAddConcept(topic.key, fields)}
             />
           )}
           {topic.subtopics.map((s, sIdx) => (

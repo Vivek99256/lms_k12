@@ -47,6 +47,8 @@ export type Manifest = {
   visualStyle?: 'animated_visual_explanation' | 'diagram_whiteboard' | 'hybrid_2d_3d' | 'cinematic_video_explanation' | 'cinematic_3d_experimental';
   meta: {title: string; chapter: string; subject: string; standard: string; /** Optional: learning objectives and concept names the introduction reads when the backend sends them. */ objectives?: string[]; concepts?: string[]};
   captions: boolean;
+  /** Offline lesson layouts (les_*) only: the look of the whole video. */
+  theme?: import('./lesson/themes').ThemeName;
   /** v2 scenes only: look of their own subtitles. Legacy scenes keep the overlay below untouched. */
   captionStyle?: {fontSize?: number; position?: 'bottom' | 'top'; background?: 'solid' | 'none'};
   /** v2 scenes only: global multiplier on animation speed (entrances and tweens, never the narration). Default 1. */

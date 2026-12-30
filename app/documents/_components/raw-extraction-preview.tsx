@@ -13,6 +13,8 @@ interface RawExtractionPreviewProps {
   documentId: number;
   versionNumber?: number;
   onOpenOriginal?: () => void;
+  /** Jump to this page (set when a record's source page is clicked elsewhere). */
+  focusPage?: number | null;
 }
 
 type View = 'pages' | 'markdown' | 'text';
@@ -28,7 +30,7 @@ const VIEWS: ReadonlyArray<readonly [View, string]> = [
  * above the view switch, so it is the same page in all three views. Whole-document markdown and selected
  * text are deliberately never rendered.
  */
-export function RawExtractionPreview({ documentId, versionNumber, onOpenOriginal }: RawExtractionPreviewProps) {
+export function RawExtractionPreview({ documentId, versionNumber, onOpenOriginal, focusPage }: RawExtractionPreviewProps) {
   const [data, setData] = useState<PdfExtractionPreview | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -58,6 +60,11 @@ export function RawExtractionPreview({ documentId, versionNumber, onOpenOriginal
       active = false;
     };
   }, [documentId, versionNumber]);
+
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- follows the page picked in a parent screen
+    if (focusPage) setSelectedPage(focusPage);
+  }, [focusPage]);
 
   if (loading) {
     return (

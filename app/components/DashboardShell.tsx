@@ -10,6 +10,7 @@ import { StuckNudgePopup } from '@/components/ai/StuckNudgePopup';
 import type { StuckPromptContext } from '@/lib/ai/stuck-assist-types';
 import { PageAiContextProvider } from '@/contexts/PageAiContext';
 import RightFloatingToolbar from '@/app/components/RightFloatingToolbar';
+import SupportButton from '@/app/components/SupportButton';
 import Level3Subheader from '@/app/components/Level3Subheader';
 import ModuleToolStrip, { isToolStripCategory } from '@/app/components/ModuleToolStrip';
 import { type Level3Item, type MenuItem, type SubmenuItem } from '@/app/data/menuItems';
@@ -1102,6 +1103,7 @@ export default function DashboardShell({ children }: { children: React.ReactNode
           onOpenChange={setIsRightToolbarOpen}
           toggleButtonRef={rightToolbarToggleRef}
         />
+        <SupportButton />
       </div>
     </div>
     </ShellMenuContext.Provider>

@@ -13,11 +13,12 @@ import { DashboardError, EmptyState } from '@/app/dashboard/_components/Dashboar
 import {
   defaultLearnerId,
   fetchAutoStudentDashboard,
-  fetchChapterDashboard,
   type ChapterDashboard,
 } from '@/app/pal/data/pal-eso';
 import ChapterDashboardView from '@/app/pal/eso/_components/ChapterDashboardView';
 import { friendlyError } from '@/lib/user-messages';
+import { StudentLessonsPanel } from '@/app/dashboard/_components/StudentLessonsPanel';
+import { StudentWorkPanel } from '@/app/dashboard/_components/StudentWorkPanel';
 
 /**
  * Shortcuts to the screens this student's account can open. Built from the same
@@ -81,36 +82,30 @@ export default function StudentDashboard() {
 
   const load = useCallback((signal?: AbortSignal) => {
     const learnerId = defaultLearnerId();
-    const syear = buildSessionContext().syear || '2022';
+    // No year in the session is not an error: the server then uses the student's own open enrollment.
+    const syear = buildSessionContext().syear || '';
     if (!learnerId) {
-      setError('Your session is missing academic year information. Please sign in again.');
+      setError('Your session is missing student information. Please sign in again.');
       setLoading(false);
       return;
     }
     setLoading(true);
     setError(null);
+    // The server picks the chapter from this student's own school, enrollment, subjects, the lesson being taught
+    // and their progress. There is no fixed chapter to fall back to: no content is an honest empty state.
     fetchAutoStudentDashboard(learnerId, syear, signal)
       .then((result) => {
         if (result.dashboard && result.dashboard.chapterSections && result.dashboard.chapterSections.length > 0) {
           setNoContent(false);
           setData(result.dashboard);
         } else {
-          return fetchChapterDashboard(learnerId, 1014, signal).then((dash) => {
-            setNoContent(false);
-            setData(dash);
-          });
+          setData(null);
+          setNoContent(true);
         }
       })
       .catch((reason: unknown) => {
         if (signal?.aborted) return;
-        fetchChapterDashboard(learnerId, 1014, signal)
-          .then((dash) => {
-            setNoContent(false);
-            setData(dash);
-          })
-          .catch(() => {
-            setError(friendlyError(reason, "We couldn't load your learning dashboard. Please try again."));
-          });
+        setError(friendlyError(reason, "We couldn't load your learning dashboard. Please try again."));
       })
       .finally(() => {
         if (!signal?.aborted) setLoading(false);
@@ -144,6 +139,10 @@ export default function StudentDashboard() {
           </div>
         </>
       )}
+
+      {/* Scheduled class lessons come from the timetable, independent of the PAL diagnostic content below. */}
+      <div className="mt-6"><StudentLessonsPanel /></div>
+      <div className="mt-6"><StudentWorkPanel /></div>
 
       {!loading && error && <DashboardError message={error} onRetry={() => load()} />}
 

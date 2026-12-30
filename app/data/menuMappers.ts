@@ -221,8 +221,16 @@ function isUnreachableMenuRoute(route: string): boolean {
   return /\.[A-Za-z_-]+$/.test(last);
 }
 
+/**
+ * tblmenumaster rows that exist only so a right can be granted in Group-wise Rights.
+ * They have no page, so they must never be drawn as a menu item or tab.
+ */
+export function isPermissionOnlyMenuLink(link: string | null | undefined): boolean {
+  return normalizeMenuLink(link).startsWith('offline_video.');
+}
+
 export function isVisibleMenuLink(link: string | null | undefined): boolean {
-  if (HIDDEN_MENU_LINKS.has(normalizeMenuLink(link))) return false;
+  if (HIDDEN_MENU_LINKS.has(normalizeMenuLink(link)) || isPermissionOnlyMenuLink(link)) return false;
   if (!link) return true;
   if (NO_SCREEN_MENU_LINKS.has(normalizeMenuLink(link))) return false;
   const route = resolveRoute(link);

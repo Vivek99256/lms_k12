@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ChevronDown, ChevronRight } from 'lucide-react';
 
 import { InlineMessage } from '@/app/fees/_components/fees-shared';
@@ -117,21 +117,27 @@ export function TextbookChapters({ textbook }: { textbook: TextbookRow }) {
     textbook.stage === 'completed';
   const refreshKey = `${textbook.id}:${textbook.stage}:${textbook.summary?.stored_topics ?? ''}:${textbook.summary?.stored_concepts ?? ''}:${textbook.summary?.approved_topics ?? ''}:${textbook.summary?.approved_concepts ?? ''}:${textbook.summary?.pending_updates ?? ''}:${textbook.extraction?.updated_at ?? ''}`;
 
+  // A slow server can take longer than the list's refresh interval. A response is applied even if a newer request has started
+  // meanwhile (the newest one to finish wins), so the skeleton never stays up because every request was superseded.
+  const latestApplied = useRef(0);
+  const issued = useRef(0);
   useEffect(() => {
     if (!ready) return;
-    let alive = true;
+    const seq = ++issued.current;
     Promise.all([IdmsApi.getTextbookReview(textbook.id), hasStored ? IdmsApi.getTextbookTree(textbook.id) : Promise.resolve(null)])
       .then(([r, t]) => {
-        if (!alive) return;
+        if (seq < latestApplied.current) return;
+        latestApplied.current = seq;
         setReview(r.data);
         setTree(t ? t.data : null);
         setError(null);
+        setLoading(false);
       })
-      .catch((e) => alive && setError(e instanceof Error ? e.message : 'The chapters could not be loaded.'))
-      .finally(() => alive && setLoading(false));
-    return () => {
-      alive = false;
-    };
+      .catch((e) => {
+        if (seq < latestApplied.current) return;
+        setError(e instanceof Error ? e.message : 'The chapters could not be loaded.');
+        setLoading(false);
+      });
   }, [textbook.id, ready, hasStored, refreshKey]);
 
   if (!ready) {

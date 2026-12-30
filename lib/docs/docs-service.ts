@@ -14,6 +14,7 @@ import {
   DocTocItem,
   SearchDocResult,
   AVAILABLE_VERSIONS,
+  findVersionMeta,
 } from "./docs-types";
 
 export { AVAILABLE_VERSIONS };
@@ -21,22 +22,21 @@ export type { DocNavItem, DocTocItem, SearchDocResult };
 
 const DOCS_BASE_DIR = path.join(process.cwd(), "docs");
 
-// Resolve physical disk directory for a version (1.0.0 maps directly to docs/v1)
-export function getDocsVersionDir(version: string): string {
-  if (version === "1.0.0" || version === "v1" || version === "1") {
-    return path.join(DOCS_BASE_DIR, "v1");
-  }
+// Resolve the physical directory for a version. Only versions registered in AVAILABLE_VERSIONS resolve;
+// the version string comes from the URL/query, so it is never joined into a path directly (path traversal).
+export function getDocsVersionDir(version: string): string | null {
+  const meta = findVersionMeta(version);
+  return meta ? path.join(DOCS_BASE_DIR, meta.dir) : null;
+}
 
-  const direct = path.join(DOCS_BASE_DIR, version);
-  if (
-    fs.existsSync(/*turbopackIgnore: true*/ direct) &&
-    fs.statSync(/*turbopackIgnore: true*/ direct).isDirectory()
-  ) {
-    return direct;
-  }
+// Nav items are serialised to client components, so they carry a docs-relative path, never the server's absolute path.
+function toDocsRelative(fullPath: string): string {
+  return path.relative(DOCS_BASE_DIR, fullPath).split(path.sep).join("/");
+}
 
-  // Fallback to docs/v1
-  return path.join(DOCS_BASE_DIR, "v1");
+function isInside(parent: string, child: string): boolean {
+  const rel = path.relative(parent, child);
+  return rel === "" || (!rel.startsWith("..") && !path.isAbsolute(rel));
 }
 
 function formatTitleFromSlug(filename: string): string {
@@ -50,7 +50,7 @@ function formatTitleFromSlug(filename: string): string {
 
 export function buildDocNavTree(version: string, currentDir?: string, relativeUrlPrefix = ""): DocNavItem[] {
   const baseDir = currentDir || getDocsVersionDir(version);
-  if (!fs.existsSync(/*turbopackIgnore: true*/ baseDir)) return [];
+  if (!baseDir || !fs.existsSync(/*turbopackIgnore: true*/ baseDir)) return [];
 
   const entries = fs.readdirSync(/*turbopackIgnore: true*/ baseDir, { withFileTypes: true });
   const items: DocNavItem[] = [];
@@ -69,7 +69,7 @@ export function buildDocNavTree(version: string, currentDir?: string, relativeUr
         items.push({
           title: formatTitleFromSlug(entry.name),
           slug: entry.name,
-          path: fullPath,
+          path: toDocsRelative(fullPath),
           href: `/docs/${version}/${subPrefix}`,
           children: subItems,
         });
@@ -106,7 +106,7 @@ export function buildDocNavTree(version: string, currentDir?: string, relativeUr
       items.push({
         title: pageTitle,
         slug: slugName,
-        path: fullPath,
+        path: toDocsRelative(fullPath),
         href: hrefSlug,
         isIndex,
       });
@@ -206,6 +206,10 @@ export async function renderMarkdownToHtml(rawMarkdown: string): Promise<string>
 
 export function resolveDocFilePath(version: string, slugParts: string[]): string | null {
   const versionDir = getDocsVersionDir(version);
+  if (!versionDir) return null;
+  if (slugParts?.some((p) => p === ".." || p.includes("/") || p.includes("\\") || p.includes("\0"))) {
+    return null;
+  }
 
   if (!slugParts || slugParts.length === 0) {
     const rootReadme = path.join(versionDir, "README.md");
@@ -214,6 +218,7 @@ export function resolveDocFilePath(version: string, slugParts: string[]): string
   }
 
   const relativePath = path.join(/*turbopackIgnore: true*/ ...slugParts);
+  if (!isInside(versionDir, path.join(/*turbopackIgnore: true*/ versionDir, relativePath))) return null;
   const directMd = path.join(/*turbopackIgnore: true*/ versionDir, `${relativePath}.md`);
   if (fs.existsSync(/*turbopackIgnore: true*/ directMd)) return directMd;
 
@@ -234,6 +239,7 @@ export function searchDocs(version: string, query: string): SearchDocResult[] {
 
   const lowerQ = query.toLowerCase().trim();
   const versionDir = getDocsVersionDir(version);
+  if (!versionDir) return [];
   const results: SearchDocResult[] = [];
 
   function traverse(dir: string, relPath = "") {

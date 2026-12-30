@@ -39,6 +39,7 @@ export {
   type EngineData,
   type EntityRef,
   type ErrorCode,
+  type Finding,
   type GatewayResult,
   type GenerateData,
   type GenerateInput,
