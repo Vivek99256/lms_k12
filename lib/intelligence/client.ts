@@ -1383,11 +1383,20 @@ export type ModuleAutomationMatch = {
   shared_tables?: string[];
 };
 export const matchModuleAutomation = (c: IntelligenceContext, body: { module: string; instruction: string }) => post<ModuleAutomationMatch>(c, "/autonomous-dev/module-automation/match", body);
-export const analyzeModuleForAutomation = (c: IntelligenceContext, body: { module: string; instruction: string; extend_of?: string }) =>
+export const analyzeModuleForAutomation = (c: IntelligenceContext, body: { module: string; instruction: string; extend_of?: string; /** Background-job watcher only. */ watch?: string[]; safe_retry?: boolean }) =>
   post<ModuleAutomationProposal>(c, "/autonomous-dev/module-automation/analyze", body);
 export const testModuleAutomation = (c: IntelligenceContext, id: string) => post<ModuleAutomationProposal>(c, `/autonomous-dev/module-automation/${encodeURIComponent(id)}/test`, {});
 export const approveModuleAutomation = (c: IntelligenceContext, id: string) => post<ModuleAutomationProposal>(c, `/autonomous-dev/module-automation/${encodeURIComponent(id)}/approve`, {});
-export const activateModuleAutomation = (c: IntelligenceContext, id: string) => post<ModuleAutomationProposal>(c, `/autonomous-dev/module-automation/${encodeURIComponent(id)}/activate`, {});
+/** `scheduleMinutes` makes it run by itself at that interval; without it, it runs only when someone starts it. */
+export const activateModuleAutomation = (c: IntelligenceContext, id: string, scheduleMinutes?: number) => post<ModuleAutomationProposal>(c, `/autonomous-dev/module-automation/${encodeURIComponent(id)}/activate`, scheduleMinutes ? { schedule_minutes: scheduleMinutes } : {});
+export type AutomationSchedule = { every_minutes: number; last_run_at: string | null; last_status: string | null; last_note: string | null; next_run_at: string; set_by: number | null };
+/** Set, change or (null) remove the recurring schedule of an activated automation. */
+export const setModuleAutomationSchedule = (c: IntelligenceContext, id: string, minutes: number | null) => post<{ schedule: AutomationSchedule | null }>(c, `/autonomous-dev/module-automation/${encodeURIComponent(id)}/schedule`, { schedule_minutes: minutes });
+export type BackgroundJobReading = {
+  key: string; label: string; command: string | null; state: 'ok' | 'stale' | 'never' | 'failing' | 'backlog' | 'disabled' | 'unknown';
+  detail: string; retryable: boolean; safe_retry?: boolean; last_success_at: string | null; age_minutes: number | null;
+};
+export const getBackgroundJobs = (c: IntelligenceContext) => get<{ jobs: BackgroundJobReading[]; heartbeats_installed: boolean }>(c, "/autonomous-dev/module-automation/background-jobs");
 /** Start one run. `job` picks which requirement of the automation runs (the first when omitted). */
 export const startModuleAutomation = (c: IntelligenceContext, id: string, job?: string) => post<{ run: Record<string, unknown> }>(c, `/autonomous-dev/module-automation/${encodeURIComponent(id)}/start`, job ? { job } : {});
 /** Edit: proposes a NEW version of the automation from a changed requirement. The running version is untouched until the new one is tested, approved and activated. */
@@ -1401,6 +1410,9 @@ export const deleteModuleAutomation = (c: IntelligenceContext, id: string) => de
 /** What a module's automation is doing: latest run, analysis of the real data, the draft waiting for approval, and the run log. Read only. */
 export type ModuleAutomationLatest = {
   module: string;
+  schedule?: AutomationSchedule | null;
+  /** Live health of the watched jobs; only for a background-job watcher. */
+  monitor?: BackgroundJobReading[] | null;
   automation: null | {
     proposal: string | null; status: string; instruction: string; changes_data: boolean;
     jobs: Array<{ id: string; title: string; instruction: string; changes_data: boolean }>;

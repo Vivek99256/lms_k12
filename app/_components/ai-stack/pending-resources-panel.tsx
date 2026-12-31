@@ -15,16 +15,24 @@ import { ChapterQuestionsList } from './chapter-questions-list';
 /** What a card is called on screen: the Assessment resource is the chapter's questions in the Question Master. */
 const resourceLabel = (r: PendingResource) => (r.document_kind === 'assessment' || r.resource_type === 'Assessment' ? 'Questions' : r.resource_type);
 
+/** Where the finished resource is stored: a teacher training deck is Teacher Workspace, everything else Classroom Resource. */
+const destination = (r: PendingResource) => (r.document_kind?.startsWith('teacher_training') ? 'Teacher Workspace' : 'Classroom Resource');
+
 const POLL_MS = 8000;
 // A deck or document takes minutes; stop asking after this long and say so rather than spin for ever.
 const GIVE_UP_MS = 45 * 60 * 1000;
+// A task that failed only because no worker took it is retried by itself this many times, this far apart (times the attempt number).
+const AUTO_RETRY_MAX = 2;
+const AUTO_RETRY_DELAY_MS = 15000;
 
 const keyOf = resourceKey;
 
 /** Where the finished resource is read: the chapter's Classroom Resource list. */
 function classroomResourceHref(r: PendingResource): string | null {
   if (!r.subject_id || !r.standard_id) return null;
-  return `/course-master/${r.subject_id}-${r.standard_id}/chapters?view=content&resourceType=classroom&chapterId=${r.chapter_id}&expandedChapterId=${r.chapter_id}`;
+  // A teacher training deck is read in the Teacher Workspace lane of the same chapter list.
+  const lane = r.document_kind?.startsWith('teacher_training') ? 'teacher' : 'classroom';
+  return `/course-master/${r.subject_id}-${r.standard_id}/chapters?view=content&resourceType=${lane}&chapterId=${r.chapter_id}&expandedChapterId=${r.chapter_id}`;
 }
 
 interface Props {
@@ -145,6 +153,25 @@ export function PendingResourcesPanel({ resources, readContext, onSummary, title
     }
   };
 
+  // Nobody should have to press Retry for a task that failed only because no worker took it: try again by itself, a bounded number of
+  // times and a little apart, so a real fault still ends on the failed card with its reason instead of looping for ever.
+  const autoRetries = useRef<Record<string, number>>({});
+  const autoTimers = useRef<ReturnType<typeof setTimeout>[]>([]);
+  // Pending retries must outlive the re-runs of the effect below (every poll answer changes `states`); only leaving the panel cancels them.
+  useEffect(() => () => autoTimers.current.forEach(clearTimeout), []);
+  useEffect(() => {
+    for (const { r, key, originalKey } of watched) {
+      const st = states[key];
+      if (st?.state !== 'failed' || !st.retryable || retrying[key]) continue;
+      const done = autoRetries.current[key] ?? 0;
+      if (done >= AUTO_RETRY_MAX) continue;
+      autoRetries.current[key] = done + 1;
+      autoTimers.current.push(setTimeout(() => void retry(r, key, originalKey), AUTO_RETRY_DELAY_MS * (done + 1)));
+    }
+    // `retry` only reads state through setters and refs; the effect should run when the answers change.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [states, watchedKey]);
+
   const counts = useMemo(() => {
     let stored = 0;
     let failed = 0;
@@ -200,7 +227,8 @@ export function PendingResourcesPanel({ resources, readContext, onSummary, title
         {watched.map(({ r, key, originalKey }) => {
           const state = states[key]?.state ?? 'running';
           const status = states[key];
-          const href = status?.url || classroomResourceHref(r);
+          // A teacher training deck is a .pptx: its file URL makes the browser download it, so it links to the Teacher Workspace page.
+          const href = r.document_kind?.startsWith('teacher_training') ? classroomResourceHref(r) || status?.url : status?.url || classroomResourceHref(r);
           return (
             <div key={key} className="rounded-xl border border-slate-200 bg-white p-3 space-y-1.5">
               <div className="flex items-start justify-between gap-2">
@@ -251,18 +279,18 @@ export function PendingResourcesPanel({ resources, readContext, onSummary, title
                   The questions are saved in the Question Master for this chapter. Next: Create Question Paper continues in Exam &amp; Assessment, where its agents check every question type, generate what is still missing, in batches of 10, and build the paper.
                 </p>
               ) : state === 'stored' ? (
-                <p className="text-[11px] leading-4 text-slate-600">Available in Classroom Resource.</p>
+                <p className="text-[11px] leading-4 text-slate-600">{`Available in ${destination(r)}.`}</p>
               ) : status?.progress ? null : state === 'queued' ? (
                 <p className="text-[11px] leading-4 text-slate-600">
                   Waiting for a worker to pick it up. It starts by itself; if it waits more than 30 minutes you can retry it here.
                 </p>
               ) : (
                 <p className="text-[11px] leading-4 text-slate-600">
-                  {gaveUp ? 'Still not finished after a long wait. It may still appear in Classroom Resource; check there.' : 'It is stored automatically once it passes validation.'}
+                  {gaveUp ? `Still not finished after a long wait. It may still appear in ${destination(r)}; check there.` : 'It is stored automatically once it passes validation.'}
                 </p>
               )}
               {status?.progress && state !== 'failed' && gaveUp && state !== 'stored' ? (
-                <p className="text-[11px] leading-4 text-slate-600">Still not finished after a long wait. It may still appear in Classroom Resource; check there.</p>
+                <p className="text-[11px] leading-4 text-slate-600">{`Still not finished after a long wait. It may still appear in ${destination(r)}; check there.`}</p>
               ) : null}
               {status?.progress ? <ExecutionTracker progress={status.progress} state={state} /> : null}
               {state === 'stored' && r.document_kind === 'assessment' ? (
@@ -281,7 +309,7 @@ export function PendingResourcesPanel({ resources, readContext, onSummary, title
                   href={href}
                   className="inline-flex items-center rounded-lg border border-emerald-300 bg-white px-2.5 py-1 text-xs font-bold text-emerald-800 hover:bg-emerald-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-emerald-500"
                 >
-                  Open in Classroom Resource
+                  {`Open in ${destination(r)}`}
                 </a>
               ) : null}
             </div>

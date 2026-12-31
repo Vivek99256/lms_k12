@@ -839,7 +839,7 @@ export const ROADMAP_ITEMS: RoadmapItem[] = [
     phase: 'Phase 2',
     status: 'live',
     audience: 'customer',
-    href: '/docs/1.0.0',
+    href: '/docs',
     evidence: ['app/docs/[version]/page.tsx', 'lib/docs/docs-service.ts'],
   },
 

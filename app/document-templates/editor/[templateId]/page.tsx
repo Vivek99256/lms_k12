@@ -31,7 +31,13 @@ import { TableBlock } from '@/components/document-template/blocks/TableBlock';
 import { DrawingBlock } from '@/components/document-template/blocks/DrawingBlock';
 import { LineBlock } from '@/components/document-template/blocks/LineBlock';
 
-import { fetchTemplate, type TemplateCategory, type TemplateStatus } from '@/app/document-templates/api';
+import { AiEditPanel } from '@/components/document-template/editor/AiEditPanel';
+import {
+  AI_EDIT_AVAILABLE,
+  fetchTemplate,
+  type TemplateCategory,
+  type TemplateStatus,
+} from '@/app/document-templates/api';
 
 const RESOLVER = {
   TextBlock,
@@ -166,6 +172,11 @@ function EditorShell({
 
     (async () => {
       if (templateId === 'new' || !/^\d+$/.test(templateId)) {
+        // "Create a blank <category>" in the gallery arrives as ?category=…
+        const wanted = new URLSearchParams(window.location.search).get('category');
+        if (wanted && /^[a-z_]+$/.test(wanted)) {
+          setMeta((current) => ({ ...current, category: wanted as TemplateCategory }));
+        }
         applyContent(createEmptyDocument());
         hasLoaded.current = true;
         if (!cancelled) setLoading(false);
@@ -260,6 +271,9 @@ function EditorShell({
             }}
           />
         </div>
+
+        {/* The assistant docks between the tool rail and the canvas, so the canvas makes room for it. */}
+        {AI_EDIT_AVAILABLE && !loading ? <AiEditPanel /> : null}
 
         <div className="relative flex flex-1 overflow-hidden">
           {/* Portal target for the text block's bubble menu, so it centres over the canvas. */}

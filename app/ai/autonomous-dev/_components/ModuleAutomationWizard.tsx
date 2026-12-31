@@ -21,8 +21,12 @@ import type { ModuleCard } from '@/lib/intelligence/orchestrator-view';
 import { sameModule, type MenuModule } from '@/lib/intelligence/simple-system';
 import { readModuleWorkspaceSession } from '@/lib/module-ai/module-ai-stack';
 
+import { GeneratedAutomationDashboard } from '@/app/_components/ai-stack/generated-automation-dashboard';
+
 import { SectionCard } from '../../_components/console-ui';
 import { AutomationManageActions } from './AutomationManageActions';
+import { ScheduleSelect } from './AutomationSchedule';
+import { BackgroundJobMonitorCard } from './BackgroundJobMonitorCard';
 import { type AutomationSuggestion, createActivateAndRun, isAutomationSuggestion, runExistingRequirement } from '@/lib/intelligence/auto-create-automation';
 import { AdvicePanel, ExistingAgentsPanel } from './ModuleUnderstanding';
 import { useAutomationModules } from './useAutomationModules';
@@ -128,9 +132,10 @@ function markStarted(id: string, status: string) {
 
 export function ModuleAutomationWizard({ preselect, menu, cards }: { preselect?: string | null; menu?: MenuModule[]; cards?: ModuleCard[] } = {}) {
   const context = readModuleWorkspaceSession();
-  const { modules, error: moduleError } = useAutomationModules(menu, cards);
+  const { modules, error: moduleError } = useAutomationModules(menu, cards, { tools: true });
   const [module, setModule] = useState('');
   const [instruction, setInstruction] = useState('');
+  const [scheduleMinutes, setScheduleMinutes] = useState<number | null>(null);
   const [proposal, setProposal] = useState<ModuleAutomationProposal | null>(null);
   const [recent, setRecent] = useState<ModuleAutomationProposal[]>([]);
   const [busy, setBusy] = useState<string | null>(null);
@@ -139,6 +144,9 @@ export function ModuleAutomationWizard({ preselect, menu, cards }: { preselect?:
   const [started, setStarted] = useState<string | null>(null);
   const [advice, setAdvice] = useState<ModuleAdvice | null>(null);
   const [completedNotice, setCompletedNotice] = useState<{ id: string; label: string } | null>(null);
+  /** What was just asked and ran: shown with its output until the next requirement is started. */
+  const [result, setResult] = useState<{ id: string; module: string; label: string; instruction: string } | null>(null);
+  const [showHistory, setShowHistory] = useState(false);
   const [autoSteps, setAutoSteps] = useState<string[]>([]);
   const [autoFailed, setAutoFailed] = useState(false);
   const [showSteps, setShowSteps] = useState(false);
@@ -185,6 +193,7 @@ export function ModuleAutomationWizard({ preselect, menu, cards }: { preselect?:
     setStarted(null);
     setAdvice(null);
     setCompletedNotice(null);
+    setResult(null);
     const m = modules.find((x) => x.module === value);
     if (value && m && !m.has_agents) study(value);
   }
@@ -207,10 +216,10 @@ export function ModuleAutomationWizard({ preselect, menu, cards }: { preselect?:
    */
   async function createAndRun(extendOf?: string) {
     await act('auto', async () => {
-      setStarted(null); setCompletedNotice(null); setAutoNote(''); setSuggestion(null); setAutoSteps([]); setAutoFailed(false);
+      setStarted(null); setCompletedNotice(null); setResult(null); setAutoNote(''); setSuggestion(null); setAutoSteps([]); setAutoFailed(false);
       let done;
       try {
-        done = await createActivateAndRun(context, { module, instruction, extendOf }, {
+        done = await createActivateAndRun(context, { module, instruction, extendOf, ...(scheduleMinutes ? { scheduleMinutes } : {}) }, {
           onStep: (t) => setAutoSteps((cur) => (cur[cur.length - 1] === t ? cur : [...cur, t])),
           onProposal: (x) => { setProposal(x); void loadRecent(); },
         });
@@ -223,6 +232,7 @@ export function ModuleAutomationWizard({ preselect, menu, cards }: { preselect?:
       const { proposal: p, runStatus } = done;
       markStarted(p.id, runStatus);
       void loadRecent();
+      setResult({ id: p.id, module: p.module, label: p.module === module ? (selected?.label ?? p.module.replace(/_/g, ' ')) : p.module.replace(/_/g, ' '), instruction: instruction.trim() });
       if (runStatus === 'completed') {
         setCompletedNotice({ id: p.id, label: selected?.label ?? p.module.replace(/_/g, ' ') });
         closeProposal();
@@ -245,6 +255,7 @@ export function ModuleAutomationWizard({ preselect, menu, cards }: { preselect?:
   }
 
   return (
+    <div className="space-y-4">
     <SectionCard title="Create automation for a module" description="Pick a module, describe the manual work in your own words, and press one button. We build the agents, test them safely and run them on your data. Anything that would change your data waits for your approval first.">
       <div className="space-y-4">
         <SimpleSteps module={!!module || !!completedNotice} ready={!!completedNotice || (!!module && instruction.trim().length >= 10)} running={busy === 'auto'} finished={!!completedNotice || started === 'completed' || proposal?.status === 'active'} />
@@ -254,7 +265,7 @@ export function ModuleAutomationWizard({ preselect, menu, cards }: { preselect?:
             <select value={module} onChange={(e) => choose(e.target.value)} className="mt-1 h-9 w-full rounded border border-border bg-background px-2 text-sm">
               <option value="">Select a module…</option>
               {[...new Set(modules.map((m) => m.group ?? ''))].map((g) => {
-                const opts = modules.filter((m) => (m.group ?? '') === g).map((m) => <option key={m.module} value={m.module}>{m.label}{m.has_agents ? ` (${m.agents.length} agent${m.agents.length === 1 ? '' : 's'})` : ' (no agents yet)'}</option>);
+                const opts = modules.filter((m) => (m.group ?? '') === g).map((m) => <option key={m.module} value={m.module} disabled={m.disabled}>{m.label}{m.disabled ? ' (no school data to work on)' : m.has_agents ? ` (${m.agents.length} agent${m.agents.length === 1 ? '' : 's'})` : ' (no agents yet)'}</option>);
                 return g ? <optgroup key={g} label={g}>{opts}</optgroup> : opts;
               })}
             </select>
@@ -278,6 +289,7 @@ export function ModuleAutomationWizard({ preselect, menu, cards }: { preselect?:
 
         <div className="space-y-2 rounded-lg border border-primary/30 bg-primary/5 p-3">
           <p className="text-xs font-medium text-foreground">Step 3 · Create &amp; run</p>
+          <ScheduleSelect value={scheduleMinutes} onChange={setScheduleMinutes} disabled={busy !== null} />
           <div className="flex flex-wrap items-center gap-3">
             <button
               type="button"
@@ -363,19 +375,56 @@ export function ModuleAutomationWizard({ preselect, menu, cards }: { preselect?:
           <div role="status" className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-emerald-500/40 bg-emerald-500/10 p-3 text-sm text-emerald-900">
             <p className="flex items-center gap-2 font-medium">
               <CheckCircle2 className="size-4 shrink-0 text-emerald-600" aria-hidden />
-              <span><b>{completedNotice.id}</b> ({completedNotice.label}) completed successfully! Agents are registered, active, and ran cleanly. You can view it anytime from Recent automations below.</span>
+              <span><b>{completedNotice.id}</b> ({completedNotice.label}) completed successfully! Agents are registered, active, and ran cleanly. Its result is below, and it now lives in that module&apos;s AI Stack → Automations.</span>
             </p>
             <button type="button" className="rounded border border-emerald-600/30 bg-white px-2.5 py-1 text-xs font-medium text-emerald-900 hover:bg-emerald-50" onClick={() => setCompletedNotice(null)}>Dismiss</button>
           </div>
         )}
 
+        {proposal && (
+          <ProposalView proposal={proposal} busy={busy} started={started}
+            onClose={closeProposal}
+            onTest={() => void act('test', async () => { const u = await testModuleAutomation(context, proposal.id); setProposal(u); void loadRecent(); })}
+            onApprove={() => void act('approve', async () => { const u = await approveModuleAutomation(context, proposal.id); setProposal(u); void loadRecent(); })}
+            onActivate={() => void act('activate', async () => { const u = scheduleMinutes ? await activateModuleAutomation(context, proposal.id, scheduleMinutes) : await activateModuleAutomation(context, proposal.id); setProposal(u); void loadRecent(); })}
+            onStart={() => void act('start', async () => {
+              const r = await startModuleAutomation(context, proposal.id);
+              const runStatus = String(r.run?.status ?? 'completed');
+              markStarted(proposal.id, runStatus);
+              if (runStatus === 'completed') {
+                const modLabel = selected?.label ?? proposal.module.replace(/_/g, ' ');
+                setCompletedNotice({ id: proposal.id, label: modLabel });
+                closeProposal();
+              } else {
+                setStarted(runStatus);
+              }
+              void loadRecent();
+            })}
+          />
+        )}
+
+        {result && (
+          <section aria-label="Result of your requirement" className="space-y-2 rounded-lg border border-primary/40 bg-primary/5 p-3 text-sm">
+            <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Your requirement · {result.label}</p>
+            <p className="text-foreground">{result.instruction}</p>
+            <p className="text-xs text-muted-foreground">Output of {result.id}. It is also under {result.label} → AI Stack → Automations.</p>
+            <GeneratedAutomationDashboard module={result.module} />
+          </section>
+        )}
+
         {recent.length > 0 && (() => {
           const runMap = startedIds();
           return (
-            <section aria-label="Recent automations" className="space-y-2 rounded-lg border border-border p-3 text-sm">
-              <p className="font-medium text-foreground">Recent automations</p>
-              <ul className="space-y-1.5">
-                {recent.slice(0, 8).map((p) => {
+            <section aria-label="Automation history" className="space-y-2 rounded-lg border border-dashed border-border bg-muted/20 p-3 text-sm">
+              <button type="button" aria-expanded={showHistory} onClick={() => setShowHistory((v) => !v)} className="flex w-full items-center justify-between gap-2 text-left">
+                <span>
+                  <span className="font-medium text-foreground">History ({recent.length})</span>
+                  <span className="block text-xs text-muted-foreground">Automations created earlier. Active ones keep running in their module&apos;s AI Stack.</span>
+                </span>
+                <span className="text-xs underline">{showHistory ? 'Hide' : 'Show'}</span>
+              </button>
+              {showHistory && <ul className="space-y-1.5">
+                {recent.slice(0, 20).map((p) => {
                   const ranStatus = runMap[p.id];
                   const isDone = p.status === 'active';
                   const isCurrent = proposal?.id === p.id;
@@ -401,34 +450,15 @@ export function ModuleAutomationWizard({ preselect, menu, cards }: { preselect?:
                     </li>
                   );
                 })}
-              </ul>
+              </ul>}
             </section>
           );
         })()}
-
-        {proposal && (
-          <ProposalView proposal={proposal} busy={busy} started={started}
-            onClose={closeProposal}
-            onTest={() => void act('test', async () => { const u = await testModuleAutomation(context, proposal.id); setProposal(u); void loadRecent(); })}
-            onApprove={() => void act('approve', async () => { const u = await approveModuleAutomation(context, proposal.id); setProposal(u); void loadRecent(); })}
-            onActivate={() => void act('activate', async () => { const u = await activateModuleAutomation(context, proposal.id); setProposal(u); void loadRecent(); })}
-            onStart={() => void act('start', async () => {
-              const r = await startModuleAutomation(context, proposal.id);
-              const runStatus = String(r.run?.status ?? 'completed');
-              markStarted(proposal.id, runStatus);
-              if (runStatus === 'completed') {
-                const modLabel = selected?.label ?? proposal.module.replace(/_/g, ' ');
-                setCompletedNotice({ id: proposal.id, label: modLabel });
-                closeProposal();
-              } else {
-                setStarted(runStatus);
-              }
-              void loadRecent();
-            })}
-          />
-        )}
       </div>
     </SectionCard>
+    {/* Remounts when a requirement typed above turns into a watcher, so it appears without a reload. */}
+    <BackgroundJobMonitorCard key={`${proposal?.id ?? ''}-${proposal?.status ?? ''}`} />
+    </div>
   );
 }
 

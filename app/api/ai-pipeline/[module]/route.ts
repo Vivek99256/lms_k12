@@ -67,8 +67,18 @@ async function forward(request: NextRequest, module: string, path: string, metho
     return { upstream: new Response(null, { status: 401 }), json: { success: false, message: 'Sign in again: this request carries no valid session.' } };
   }
 
-  const send = (token: string) =>
-    fetch(url, {
+  const isOutputsGet = method === 'GET' && (path === 'outputs' || path.startsWith('outputs?'));
+  const timeoutMs = method === 'GET' ? (isOutputsGet ? 90_000 : 60_000) : 280_000;
+  const send = (token: string) => {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(new DOMException(`Upstream timed out after ${timeoutMs}ms`, 'TimeoutError')), timeoutMs);
+    const onClientAbort = () => controller.abort(request.signal.reason ?? new DOMException('Client aborted request', 'AbortError'));
+    if (request.signal.aborted) {
+      onClientAbort();
+    } else {
+      request.signal.addEventListener('abort', onClientAbort, { once: true });
+    }
+    return fetch(url, {
       method,
       headers: {
         Accept: 'application/json',
@@ -78,14 +88,21 @@ async function forward(request: NextRequest, module: string, path: string, metho
       },
       body: method === 'POST' ? JSON.stringify(body ?? {}) : undefined,
       cache: 'no-store',
-      signal: AbortSignal.timeout(method === 'GET' ? 45_000 : 280_000),
+      signal: controller.signal,
+    }).finally(() => {
+      clearTimeout(timer);
+      request.signal.removeEventListener('abort', onClientAbort);
     });
+  };
 
   let upstream: Response;
   try {
     upstream = await send(token);
   } catch (err) {
-    if (method !== 'GET') throw err;
+    const isAbortOrTimeout =
+      request.signal.aborted ||
+      (err instanceof Error && (err.name === 'TimeoutError' || err.name === 'AbortError'));
+    if (method !== 'GET' || isAbortOrTimeout) throw err;
     await new Promise((resolve) => setTimeout(resolve, 250));
     upstream = await send(token);
   }
@@ -114,6 +131,20 @@ export async function GET(request: NextRequest, { params }: Ctx) {
     const { upstream, json } = await forward(request, module, `${action}${qs.size ? `?${qs}` : ''}`, 'GET');
     return NextResponse.json(json, { status: upstream.status });
   } catch (error) {
+    const isTimeout = error instanceof Error && error.name === 'TimeoutError';
+    const isAbort = request.signal.aborted || (error instanceof Error && error.name === 'AbortError');
+    if (isTimeout) {
+      return NextResponse.json(
+        { success: false, message: 'The server took too long to respond. Please try again.' },
+        { status: 504 },
+      );
+    }
+    if (isAbort) {
+      return NextResponse.json(
+        { success: false, message: 'Request was canceled.' },
+        { status: 499 },
+      );
+    }
     return NextResponse.json(
       { success: false, message: error instanceof Error ? error.message : 'Proxy failed' },
       { status: 500 },
@@ -187,6 +218,20 @@ export async function POST(request: NextRequest, { params }: Ctx) {
 
     return NextResponse.json(json, { status: upstream.status });
   } catch (error) {
+    const isTimeout = error instanceof Error && error.name === 'TimeoutError';
+    const isAbort = request.signal.aborted || (error instanceof Error && error.name === 'AbortError');
+    if (isTimeout) {
+      return NextResponse.json(
+        { success: false, message: 'The server took too long to respond. Please try again.' },
+        { status: 504 },
+      );
+    }
+    if (isAbort) {
+      return NextResponse.json(
+        { success: false, message: 'Request was canceled.' },
+        { status: 499 },
+      );
+    }
     return NextResponse.json(
       { success: false, message: error instanceof Error ? error.message : 'Proxy failed' },
       { status: 500 },

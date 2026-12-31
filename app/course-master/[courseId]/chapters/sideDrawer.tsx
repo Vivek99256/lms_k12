@@ -24,6 +24,10 @@ import { getRequestContext, getSyear } from '../../request-context';
 
 const DEFAULT_SLIDE_COUNT = 30;
 const GAMMA_GENERATION_TIMEOUT_MS = 10 * 60 * 1000;
+// A teacher training deck is written by the agent in the background; the drawer asks how it is getting on this often, for this long.
+const TEACHER_DECK_POLL_MS = 8000;
+const TEACHER_DECK_POLL_MAX_MS = 20 * 60 * 1000;
+const TEACHER_DECK_LANGUAGES = ['English', 'Hindi', 'Gujarati'] as const;
 const ALL_CONTENT_TYPES_VALUE = 'All content types';
 const CONTENT_TYPE_OPTIONS = [
   { label: 'Presentation', value: 'Presentation', apiValue: 'presentation' },
@@ -252,6 +256,9 @@ export function GeneratePresentationDrawer({
   const [teacherContentType, setTeacherContentType] = useState<string>(TEACHER_PRESENTATION_TYPE);
   const [presentationChapterId, setPresentationChapterId] = useState(initialChapterId);
   const [presentationConcept, setPresentationConcept] = useState(initialConcept);
+  // What the session must achieve and the language of a teacher training deck; both go to the agent that writes it.
+  const [teachingObjective, setTeachingObjective] = useState('');
+  const [teacherLanguage, setTeacherLanguage] = useState<(typeof TEACHER_DECK_LANGUAGES)[number]>('English');
   const [isGenerating, setIsGenerating] = useState(false);
   const [generationError, setGenerationError] = useState<string | null>(null);
   const [generationSuccess, setGenerationSuccess] = useState<string | null>(null);
@@ -1086,6 +1093,10 @@ ${groundTruthContent}`;
       slide_count: slideCount,
       // A study document covers just the concepts a teacher left ticked; omitted, it covers the whole chapter.
       concept_names: scope.kind === 'classroom' && scope.conceptNames?.length ? scope.conceptNames : undefined,
+      // Teacher training only: the agent writes the deck for exactly the scope the teacher chose.
+      scope: isTeacherTraining ? (scope.kind === 'teacher-concept' ? 'concept' : 'chapter') : undefined,
+      teaching_objective: isTeacherTraining && teachingObjective.trim() ? teachingObjective.trim() : undefined,
+      language: isTeacherTraining ? teacherLanguage : undefined,
     };
 
     // The API guard (config/api_guard.php, `lms/gamma-content-master`) answers 401 to a request with no bearer token, so
@@ -1184,6 +1195,32 @@ ${groundTruthContent}`;
           : 'Generation failed';
       return { ok: false, message };
     }
+  };
+
+  /** Follows a teacher training deck the agent is writing until it is stored, has failed, or the wait is over. */
+  const waitForTeacherDeck = async (
+    tenant: number,
+    chapterId: string,
+    conceptId: string
+  ): Promise<{ state: 'stored' | 'failed' | 'timeout'; error?: string }> => {
+    const { token } = buildSessionContext();
+    const started = Date.now();
+    while (Date.now() - started < TEACHER_DECK_POLL_MAX_MS) {
+      await new Promise((resolve) => window.setTimeout(resolve, TEACHER_DECK_POLL_MS));
+      try {
+        const query = new URLSearchParams({ chapter_id: chapterId, sub_institute_id: String(tenant) });
+        if (conceptId) query.set('concept_id', conceptId);
+        const res = await fetch(`${API_BASE_URL}/api/lms/teacher-training-status?${query.toString()}`, {
+          headers: { Accept: 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+        });
+        const body = (await res.json()) as { data?: { state?: string; error?: string } };
+        if (body.data?.state === 'stored') return { state: 'stored' };
+        if (body.data?.state === 'failed') return { state: 'failed', error: body.data.error };
+      } catch {
+        // A dropped poll is not a failed deck: ask again on the next tick.
+      }
+    }
+    return { state: 'timeout' };
   };
 
   const handleGenerate = async () => {
@@ -1302,6 +1339,28 @@ ${groundTruthContent}`;
       }
 
       setGenerationProgress(null);
+
+      // Single deck from the Teacher Workspace tab: stay with it until the agent has stored it, then reload like any other type.
+      if (isTeacherDeck && !isLoop && results[0]?.ok && results[0].pending) {
+        setGenerationSuccess(
+          `${results[0].message} This can take a few minutes; keep this panel open.`
+        );
+        const outcome = await waitForTeacherDeck(
+          sub_institute_id,
+          chapter.id,
+          teacherScope === 'concept' ? presentationConcept : ''
+        );
+        if (outcome.state === 'failed') {
+          setGenerationSuccess(null);
+          setGenerationError(outcome.error || 'The teacher training deck could not be written.');
+          return;
+        }
+        if (outcome.state === 'timeout') {
+          setGenerationSuccess('The deck is still being written. It will appear in Teacher Workspace when it is stored.');
+          return;
+        }
+        results[0] = { ...results[0], pending: false, message: 'Teacher training deck generated' };
+      }
 
       const failed = results.filter((r) => !r.ok);
       const succeeded = results.length - failed.length;
@@ -1530,10 +1589,49 @@ ${groundTruthContent}`;
                 </div>
                 <p className="text-[13px] leading-6 text-slate-500">
                   {teacherScope === 'chapter'
-                    ? 'One training deck covering every concept you tick below.'
+                    ? 'One training deck covering every concept of the chapter.'
                     : 'One training deck for the single concept you choose.'}
                 </p>
               </div>
+              ) : null}
+
+              {isTeacherDeck ? (
+                <>
+                  <div className="space-y-2">
+                    <Label htmlFor="teaching-objective" className="text-xs font-semibold uppercase tracking-[0.14em] text-slate-500">
+                      Teaching objective
+                    </Label>
+                    <textarea
+                      id="teaching-objective"
+                      value={teachingObjective}
+                      onChange={(event) => setTeachingObjective(event.target.value)}
+                      disabled={isGenerating}
+                      maxLength={500}
+                      rows={3}
+                      placeholder="What should teachers be able to do after this session?"
+                      className="w-full rounded-xl border border-slate-300 px-4 py-3 text-[15px] text-slate-900 shadow-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+                    />
+                  </div>
+                  <div className="space-y-2">
+                    <Label className="text-xs font-semibold uppercase tracking-[0.14em] text-slate-500">Language</Label>
+                    <Select
+                      value={teacherLanguage}
+                      onValueChange={(value) => setTeacherLanguage((value as (typeof TEACHER_DECK_LANGUAGES)[number]) ?? 'English')}
+                      disabled={isGenerating}
+                    >
+                      <SelectTrigger className="h-12 rounded-xl border-slate-300 px-4 text-[15px] text-slate-900 shadow-none">
+                        <SelectValue placeholder="Select language">{teacherLanguage}</SelectValue>
+                      </SelectTrigger>
+                      <SelectContent>
+                        {TEACHER_DECK_LANGUAGES.map((language) => (
+                          <SelectItem key={language} value={language}>
+                            {language}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                </>
               ) : null}
 
               {/* Concept is the scope under concept mode; a whole-chapter deck
@@ -1609,6 +1707,11 @@ ${groundTruthContent}`;
 
          
           {/* Intelligence options - what the resource is actually grounded in. */}
+          {isTeacherDeck ? (
+            <p className="mt-6 rounded-2xl border border-slate-200/80 p-4 text-[13px] leading-6 text-slate-600">
+              The agent writes this deck from the chapter text and the full concept intelligence (pedagogy, misconceptions, objectives, prerequisites). It checks facts, slide layout and source lines before the deck is stored.
+            </p>
+          ) : (
           <div className="mt-6 rounded-2xl border border-slate-200/80 p-4">
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div>
@@ -1716,6 +1819,7 @@ ${groundTruthContent}`;
               </>
             )}
           </div>
+          )}
 
           {typeResults.length > 0 && (
             <ul className="mt-4 space-y-1.5 rounded-lg border border-slate-200 bg-slate-50 px-4 py-3 text-sm">

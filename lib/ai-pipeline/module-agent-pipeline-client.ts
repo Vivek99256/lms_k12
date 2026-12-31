@@ -248,15 +248,25 @@ function headers(context: IntelligenceContext): HeadersInit {
   return h;
 }
 
-async function request(url: string, init: RequestInit): Promise<Response> {
+function requestKey(prefix: string, context: IntelligenceContext): string {
+  const tokenTail = (context.token ?? '').slice(-12);
+  return `${prefix}|${context.baseUrl ?? ''}|${context.instituteId ?? ''}|${context.academicYear ?? ''}|${tokenTail}`;
+}
+
+const inFlightPipelineState = new Map<string, Promise<PipelineState>>();
+const inFlightPipelineOutputs = new Map<string, Promise<PipelineOutputs>>();
+const inFlightExamAssessmentQueue = new Map<string, Promise<ExamAssessmentQueue | null>>();
+
+async function request(url: string, init: RequestInit, getTimeoutMs = 65_000): Promise<Response> {
   const isGet = (init.method ?? 'GET').toUpperCase() === 'GET';
   const maxAttempts = isGet ? 3 : 1;
   let lastError: unknown;
 
   for (let attempt = 1; attempt <= maxAttempts; attempt++) {
     try {
+      // Slightly above the proxy's GET timeout so the server returns a 504 JSON message before the browser aborts.
       const timeoutSignal = typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function'
-        ? AbortSignal.timeout(isGet ? 45_000 : 120_000)
+        ? AbortSignal.timeout(isGet ? getTimeoutMs : 120_000)
         : undefined;
       return await fetch(url, { ...init, ...(init.signal ? {} : timeoutSignal ? { signal: timeoutSignal } : {}) });
     } catch (err) {
@@ -264,7 +274,7 @@ async function request(url: string, init: RequestInit): Promise<Response> {
       const isNetworkError = err instanceof TypeError || (err instanceof Error && /failed to fetch|load failed|network/i.test(err.message));
       if (!isGet || !isNetworkError || attempt >= maxAttempts) {
         if (err instanceof Error && (err.name === 'TimeoutError' || /abort|timeout/i.test(err.message))) {
-          throw new PipelineError('The server took too long to respond. Retrying automatically.', null, 504);
+          throw new PipelineError('The server took too long to respond. Please try again.', null, 504);
         }
         if (isNetworkError) {
           throw new PipelineError('Unable to reach the server right now. Check that the dev server is running and try again.', null, 0);
@@ -292,8 +302,20 @@ async function read<T>(res: Response): Promise<T> {
 }
 
 export async function getPipelineState(module: PipelineModule, context: IntelligenceContext): Promise<PipelineState> {
-  const res = await request(`/api/ai-pipeline/${module}?action=state`, { method: 'GET', headers: headers(context), cache: 'no-store' });
-  return (await read<{ state: PipelineState }>(res)).state;
+  const key = requestKey(module, context);
+  const existing = inFlightPipelineState.get(key);
+  if (existing) return existing;
+
+  const promise = (async () => {
+    const res = await request(`/api/ai-pipeline/${module}?action=state`, { method: 'GET', headers: headers(context), cache: 'no-store' });
+    return (await read<{ state: PipelineState }>(res)).state;
+  })();
+  inFlightPipelineState.set(key, promise);
+  try {
+    return await promise;
+  } finally {
+    inFlightPipelineState.delete(key);
+  }
 }
 
 /** One line of an Admission / Transport / Inventory agent's action ledger. */
@@ -527,8 +549,21 @@ export async function getPipelineRun(module: PipelineModule, context: Intelligen
 }
 
 export async function getPipelineOutputs(module: PipelineModule, context: IntelligenceContext, limit = 5): Promise<PipelineOutputs> {
-  const res = await request(`/api/ai-pipeline/${module}?action=outputs&limit=${limit}`, { method: 'GET', headers: headers(context), cache: 'no-store' });
-  return read<PipelineOutputs>(res);
+  const key = requestKey(`${module}_outputs_${limit}`, context);
+  const existing = inFlightPipelineOutputs.get(key);
+  if (existing) return existing;
+
+  const promise = (async () => {
+    // Allow extra headroom above the proxy's 90s outputs timeout for modules with hundreds of completed runs.
+    const res = await request(`/api/ai-pipeline/${module}?action=outputs&limit=${limit}`, { method: 'GET', headers: headers(context), cache: 'no-store' }, 95_000);
+    return read<PipelineOutputs>(res);
+  })();
+  inFlightPipelineOutputs.set(key, promise);
+  try {
+    return await promise;
+  } finally {
+    inFlightPipelineOutputs.delete(key);
+  }
 }
 
 export async function startPipelineAutomation(module: PipelineModule, context: IntelligenceContext, intervalSeconds?: number, options: { days?: number; threshold?: number; limit?: number } = {}): Promise<PipelineAutomation> {
@@ -694,8 +729,20 @@ export interface ExamAssessmentQueue {
 }
 
 export async function getExamAssessmentQueue(context: IntelligenceContext): Promise<ExamAssessmentQueue | null> {
-  const res = await request('/api/ai-pipeline/exam_assessment?action=queue-state', { method: 'GET', headers: headers(context), cache: 'no-store' });
-  return (await read<{ queue: ExamAssessmentQueue | null }>(res)).queue;
+  const key = requestKey('exam_assessment_queue', context);
+  const existing = inFlightExamAssessmentQueue.get(key);
+  if (existing) return existing;
+
+  const promise = (async () => {
+    const res = await request('/api/ai-pipeline/exam_assessment?action=queue-state', { method: 'GET', headers: headers(context), cache: 'no-store' });
+    return (await read<{ queue: ExamAssessmentQueue | null }>(res)).queue;
+  })();
+  inFlightExamAssessmentQueue.set(key, promise);
+  try {
+    return await promise;
+  } finally {
+    inFlightExamAssessmentQueue.delete(key);
+  }
 }
 
 async function queuePost(context: IntelligenceContext, action: string, body: Record<string, unknown>): Promise<ExamAssessmentQueue | null> {

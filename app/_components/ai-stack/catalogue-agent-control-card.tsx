@@ -59,6 +59,7 @@ import {
   runTeachLearnPipeline,
   mergeStep3ChapterReports,
   getExpertSystemOverview,
+  getChapterConcepts,
   fetchCatalogueStandards,
   fetchCatalogueSubjects,
   fetchCatalogueChapters,
@@ -876,6 +877,10 @@ const CLASSROOM_RESOURCE_TYPES = [
   { id: 'Remedial Class', label: 'Remedial Class' },
 ];
 
+// Stored for teachers in Teacher Workspace, not Classroom Resource; the agent writes the whole-chapter deck.
+const TEACHER_WORKSPACE_RESOURCE_TYPES = [{ id: 'Teacher training presentation', label: 'Teacher training presentation' }];
+const ALL_RESOURCE_TYPES = [...CLASSROOM_RESOURCE_TYPES, ...TEACHER_WORKSPACE_RESOURCE_TYPES];
+
 // Note: CONTENT_TEMPLATES, ContentTemplateOption, and TemplateDesignCanvas are imported from ./template-design-canvas
 
 export function CatalogueAgentControlCard({ onValidated }: CatalogueAgentControlCardProps) {
@@ -977,11 +982,33 @@ export function CatalogueAgentControlCard({ onValidated }: CatalogueAgentControl
   // Opened from a lesson with the content already picked: only that is listed and made (nothing extra is switched on by default).
   const [askedResources] = useState(() => parseAiStackScope(searchParams).resources);
   const resourceChoices = askedResources ? CLASSROOM_RESOURCE_TYPES.filter((r) => (askedResources as string[]).includes(r.id)) : CLASSROOM_RESOURCE_TYPES;
+  const teacherChoices = askedResources ? [] : TEACHER_WORKSPACE_RESOURCE_TYPES;
   const offerAssessment = !askedResources || askedResources.includes('Assessment');
+  const allChoices = [...resourceChoices, ...teacherChoices];
   const [selectedResourceTypes, setSelectedResourceTypes] = useState<string[]>(() =>
     askedResources ? askedResources.filter((r) => r !== 'Assessment') : ['Presentation', 'Revision Notes']
   );
   const [includeAssessment, setIncludeAssessment] = useState<boolean>(() => (askedResources ? askedResources.includes('Assessment') : true));
+  // Teacher training: the whole chapter, or one concept. A concept deck needs exactly one chapter, so its concepts are listed for that.
+  const [teacherScope, setTeacherScope] = useState<'chapter' | 'concept'>('chapter');
+  const [teacherConceptId, setTeacherConceptId] = useState<number | null>(null);
+  const [teacherConcepts, setTeacherConcepts] = useState<{ chapterId: number; list: Array<{ id: number; name: string }>; error?: string } | null>(null);
+  const teacherChapterId = selectedChapterIds.length === 1 ? selectedChapterIds[0] : null;
+  const wantsTeacherConcept = selectedResourceTypes.includes('Teacher training presentation') && teacherScope === 'concept' && teacherChapterId !== null;
+  // A concept chosen for another chapter is not valid for this one.
+  const chosenTeacherConceptId =
+    teacherConcepts?.chapterId === teacherChapterId && teacherConcepts?.list.some((c) => c.id === teacherConceptId) ? teacherConceptId : null;
+  const teacherConceptsLoading = wantsTeacherConcept && teacherConcepts?.chapterId !== teacherChapterId;
+  useEffect(() => {
+    if (!wantsTeacherConcept || teacherChapterId === null) return;
+    let cancelled = false;
+    getChapterConcepts(readModuleWorkspaceSession(), teacherChapterId)
+      .then((list) => !cancelled && setTeacherConcepts({ chapterId: teacherChapterId, list }))
+      .catch((e) => !cancelled && setTeacherConcepts({ chapterId: teacherChapterId, list: [], error: e instanceof Error ? e.message : 'Concepts could not be loaded.' }));
+    return () => {
+      cancelled = true;
+    };
+  }, [wantsTeacherConcept, teacherChapterId]);
 
   // Synchronized 3-Agent Pipeline Execution State
   const [pipelineRunning, setPipelineRunning] = useState(false);
@@ -1185,10 +1212,10 @@ export function CatalogueAgentControlCard({ onValidated }: CatalogueAgentControl
   };
 
   const toggleAllResourceTypes = () => {
-    if (selectedResourceTypes.length === resourceChoices.length) {
+    if (selectedResourceTypes.length === allChoices.length) {
       setSelectedResourceTypes([]);
     } else {
-      setSelectedResourceTypes(resourceChoices.map((r) => r.id));
+      setSelectedResourceTypes(allChoices.map((r) => r.id));
     }
   };
 
@@ -1486,6 +1513,13 @@ export function CatalogueAgentControlCard({ onValidated }: CatalogueAgentControl
       return;
     }
 
+    const wantsTeacher = selectedResourceTypes.includes('Teacher training presentation');
+    if (wantsTeacher && teacherScope === 'concept' && (teacherChapterId === null || chosenTeacherConceptId === null)) {
+      setPipelineError('Choose exactly one chapter in Stage 1 and one concept in Stage 4 for a concept-wise teacher training deck, or switch it to the whole chapter.');
+      setWorkflowStage(4);
+      return;
+    }
+
     setPipelineError(null);
     // Only well-formed http(s) URLs or site paths are sent; the server re-checks them.
     const cleanImage = (v: string) => {
@@ -1504,6 +1538,9 @@ export function CatalogueAgentControlCard({ onValidated }: CatalogueAgentControl
       student_experiences: [selectedStudentExperience],
       // An empty list means "everything" to the server, so an assessment-only run names itself.
       selected_resources: selectedResourceTypes.length > 0 ? selectedResourceTypes : ['Assessment'],
+      ...(wantsTeacher
+        ? { teacher_training_scope: teacherScope, ...(teacherScope === 'concept' && chosenTeacherConceptId !== null ? { teacher_training_concept_id: chosenTeacherConceptId } : {}) }
+        : {}),
       selected_template: selectedTemplate,
       generate_assessment: includeAssessment,
       ...(selectedImages ? { selected_images: selectedImages } : {}),
@@ -3189,11 +3226,15 @@ export function CatalogueAgentControlCard({ onValidated }: CatalogueAgentControl
                     onClick={toggleAllResourceTypes}
                     className="inline-flex items-center gap-1.5 rounded-lg border border-indigo-200 bg-indigo-50 px-3 py-1.5 text-xs font-bold text-indigo-700 hover:bg-indigo-100 transition cursor-pointer"
                   >
-                    {selectedResourceTypes.length === resourceChoices.length
+                    {selectedResourceTypes.length === allChoices.length
                       ? 'Deselect All Resources'
                       : 'Select All Content Types'}
                   </button>
                 </div>
+
+                {resourceChoices.length > 0 && (
+                <div className="space-y-2">
+                  <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500">Classroom Resource (for students)</p>
 
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
                   {resourceChoices.map((res) => {
@@ -3223,6 +3264,98 @@ export function CatalogueAgentControlCard({ onValidated }: CatalogueAgentControl
                     );
                   })}
                 </div>
+                </div>
+                )}
+
+                {teacherChoices.length > 0 && (
+                <div className="space-y-2">
+                  <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500">Teacher Workspace (for teachers)</p>
+                  <p className="text-[11px] text-slate-500">An editable PowerPoint deck on how to teach, written from the textbook and the concept intelligence and stored in Teacher Workspace. One concept gives the 18-slide training deck; the whole chapter gives a framing, two slides per concept and a chapter-level close.</p>
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                  {teacherChoices.map((res) => {
+                    const isChecked = selectedResourceTypes.includes(res.id);
+                    return (
+                      <button
+                        key={res.id}
+                        type="button"
+                        onClick={() => toggleResourceType(res.id)}
+                        className={`flex items-center justify-between rounded-xl border p-3.5 text-xs transition cursor-pointer ${
+                          isChecked
+                            ? 'border-indigo-600 bg-indigo-50/70 text-indigo-950 font-bold shadow-2xs'
+                            : 'border-slate-200 bg-white text-slate-700 hover:border-slate-300'
+                        }`}
+                      >
+                        <span className="font-semibold">{res.label}</span>
+                        <span
+                          className={`flex size-4.5 items-center justify-center rounded-sm border ${
+                            isChecked
+                              ? 'border-indigo-600 bg-indigo-600 text-white'
+                              : 'border-slate-300 bg-white'
+                          }`}
+                        >
+                          {isChecked && <Check className="size-3" />}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+                </div>
+                )}
+
+                {selectedResourceTypes.includes('Teacher training presentation') && (
+                  <div className="rounded-xl border border-slate-200 bg-white p-3.5 space-y-2">
+                    <span className="text-xs font-bold text-slate-900 block">Teacher training deck covers</span>
+                    <div className="flex flex-wrap gap-2">
+                      {([
+                        ['chapter', 'Whole chapter'],
+                        ['concept', 'Single concept'],
+                      ] as const).map(([value, label]) => {
+                        const disabled = value === 'concept' && teacherChapterId === null;
+                        return (
+                          <button
+                            key={value}
+                            type="button"
+                            disabled={disabled}
+                            aria-pressed={teacherScope === value}
+                            onClick={() => setTeacherScope(value)}
+                            className={`rounded-lg border px-3 py-1.5 text-xs font-semibold transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-500 disabled:opacity-50 ${
+                              teacherScope === value ? 'border-indigo-600 bg-indigo-50 text-indigo-900' : 'border-slate-200 bg-white text-slate-700 hover:border-slate-300'
+                            }`}
+                          >
+                            {label}
+                          </button>
+                        );
+                      })}
+                    </div>
+                    {teacherChapterId === null && (
+                      <p className="text-[11px] text-slate-500">A single-concept deck needs exactly one chapter selected in Stage 1 ({selectedChapterIds.length} selected now).</p>
+                    )}
+                    {teacherScope === 'concept' && teacherChapterId !== null && (
+                      <div className="space-y-1">
+                        <label htmlFor="teacher-concept" className="text-[11px] font-semibold text-slate-600">
+                          Concept
+                        </label>
+                        <select
+                          id="teacher-concept"
+                          value={chosenTeacherConceptId ?? ''}
+                          onChange={(e) => setTeacherConceptId(e.target.value ? Number(e.target.value) : null)}
+                          disabled={teacherConceptsLoading}
+                          className="w-full rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs"
+                        >
+                          <option value="">{teacherConceptsLoading ? 'Loading concepts' : 'Choose a concept'}</option>
+                          {(teacherConcepts?.chapterId === teacherChapterId ? teacherConcepts.list : []).map((c) => (
+                            <option key={c.id} value={c.id}>
+                              {c.name}
+                            </option>
+                          ))}
+                        </select>
+                        {teacherConcepts?.chapterId === teacherChapterId && teacherConcepts.error ? (
+                          <p className="text-[11px] text-rose-700">{teacherConcepts.error}</p>
+                        ) : null}
+                      </div>
+                    )}
+                  </div>
+                )}
 
                 {/* Assessment Option */}
                 {offerAssessment ? (
@@ -3404,6 +3537,11 @@ export function CatalogueAgentControlCard({ onValidated }: CatalogueAgentControl
                       {selectedResourceTypes.some((t) => ['Presentation', 'Revision Notes', 'Classroom Activity', 'Remedial Class'].includes(t)) && (
                         <p className="text-[11px] leading-4 text-slate-500">
                           The presentation, revision notes, classroom activity and remedial class are made in the Classroom Resource design, the same as ones created there.
+                        </p>
+                      )}
+                      {selectedResourceTypes.includes('Teacher training presentation') && (
+                        <p className="text-[11px] leading-4 text-slate-500">
+                          The teacher training presentation is an editable deck written from the chapter text and its concept intelligence, and it is stored in Teacher Workspace. It covers {teacherScope === 'concept' ? 'one concept (18 slides)' : 'the whole chapter'}.
                         </p>
                       )}
                       <div>

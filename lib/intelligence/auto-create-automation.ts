@@ -39,7 +39,7 @@ export function isAutomationSuggestion(e: unknown): e is AutomationSuggestion {
 
 export async function createActivateAndRun(
   context: IntelligenceContext,
-  input: { module: string; instruction: string; /** Add the requirement to this existing automation instead of building a new one. */ extendOf?: string },
+  input: { module: string; instruction: string; /** Add the requirement to this existing automation instead of building a new one. */ extendOf?: string; /** Run it by itself at this interval once active. */ scheduleMinutes?: number },
   hooks: { onStep?: (text: string) => void; onProposal?: (p: ModuleAutomationProposal) => void } = {},
 ): Promise<AutoCreateResult> {
   const say = hooks.onStep ?? (() => undefined);
@@ -76,7 +76,9 @@ export async function createActivateAndRun(
 
   say('Approving and activating…');
   p = await approveModuleAutomation(context, p.id);
-  p = await activateModuleAutomation(context, p.id);
+  // A watcher is only useful if it looks by itself, so it gets a schedule even when none was picked.
+  const minutes = input.scheduleMinutes ?? (p.module === 'system_health' ? 5 : undefined);
+  p = minutes ? await activateModuleAutomation(context, p.id, minutes) : await activateModuleAutomation(context, p.id);
   seen(p);
 
   // The requirement just added is the newest job; run exactly that one.
