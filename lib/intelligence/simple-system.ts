@@ -257,3 +257,60 @@ export function agentOrchestration(agent: FleetAgent, state: AutonomousState | n
     actions: actions.sort((a, b) => b.at.localeCompare(a.at)).slice(0, 8),
   };
 }
+
+export type HealthKind = 'error' | 'stopped' | 'needs_you' | 'recovering' | 'working' | 'automatic' | 'manual' | 'off' | 'unknown';
+
+export interface ModuleHealth {
+  key: string;
+  label: string;
+  kind: HealthKind;
+  /** One plain line: what is going on. */
+  says: string;
+  /** What the person should do; null when nothing is needed. */
+  todo: string | null;
+  agents: number;
+  /** Agents of this module that run by themselves (on a schedule, or running or being recovered right now). */
+  automatic: number;
+  lastExecution: string | null;
+  issue: string | null;
+}
+
+const HEALTH: Record<HealthKind, { says: string; todo: string | null }> = {
+  error: { says: 'Stopped with an error', todo: 'Open it, read the reason, then recover or run it again.' },
+  stopped: { says: 'Stopped before finishing', todo: 'Open it and press Recover.' },
+  needs_you: { says: 'Waiting for you', todo: 'Open it and answer or approve.' },
+  recovering: { says: 'Being fixed automatically', todo: null },
+  working: { says: 'Working now', todo: null },
+  automatic: { says: 'Runs by itself', todo: null },
+  manual: { says: 'Runs only when someone starts it', todo: 'Open it to run it, or put a repeat time on it.' },
+  off: { says: 'Switched off', todo: 'Open it to switch it on.' },
+  unknown: { says: 'No live report', todo: 'Open it to check.' },
+};
+
+const HEALTH_RANK: HealthKind[] = ['error', 'stopped', 'needs_you', 'recovering', 'working', 'automatic', 'manual', 'off', 'unknown'];
+
+/** Is each module's set of agents all right? The worst state among its agents decides, so a problem is never hidden by a healthy one. */
+export function moduleHealth(cards: ModuleCard[]): ModuleHealth[] {
+  return cards
+    .map((card) => {
+      const states: string[] = card.agents.map((c) => c.state);
+      const has = (...s: string[]) => states.some((x) => s.includes(x));
+      const kind: HealthKind = has('failed') ? 'error'
+        : has('worker_stopped', 'stalled', 'stalled_recoverable') ? 'stopped'
+          : has('awaiting_input', 'awaiting_approval') ? 'needs_you'
+            : has('recovering') ? 'recovering'
+              : has('running') ? 'working'
+                : has('scheduled') ? 'automatic'
+                  : has('on_demand') ? 'manual'
+                    : has('stopped') ? 'off' : 'unknown';
+      const dates = card.agents.map((c) => lastExecutionOf(c.agent)).filter((x): x is string => !!x).sort();
+      return {
+        key: card.key, label: card.label, kind, ...HEALTH[kind],
+        agents: card.agents.length,
+        automatic: states.filter((s) => s === 'scheduled' || s === 'running' || s === 'recovering').length,
+        lastExecution: dates.at(-1) ?? null,
+        issue: kind === 'error' || kind === 'stopped' || kind === 'needs_you' ? card.agents.find((c) => !!c.cause)?.cause ?? null : null,
+      };
+    })
+    .sort((a, b) => HEALTH_RANK.indexOf(a.kind) - HEALTH_RANK.indexOf(b.kind) || a.label.localeCompare(b.label));
+}

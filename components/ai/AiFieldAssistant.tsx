@@ -153,6 +153,13 @@ export function AiFieldAssistant({
 }: AiFieldAssistantProps) {
   const [open, setOpen] = React.useState(false);
 
+  // Inside a dialog or sheet the box is rendered in that overlay, so its focus trap lets the user type in it.
+  const wrapperRef = React.useRef<HTMLSpanElement>(null);
+  const [overlay, setOverlay] = React.useState<HTMLElement | null>(null);
+
+  // What the user wants changed in the suggestion that is on screen.
+  const [correction, setCorrection] = React.useState("");
+
   /** Read the live value at the moment the popover opens, not at render time. */
   const readTarget = React.useCallback(() => {
     if (!targetId || typeof document === "undefined") return "";
@@ -194,7 +201,7 @@ export function AiFieldAssistant({
   const [actionInput, setActionInput] = React.useState("");
 
   // What produced the current result, so Regenerate repeats it exactly.
-  const lastRequest = React.useRef<{ instruction?: string; actionKey?: string; actionInput?: string } | null>(null);
+  const lastRequest = React.useRef<{ instruction?: string; actionKey?: string; actionInput?: string; base?: string } | null>(null);
   const abortRef = React.useRef<AbortController | null>(null);
 
   const suggestions = React.useMemo(() => suggestionsFor(fieldType, value), [fieldType, value]);
@@ -219,6 +226,7 @@ export function AiFieldAssistant({
     setError(null);
     setPendingAction(null);
     setActionInput("");
+    setCorrection("");
     lastRequest.current = null;
   }
 
@@ -229,6 +237,10 @@ export function AiFieldAssistant({
       setTargetValue(readTarget());
     }
 
+    if (next) {
+      setOverlay(wrapperRef.current?.closest<HTMLElement>('[role="dialog"]') ?? null);
+    }
+
     setOpen(next);
     if (!next) {
       // Undo stays available after the popover closes — the user may only notice they
@@ -237,7 +249,8 @@ export function AiFieldAssistant({
     }
   }
 
-  async function run(payload: { instruction?: string; actionKey?: string; actionInput?: string }) {
+  /** `base` is the suggestion being corrected; without it the field's own text is edited. */
+  async function run(payload: { instruction?: string; actionKey?: string; actionInput?: string; base?: string }) {
     abortRef.current?.abort();
     const controller = new AbortController();
     abortRef.current = controller;
@@ -266,11 +279,19 @@ export function AiFieldAssistant({
         },
         signal: controller.signal,
         body: JSON.stringify({
-          value,
+          value: payload.base ?? value,
           instruction: payload.instruction,
           actionKey: payload.actionKey,
           actionInput: payload.actionInput,
-          context: { ...context, fieldType, fieldLabel: label },
+          context: {
+            ...context,
+            fieldType,
+            fieldLabel: label,
+            // A correction works on the suggestion, so the field's own text goes along as the source of facts.
+            ...(payload.base !== undefined && value.trim()
+              ? { related: { ...context.related, "Original text": value.slice(0, 2000) } }
+              : {}),
+          },
         }),
       });
 
@@ -278,10 +299,13 @@ export function AiFieldAssistant({
 
       if (!response.ok) {
         setError(body?.error ?? "The assistant couldn’t complete that.");
-        setPhase("error");
+        // A failed correction keeps the suggestion the user was working on.
+        if (payload.base !== undefined) setResult(payload.base);
+        setPhase(payload.base !== undefined ? "result" : "error");
         return;
       }
 
+      setCorrection("");
       setResult(body.result ?? "");
       setNote(body.note);
       setPhase("result");
@@ -295,6 +319,11 @@ export function AiFieldAssistant({
   function submitTyped() {
     const text = instruction.trim();
     if (text) void run({ instruction: text });
+  }
+
+  function submitCorrection() {
+    const text = correction.trim();
+    if (text && result.trim()) void run({ instruction: text, base: result });
   }
 
   function pickAction(action: AiFieldAction) {
@@ -322,7 +351,7 @@ export function AiFieldAssistant({
   const busy = phase === "loading";
 
   return (
-    <span className={cn("inline-flex items-center gap-1", className)}>
+    <span ref={wrapperRef} data-ai-assist="" className={cn("inline-flex items-center gap-1", className)}>
       <Popover open={open} onOpenChange={handleOpenChange}>
         <PopoverTrigger
           render={
@@ -352,6 +381,9 @@ export function AiFieldAssistant({
 
         <PopoverContent
           align="start"
+          data-ai-assist=""
+          data-no-ai-assist=""
+          container={overlay}
           sideOffset={6}
           className="w-[26rem] max-w-[calc(100vw-2rem)] gap-0 p-0"
           /* The assistant sits on ordinary forms but also inside modals, which
@@ -455,6 +487,32 @@ export function AiFieldAssistant({
                     />
 
                     {note ? <p className="text-[12px] text-slate-500">{note}</p> : null}
+                    {error ? <p className="text-[12px] text-red-600">{error}</p> : null}
+
+                    <div className="flex gap-2">
+                      <input
+                        value={correction}
+                        maxLength={1000}
+                        onChange={(event) => setCorrection(event.target.value)}
+                        onKeyDown={(event) => {
+                          if (event.key === "Enter") {
+                            event.preventDefault();
+                            submitCorrection();
+                          }
+                        }}
+                        aria-label="What should be corrected"
+                        placeholder="Not right? Say what to correct"
+                        className="flex-1 rounded-lg border border-slate-200 px-2.5 py-1.5 text-[13px] outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20"
+                      />
+                      <button
+                        type="button"
+                        disabled={!correction.trim()}
+                        onClick={submitCorrection}
+                        className="rounded-lg bg-indigo-600 px-3 text-[13px] font-medium text-white transition-colors hover:bg-indigo-700 disabled:opacity-40"
+                      >
+                        Correct
+                      </button>
+                    </div>
 
                     <div className="flex flex-wrap gap-2">
                       <button

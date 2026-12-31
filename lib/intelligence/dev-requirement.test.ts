@@ -55,3 +55,9 @@ test('the rules plus a full-length description still fit the API limit without c
   assert.ok(body.length <= 4000);
   assert.ok(body.endsWith('y'.repeat(2000)));
 });
+
+test('a field name that happens to be a module name is not a source module', () => {
+  const all = [{ module: 'student', label: 'Student' }, { module: 'fees', label: 'Fees' }];
+  assert.deepEqual(mentionedModules('Student Information: Student name, GR number, parent details.', all, all[1]), []);
+  assert.deepEqual(mentionedModules('Student module mathi photo lavo', all, all[1]).map((m) => m.module), ['student']);
+});

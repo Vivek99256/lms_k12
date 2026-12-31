@@ -63,14 +63,16 @@ export function CreateTab({
   // "what the model wrote" stays distinguishable from "what the teacher wrote".
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState('');
+  const [correction, setCorrection] = useState('');
 
-  async function run(suggestion: WorkspaceSuggestion) {
+  async function run(suggestion: WorkspaceSuggestion, revision?: { previous: string; instruction: string }) {
     // A report action names its module, not a template, so it has no action_ref to check.
     if (suggestion.action_type !== 'report' && !suggestion.action_ref) return;
 
     setBusyKey(suggestion.key);
     setError(null);
-    setResult(null);
+    // A correction keeps the draft on screen until the new one arrives.
+    if (!revision) setResult(null);
     setReport(null);
     setCopied(false);
     setEditing(false);
@@ -106,14 +108,23 @@ export function CreateTab({
         entity_type: context?.entity_type ?? null,
         entity_id: context?.entity_id ?? null,
         ...(typed ? { variables: typed } : {}),
+        ...(revision ? { revision } : {}),
       });
 
       setResult({ suggestion, outcome });
+      setCorrection('');
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : 'The content couldn’t be generated.');
     } finally {
       setBusyKey(null);
     }
+  }
+
+  /** Change what the user says is wrong in the draft on screen, without starting over. */
+  function correct() {
+    const instruction = correction.trim();
+    const previous = currentText();
+    if (result && instruction && previous && !busyKey) void run(result.suggestion, { previous, instruction });
   }
 
   /**
@@ -244,6 +255,28 @@ export function CreateTab({
             )}
 
             <div className="mt-3 space-y-2 border-t border-gray-100 pt-2.5">
+              <div className="flex gap-1.5">
+                <input
+                  value={correction}
+                  maxLength={1000}
+                  onChange={(event) => setCorrection(event.target.value)}
+                  onKeyDown={(event) => {
+                    if (event.key === 'Enter') correct();
+                  }}
+                  aria-label="What should be corrected"
+                  placeholder="Not right? Say what to correct"
+                  className="min-w-0 flex-1 rounded-xl border border-gray-200 px-2.5 py-1.5 text-[11px] outline-none focus-visible:border-[#0D6EFD]/40 focus-visible:ring-2 focus-visible:ring-[#0D6EFD]/15"
+                />
+                <button
+                  type="button"
+                  onClick={correct}
+                  disabled={busyKey !== null || !correction.trim()}
+                  className="rounded-xl bg-[#0D6EFD] px-3 py-1.5 text-[11px] font-semibold text-white transition-colors hover:bg-[#0b5ed7] disabled:opacity-50"
+                >
+                  {busyKey !== null ? 'Working…' : 'Correct'}
+                </button>
+              </div>
+
               <p className="text-[10px] text-gray-500">
                 {editing
                   ? 'Your edits are yours — they are no longer AI output.'

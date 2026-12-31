@@ -382,6 +382,8 @@ export function generateForContext(
     entity_type?: string | null;
     entity_id?: string | number | null;
     variables?: Record<string, unknown>;
+    /** Correct an earlier draft instead of writing a new one. */
+    revision?: { previous: string; instruction: string };
   }
 ) {
   return post<GenerationOutcome>(session, "/generate", input);

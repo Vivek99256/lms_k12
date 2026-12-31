@@ -18,6 +18,7 @@ function PopoverTrigger({
 function PopoverContent({
   className,
   positionerClassName,
+  container,
   align = "center",
   alignOffset = 0,
   side = "bottom",
@@ -36,9 +37,11 @@ function PopoverContent({
      * `isolate` stacking context.
      */
     positionerClassName?: string
+    /** Where to portal; `<body>` when not given. */
+    container?: HTMLElement | null
   }) {
   return (
-    <PopoverPrimitive.Portal>
+    <PopoverPrimitive.Portal container={container ?? undefined}>
       <PopoverPrimitive.Positioner
         align={align}
         alignOffset={alignOffset}

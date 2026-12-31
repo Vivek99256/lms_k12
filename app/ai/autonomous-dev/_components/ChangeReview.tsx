@@ -128,12 +128,14 @@ export type ChangeReviewProps = {
   onToggle: (path: string, on: boolean) => void;
   /** The running screen (the preview), shown beside the code like a "try it yourself" box. */
   result?: ReactNode;
+  /** The run has not finished: the code is only shown, so it starts open and nothing can be accepted. */
+  preview?: boolean;
 };
 
 /** File list on the left, the selected file's before/after on the right, grouped by repository. */
-export function ChangeReview({ files, picked, locked, onToggle, result }: ChangeReviewProps) {
+export function ChangeReview({ files, picked, locked, onToggle, result, preview }: ChangeReviewProps) {
   const [open, setOpen] = useState<string | null>(files[0]?.path ?? null);
-  const [showCode, setShowCode] = useState(false);
+  const [showCode, setShowCode] = useState(!!preview);
   const [showView, setShowView] = useState(false);
   // Once the change has been run on this machine, open the view by itself.
   useEffect(() => { if (locked) setShowView(true); }, [locked]);
@@ -147,7 +149,7 @@ export function ChangeReview({ files, picked, locked, onToggle, result }: Change
     <div className="space-y-3">
       <p className="text-xs text-muted-foreground">
         <b className="text-foreground">{files.length} file{files.length === 1 ? '' : 's'} changed</b> · <span className="text-emerald-700">+{totals.added}</span> <span className="text-red-700">−{totals.removed}</span>
-        {' '}· Tick the files you accept.
+        {' '}· {preview ? 'Preview.' : 'Tick the files you accept.'}
         {' '}<button type="button" onClick={() => setShowCode((v) => !v)} className="font-medium text-primary underline-offset-2 hover:underline">{showCode ? 'Hide code changes' : 'Show code changes'}</button>
         {result && <>{' · '}<button type="button" onClick={() => setShowView((v) => !v)} className="font-medium text-primary underline-offset-2 hover:underline">{showView ? 'Hide view' : 'Show view'}</button></>}
       </p>

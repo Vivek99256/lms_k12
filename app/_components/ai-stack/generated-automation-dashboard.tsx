@@ -24,15 +24,39 @@ const STATUS_STYLE: Record<string, string> = {
 const label = (s: string) => s.replace(/_/g, ' ');
 const pill = (s: string) => `inline-flex items-center rounded-full border px-2 py-0.5 text-[11px] font-medium capitalize ${STATUS_STYLE[s] ?? 'bg-slate-100 text-slate-700 border-slate-200'}`;
 
-function Tile({ title, value, hint }: { title: string; value: string; hint?: string }) {
-  return (
-    <div className="rounded-xl border border-slate-200 bg-white p-3">
-      <p className="text-[11px] font-medium uppercase tracking-wide text-slate-500">{title}</p>
-      <p className="mt-1 text-lg font-semibold capitalize text-slate-900">{value}</p>
-      {hint && <p className="mt-0.5 text-[11px] text-slate-500">{hint}</p>}
-    </div>
-  );
+type Headline = { tone: string; title: string; text: string };
+const TONE = { good: 'border-emerald-300 bg-emerald-50 text-emerald-900', warn: 'border-amber-300 bg-amber-50 text-amber-900', bad: 'border-red-300 bg-red-50 text-red-900', idle: 'border-slate-200 bg-slate-50 text-slate-800' };
+
+/** The one thing a person needs to know first, in plain words, from what the server returned. */
+export function headline(data: ModuleAutomationLatest): Headline {
+  const run = data.last_run;
+  const bad = (data.monitor ?? []).filter((j) => j.state !== 'ok');
+  const analysis = run?.draft?.analysis ?? [];
+  const total = analysis.reduce((n, a) => n + a.table_rows, 0);
+  const matched = analysis.reduce((n, a) => n + a.matched, 0);
+  if (data.automation && data.automation.status !== 'active') return { tone: TONE.idle, title: 'Paused', text: 'It does nothing until you resume it.' };
+  if (run?.status === 'awaiting_approval') return { tone: TONE.warn, title: 'Waiting for your approval', text: 'Nothing has been changed yet. Check the draft below and approve it.' };
+  if (bad.length > 0) return { tone: TONE.bad, title: `${bad.length} ${bad.length === 1 ? 'job needs' : 'jobs need'} attention`, text: bad.map((j) => j.label).join(', ') };
+  if (!run) return { tone: TONE.idle, title: 'Not run yet', text: 'Press Run to start it.' };
+  if (run.status === 'failed') return { tone: TONE.bad, title: 'The last run did not finish', text: run.summary };
+  if (data.monitor) return { tone: TONE.good, title: 'Everything watched is working', text: `${data.monitor.length} job(s) checked.` };
+  if (analysis.length > 0 && total === 0) return { tone: TONE.warn, title: 'No records to work on yet', text: 'The tables it reads are empty for your school, so there is nothing to report.' };
+  return { tone: TONE.good, title: 'Working', text: analysis.length > 0 ? `${matched} of ${total} record(s) match what you asked for.` : run.summary };
 }
+
+const JOB_STATE: Record<string, string> = { ok: 'Working', stale: 'Stopped', never: 'Never seen', failing: 'Failing', backlog: 'Falling behind', failed_records: 'Has failed records', disabled: 'Switched off', unknown: 'Cannot tell' };
+const RUNS_SHOWN = 5;
+/** What a person should do about each state, so a red box is never a dead end. */
+const WHAT_TO_DO: Record<string, string> = {
+  ok: 'Nothing to do.',
+  stale: 'It has stopped. Ask your server administrator to check the scheduler on the server.',
+  never: 'It has not reported yet. Ask your server administrator to check that it is set up.',
+  failing: 'The last try failed. It tries again by itself; if this stays for an hour, tell your administrator.',
+  backlog: 'Work is waiting. It usually clears by itself.',
+  failed_records: 'Some older records did not sync and are not tried again by themselves. Your administrator has to put them back in the queue.',
+  disabled: 'It is switched off on the server.',
+  unknown: 'Its state cannot be read. Tell your administrator.',
+};
 
 export function GeneratedAutomationDashboard({ module, refreshToken = 0, onChanged, onRunJob, running = false }: {
   module: string;
@@ -43,6 +67,7 @@ export function GeneratedAutomationDashboard({ module, refreshToken = 0, onChang
   running?: boolean;
 }) {
   const [data, setData] = useState<ModuleAutomationLatest | null>(null);
+  const [allRuns, setAllRuns] = useState(false);
   const [error, setError] = useState('');
   const [approving, setApproving] = useState(false);
 
@@ -97,47 +122,62 @@ export function GeneratedAutomationDashboard({ module, refreshToken = 0, onChang
 
   const run = data.last_run;
   const analysis = run?.draft?.analysis ?? [];
-  const matched = analysis.reduce((n, a) => n + a.matched, 0);
-  const total = analysis.reduce((n, a) => n + a.table_rows, 0);
   const waiting = run?.status === 'awaiting_approval' && run.approval?.payload_fingerprint && run.run_reference;
+  const top = headline(data);
+  const steps = run?.stages.length ? run.stages.map((st) => ({ name: st.agent_name, status: st.status, note: st.summary ?? '' })) : (data.automation?.agents ?? []).map((a) => ({ name: a.name, status: '', note: '' }));
+  const several = (data.automation?.jobs.length ?? 0) > 1;
 
   return (
     <div className="space-y-4" aria-label="Automation dashboard">
       {error && <p role="alert" className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">{error}</p>}
 
-      <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
-        <Tile title="Last run" value={run ? label(run.status) : 'Not run yet'} hint={run ? formatWhen(run.at) : 'Press Run automation to start.'} />
-        {data.monitor
-          ? <Tile title="Jobs needing attention" value={`${data.monitor.filter((j) => j.state !== 'ok').length}`} hint={`of ${data.monitor.length} watched, right now`} />
-          : <Tile title="Records matching" value={run ? `${matched}` : '—'} hint={run && total > 0 ? `of ${total} record(s) read for this institute` : undefined} />}
-        <Tile title="Runs logged" value={`${data.run_log.length}`} />
-        {data.monitor
-          ? <Tile title="Can run a command" value={data.automation?.agents.some((a) => a.role === 'safe_retry') ? 'Yes, after approval' : 'No, report only'} />
-          : <Tile title="Changes data" value={data.automation?.changes_data ? 'Yes, after approval' : 'No, report only'} />}
+      <div role="status" className={`rounded-xl border p-3 ${top.tone}`}>
+        <p className="text-base font-semibold">{top.title}</p>
+        <p className="mt-0.5 text-xs">{top.text}</p>
+        <p className="mt-2 text-xs font-medium">
+          {data.schedule ? `Runs by itself every ${data.schedule.every_minutes} minutes. Next: ${formatWhen(data.schedule.next_run_at)}.` : 'Does not repeat: it runs only when you press Start. Choose a time below to keep it running.'}
+          {run ? ` Last run: ${formatWhen(run.at)}.` : ''}
+        </p>
+        {data.schedule?.last_note && <p className="mt-1 text-xs">{data.schedule.last_note}</p>}
       </div>
 
       {data.automation?.proposal && (
-        <div className="space-y-1 rounded-xl border border-slate-200 bg-white p-3 text-xs">
+        <div className="rounded-xl border border-slate-200 bg-white p-3 text-xs">
           <ScheduleSelect value={data.schedule?.every_minutes ?? null} disabled={saving} onChange={(m) => void reschedule(String(data.automation?.proposal), m)} />
-          {data.schedule && (
-            <p className="text-slate-500">
-              Next run {formatWhen(data.schedule.next_run_at)}
-              {data.schedule.last_run_at ? ` · last scheduled run ${formatWhen(data.schedule.last_run_at)}${data.schedule.last_status ? ` (${label(data.schedule.last_status)})` : ''}` : ' · not run by the schedule yet'}
-            </p>
-          )}
-          {data.schedule?.last_note && <p className="text-amber-800">{data.schedule.last_note}</p>}
         </div>
       )}
 
       {data.monitor && (
-        <ul className="space-y-1.5" aria-label="Watched jobs">
-          {data.monitor.map((j) => (
-            <li key={j.key} className="flex flex-wrap items-start gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs">
-              <span className="min-w-0 flex-1"><b className="text-slate-900">{j.label}</b><span className="block text-slate-600">{j.detail}</span></span>
-              <span className={pill(j.state === 'ok' ? 'completed' : j.state === 'stale' || j.state === 'failing' ? 'failed' : 'awaiting_approval')}>{j.state}</span>
-            </li>
-          ))}
-        </ul>
+        <div className="space-y-2">
+          <p className="text-xs font-semibold text-slate-900">What keeps your system running</p>
+          <ul className="grid gap-2.5 md:grid-cols-2" aria-label="Watched jobs">
+            {data.monitor.map((j) => (
+              <li key={j.key} className={`rounded-xl border-2 bg-white p-3 text-xs ${j.state === 'ok' ? 'border-emerald-300' : j.state === 'backlog' ? 'border-amber-300' : 'border-red-300'}`}>
+                <div className="flex items-start justify-between gap-2">
+                  <b className="text-sm text-slate-900">{j.label}</b>
+                  <span className={pill(j.state === 'ok' ? 'completed' : j.state === 'stale' || j.state === 'failing' || j.state === 'failed_records' ? 'failed' : 'awaiting_approval')}>{JOB_STATE[j.state] ?? j.state}</span>
+                </div>
+                <p className="mt-1 text-slate-600">{j.detail}</p>
+                <p className="mt-2 border-t border-slate-100 pt-2 text-slate-900"><b>What to do:</b> {WHAT_TO_DO[j.state] ?? WHAT_TO_DO.unknown}</p>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+
+      {steps.length > 0 && (
+        <details open={!data.monitor} className="rounded-xl border border-slate-200 bg-white p-3 text-xs">
+          <summary className="cursor-pointer font-semibold text-slate-900">How it works, step by step ({steps.length} steps)</summary>
+          <ol className="mt-2 space-y-1.5" aria-label="Steps of this automation">
+            {steps.map((st, i) => (
+              <li key={`${i}-${st.name}`} className="flex items-start gap-2">
+                <span className="grid size-5 shrink-0 place-items-center rounded-full border border-slate-300 text-[11px]">{i + 1}</span>
+                <span className="min-w-0 flex-1"><b className="text-slate-900">{st.name}</b>{st.note && !st.note.startsWith('Next:') && <span className="block text-slate-600">{st.note}</span>}</span>
+                {st.status && <span className={pill(st.status)}>{label(st.status)}</span>}
+              </li>
+            ))}
+          </ol>
+        </details>
       )}
 
       {data.automation && data.automation.jobs.length > 1 && (
@@ -161,15 +201,20 @@ export function GeneratedAutomationDashboard({ module, refreshToken = 0, onChang
       )}
 
       {data.automation && (
-        <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3 text-xs">
-          <p className="font-semibold text-slate-900">What this automation does</p>
-          <p className="mt-1 text-slate-700">{data.automation.instruction}</p>
+        <details className="rounded-xl border border-slate-200 bg-slate-50/70 p-3 text-xs">
+          <summary className="cursor-pointer font-semibold text-slate-900">What you asked, and what it can do</summary>
+          <p className="mt-2 whitespace-pre-wrap text-slate-700">{data.automation.instruction}</p>
           {data.automation.conditions.length > 0 && (
             <ul className="mt-1.5 space-y-0.5 text-slate-600">
               {data.automation.conditions.map((c) => <li key={c.table}><b>{c.table}</b>: {c.text}</li>)}
             </ul>
           )}
-        </div>
+          {data.monitor && (
+            <p className="mt-2 font-medium text-amber-900">
+              It watches the jobs listed above and reports.{data.automation.agents.some((a) => a.role === 'safe_retry') ? ' It can also run a stopped job again, after you approve.' : ''} It does not do anything else in your request, such as changing server settings or sending email.
+            </p>
+          )}
+        </details>
       )}
 
       {waiting && run && (
@@ -229,30 +274,30 @@ export function GeneratedAutomationDashboard({ module, refreshToken = 0, onChang
       )}
 
       <div className="space-y-2">
-        <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Run log</p>
+        <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">History of runs ({data.run_log.length})</p>
         {data.run_log.length === 0 ? (
-          <p className="text-xs text-slate-500">No run yet. Press Run automation; every run is listed here.</p>
+          <p className="text-xs text-slate-500">No run yet.</p>
         ) : (
           <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white">
             <table className="w-full text-left text-xs">
               <thead className="bg-slate-50 text-[11px] uppercase tracking-wide text-slate-500">
-                <tr><th className="px-3 py-2">Run</th><th className="px-3 py-2">Requirement</th><th className="px-3 py-2">When</th><th className="px-3 py-2">Status</th><th className="px-3 py-2">Agents done</th><th className="px-3 py-2">Matched</th><th className="px-3 py-2">Outcome</th></tr>
+                <tr><th className="px-3 py-2">When</th><th className="px-3 py-2">Result</th>{several && <th className="px-3 py-2">Requirement</th>}<th className="px-3 py-2">What happened</th></tr>
               </thead>
               <tbody>
-                {data.run_log.map((r) => (
-                  <tr key={r.run_reference} className="border-t border-slate-100 align-top">
-                    <td className="px-3 py-2 font-medium text-slate-900">{r.run_reference}</td>
-                    <td className="max-w-[14rem] truncate px-3 py-2 text-slate-600" title={r.job}>{r.job || '—'}</td>
-                    <td className="px-3 py-2 text-slate-600">{formatWhen(r.at)}</td>
+                {(allRuns ? data.run_log : data.run_log.slice(0, RUNS_SHOWN)).map((r) => (
+                  <tr key={r.run_reference} className="border-t border-slate-100 align-top" title={r.run_reference}>
+                    <td className="whitespace-nowrap px-3 py-2 text-slate-600">{formatWhen(r.at)}</td>
                     <td className="px-3 py-2"><span className={pill(r.status)}>{label(r.status)}</span></td>
-                    <td className="px-3 py-2 tabular-nums">{r.stages_done}/{r.stages_total}</td>
-                    <td className="px-3 py-2 tabular-nums">{r.matched}</td>
+                    {several && <td className="max-w-[14rem] truncate px-3 py-2 text-slate-600" title={r.job}>{r.job || '—'}</td>}
                     <td className="px-3 py-2 text-slate-700">{r.summary}</td>
                   </tr>
                 ))}
               </tbody>
             </table>
           </div>
+        )}
+        {data.run_log.length > RUNS_SHOWN && (
+          <button type="button" className="text-xs underline" onClick={() => setAllRuns((v) => !v)}>{allRuns ? 'Show fewer' : `Show all ${data.run_log.length}`}</button>
         )}
       </div>
     </div>

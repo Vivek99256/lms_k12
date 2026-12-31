@@ -1393,7 +1393,7 @@ export type AutomationSchedule = { every_minutes: number; last_run_at: string | 
 /** Set, change or (null) remove the recurring schedule of an activated automation. */
 export const setModuleAutomationSchedule = (c: IntelligenceContext, id: string, minutes: number | null) => post<{ schedule: AutomationSchedule | null }>(c, `/autonomous-dev/module-automation/${encodeURIComponent(id)}/schedule`, { schedule_minutes: minutes });
 export type BackgroundJobReading = {
-  key: string; label: string; command: string | null; state: 'ok' | 'stale' | 'never' | 'failing' | 'backlog' | 'disabled' | 'unknown';
+  key: string; label: string; command: string | null; state: 'ok' | 'stale' | 'never' | 'failing' | 'backlog' | 'failed_records' | 'disabled' | 'unknown';
   detail: string; retryable: boolean; safe_retry?: boolean; last_success_at: string | null; age_minutes: number | null;
 };
 export const getBackgroundJobs = (c: IntelligenceContext) => get<{ jobs: BackgroundJobReading[]; heartbeats_installed: boolean }>(c, "/autonomous-dev/module-automation/background-jobs");
@@ -1490,7 +1490,7 @@ export type DevProgress = {
   stuck: Array<{ reference: string; title: string; status: string; reason: string }>;
 };
 export type DevLiveFile = { path: string; repo?: 'backend' | 'frontend'; status: 'new' | 'modified'; bytes: number; blocked: boolean; reason: string | null; diff: string };
-export type DevLiveChanges = { requirement: { id: number; reference: string }; live_apply_enabled: boolean; files: DevLiveFile[] };
+export type DevLiveChanges = { requirement: { id: number; reference: string }; live_apply_enabled: boolean; preview?: boolean; files: DevLiveFile[] };
 export type DevLiveApplied = { applied: string[]; backup: string; restore_hint: string; type_check?: { status: 'passed' | 'failed' | 'skipped' | 'none'; reason: string | null; problems: Array<{ file: string; line: number; message: string }> } };
 export type DevGitRepo = { name: string; kind: 'backend' | 'frontend'; branch: string | null; remote: string | null; blocked: string | null; note?: string | null; push_only?: boolean; done?: boolean; files: Array<{ path: string; state: 'new' | 'modified' | 'already committed' | 'committed, not pushed' }> };
 export type DevGitPlan = { enabled: boolean; repositories: DevGitRepo[] };
