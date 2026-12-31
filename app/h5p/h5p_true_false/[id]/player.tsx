@@ -102,6 +102,9 @@ function newAttempt(item: H5pTrueFalse): Attempt {
   };
 }
 
+/** Outside the component: the clock is read only when a button is pressed. */
+const secondsSince = (startedAt: number) => (Date.now() - startedAt) / 1000;
+
 /** Statements are stored as HTML, because H5P stores them so. */
 function Html({ html, className }: { html: string; className?: string }) {
   return <span className={className} dangerouslySetInnerHTML={{ __html: sanitizeHtml(html) }} />;
@@ -132,6 +135,11 @@ export interface PreloadedTrueFalse {
    * attempt. The player still persists nothing itself -- the caller decides.
    */
   onResult?: (result: PlayerQuestionResult) => void;
+  /**
+   * False when the caller marks the answer itself and the row carries no key: each pick is reported at once through
+   * `onResult`, can be changed, and no verdict or score is shown. Defaults to true.
+   */
+  instantFeedback?: boolean;
 }
 
 function TrueFalsePlayerContent({ preloaded }: { preloaded?: PreloadedTrueFalse }) {
@@ -307,7 +315,18 @@ function TrueFalsePlayerContent({ preloaded }: { preloaded?: PreloadedTrueFalse 
   const pick = (given: boolean) => {
     if (!item || !attempt || attempt.finishedAt !== null || checked) return;
 
-    if (item.auto_check) {
+    if (preloaded?.instantFeedback === false) {
+      setSelected(given);
+      preloaded.onResult?.({
+        questionId: Number(item.id),
+        score: null,
+        maxScore: null,
+        // Relative to the row's own answer, which lets the caller recover what was picked. Never shown.
+        correct: isCorrectAnswer(attempt.paper[attempt.index].question, given),
+        durationSeconds: secondsSince(attempt.startedAt),
+        response: given ? 'true' : 'false',
+      });
+    } else if (item.auto_check) {
       commit(attempt, given);
     } else {
       // Not committed yet — the learner may change their mind until Check.
@@ -523,7 +542,7 @@ function TrueFalsePlayerContent({ preloaded }: { preloaded?: PreloadedTrueFalse 
             })}
           </div>
 
-          {!checked && item.enable_check_button && !item.auto_check ? (
+          {!checked && item.enable_check_button && !item.auto_check && preloaded?.instantFeedback !== false ? (
             <PrimaryAction onClick={check} disabled={selected === null} className="mt-4">
               Check
             </PrimaryAction>
@@ -659,13 +678,13 @@ function Solution({ attempt }: { attempt: Attempt }) {
  * unwrapped `useSearchParams` opts the whole embedding route into client-side
  * rendering.
  */
-export function TrueFalsePlayer({ item, ctx, embedded, onResult }: PreloadedTrueFalse) {
+export function TrueFalsePlayer({ item, ctx, embedded, onResult, instantFeedback }: PreloadedTrueFalse) {
   // Memoised, because this object is the load effect's dependency. Passing a
   // fresh one each render re-ran that effect on every render, and its cleanup
   // then cancelled the setup the previous run had just scheduled.
   const preloaded = useMemo(
-    () => ({ item, ctx, embedded, onResult }),
-    [item, ctx, embedded, onResult]
+    () => ({ item, ctx, embedded, onResult, instantFeedback }),
+    [item, ctx, embedded, onResult, instantFeedback]
   );
 
   return (

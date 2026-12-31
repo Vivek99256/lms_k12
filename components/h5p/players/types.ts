@@ -72,6 +72,8 @@ export interface QuestionResult {
    * is always available.
    */
   choiceIds?: number[];
+  /** What was entered, one entry per blank / word, or left item -> chosen item. The server marks from this. */
+  answers?: string[] | Record<string, string>;
 }
 
 export interface PlayerProps {

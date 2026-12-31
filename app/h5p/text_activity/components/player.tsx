@@ -17,6 +17,7 @@ import {
   type TextActivityType,
   type TextAttemptResult,
 } from '../../data/h5p';
+import { parsePassage } from '@/lib/h5p/text-activity-markup';
 import {
   Celebration,
   PrimaryAction,
@@ -170,8 +171,13 @@ export function TextActivityPlayer({
       correct: result.scoreable ? result.passed : null,
       durationSeconds: seconds,
       response: learnerAnswer(),
+      // Positions kept (an empty blank stays ''), so the server can mark blank by blank.
+      answers:
+        type === 'mark_the_words'
+          ? tokens.filter((token) => selected.has(token.tokenIndex)).map((token) => token.word)
+          : parsePassage(activity.passage).map((slot) => responses[slot.index]?.trim() ?? ''),
     });
-  }, [ctx, objectId, result, onResult, activity.id, learnerAnswer]);
+  }, [ctx, objectId, result, onResult, activity.id, activity.passage, learnerAnswer, type, tokens, selected, responses]);
 
   const retry = useCallback(() => {
     setResponses({});

@@ -265,3 +265,33 @@ export interface PrayogshalaGenerateResult {
 export function generatePrayogshalaActivity(topicId: number, regenerate = false): Promise<PrayogshalaGenerateResult> {
   return request<PrayogshalaGenerateResult>('/generate', { method: 'POST', body: { topic_id: topicId, regenerate } });
 }
+
+export interface PrayogshalaReviewItem {
+  id: number;
+  title: string;
+  activity_type: string;
+  chapter_name: string | null;
+  standard_name: string | null;
+  subject_name: string | null;
+  /** False when the row has no generated content yet. */
+  publishable: boolean;
+}
+
+export interface PrayogshalaReviewQueue {
+  items: PrayogshalaReviewItem[];
+  total: number;
+  page: number;
+  per_page: number;
+}
+
+export function fetchPrayogshalaReviewQueue(page: number): Promise<PrayogshalaReviewQueue> {
+  return request<PrayogshalaReviewQueue>(`/review-queue?page=${page}`, { method: 'GET' });
+}
+
+export function fetchPrayogshalaActivity(id: number): Promise<PrayogshalaActivity> {
+  return request<PrayogshalaActivity>(`/${id}`, { method: 'GET' });
+}
+
+export function publishPrayogshalaActivities(ids: number[]): Promise<{ published: number; skipped: number }> {
+  return request<{ published: number; skipped: number }>('/publish', { method: 'POST', body: { ids } });
+}

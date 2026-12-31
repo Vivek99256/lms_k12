@@ -86,7 +86,7 @@ type LessonPlanRow = {
   buffer_percent: string | number;
   holidays_count: number;
   exam_days_count: number;
-  macro_plan_json: { chapter_schedule?: MacroChapter[]; summary?: Record<string, number> } | null;
+  macro_plan_json: { chapter_schedule?: MacroChapter[]; summary?: { shortfall_periods?: number; unscheduled_chapters?: string[] } } | null;
   /** Schedule progress, counted server-side so the client never pulls every period row. */
   periods_total: number;
   periods_with_plan: number;
@@ -383,6 +383,14 @@ export function LessonIntelligencePanel({
 
                         {isExpanded ? (
                           <div className="space-y-3 border-t border-[#E3EAF4] bg-[#FBFDFF] px-4 py-3">
+                            {plan.macro_plan_json?.summary?.shortfall_periods ? (
+                              <p role="status" className="text-[13px] text-amber-700">
+                                This term is {plan.macro_plan_json.summary.shortfall_periods} periods short of what the chapters need.
+                                {plan.macro_plan_json.summary.unscheduled_chapters?.length
+                                  ? ` Not scheduled: ${plan.macro_plan_json.summary.unscheduled_chapters.join(', ')}.`
+                                  : ''}
+                              </p>
+                            ) : null}
                             {plan.macro_plan_json?.chapter_schedule?.length ? (
                               <ul className="space-y-1.5">
                                 {plan.macro_plan_json.chapter_schedule.map((chapter, index) => (

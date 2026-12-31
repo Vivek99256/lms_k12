@@ -26,6 +26,7 @@ import {
 import {
   computeAvailability,
   fetchMappingLevels,
+  fetchQuestionPool,
   fetchScopeBuckets,
   fetchSubjectChapters,
   generatePaper,
@@ -42,6 +43,10 @@ import {
   type ScopeBuckets,
   type SectionConfig,
 } from '@/app/exam/data/aiPaper';
+import { fetchBlueprintIndex } from '@/app/lms/exam/_assessment-blueprint/api';
+import type { Blueprint, BlueprintDefinition } from '@/app/lms/exam/_assessment-blueprint/types';
+import { buildBlueprintPaper } from '@/lib/exam/blueprint-paper';
+import { outcomeCoverage } from '@/lib/exam/outcome-coverage';
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -259,6 +264,11 @@ export default function AiExamPaperPage() {
   const [sections, setSections] = useState<SectionConfig[]>(() => buildSections(1, 20));
   const [generateSets, setGenerateSets] = useState(1);
 
+  // Optional blueprint: when chosen it decides sections, question forms and marks.
+  const [blueprints, setBlueprints] = useState<Blueprint[]>([]);
+  const [blueprintKey, setBlueprintKey] = useState('');
+  const [pool, setPool] = useState<{ id: string; outcomeCode?: string }[]>([]);
+
   // Exam settings
   const [paperName, setPaperName] = useState('');
   const [paperDesc, setPaperDesc] = useState('');
@@ -280,6 +290,32 @@ export default function AiExamPaperPage() {
   const [errorText, setErrorText] = useState('');
   const [infoText, setInfoText] = useState('');
   const [saveResult, setSaveResult] = useState<SaveResult | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    fetchBlueprintIndex()
+      .then((index) => {
+        if (cancelled) return;
+        setBlueprints(
+          [...index.blueprints, ...index.presets].filter((blueprint) => blueprint.kind === 'regular')
+        );
+      })
+      .catch(() => {
+        // Blueprints are optional; the form works without the list.
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const blueprintKeyOf = (blueprint: Blueprint) =>
+    blueprint.is_preset ? `preset:${blueprint.preset_key}` : `saved:${blueprint.id}`;
+  const usableBlueprints = blueprints.filter(
+    (blueprint) =>
+      (!blueprint.standard_id || String(blueprint.standard_id) === standardId) &&
+      (!blueprint.subject_id || String(blueprint.subject_id) === subjectId)
+  );
+  const activeBlueprint = usableBlueprints.find((blueprint) => blueprintKeyOf(blueprint) === blueprintKey);
 
   // -- Mount: load DOK / Bloom levels and seed the distributions ------------
   useEffect(() => {
@@ -368,6 +404,7 @@ export default function AiExamPaperPage() {
 
   const allChaptersSelected = chapters.length > 0 && chapterIds.length === chapters.length;
   const activeSet = sets[activeSetIndex] ?? null;
+  const coverage = activeSet ? outcomeCoverage(pool, activeSet.questionIds) : null;
 
   const canSave =
     activeSet != null &&
@@ -443,10 +480,12 @@ export default function AiExamPaperPage() {
     if (!standardId) problems.push('Select a standard.');
     if (!subjectId) problems.push('Select a subject.');
     if (!paperName.trim()) problems.push('Enter a paper name.');
-    if (totalQuestions < 1) problems.push('Total questions must be at least 1.');
-    if (dokTotal !== 100) problems.push('DOK distribution must total 100%.');
-    if (bloomTotal !== 100) problems.push("Bloom's distribution must total 100%.");
-    if (questionTypeIds.length === 0) problems.push('Select at least one question type.');
+    if (!activeBlueprint) {
+      if (totalQuestions < 1) problems.push('Total questions must be at least 1.');
+      if (dokTotal !== 100) problems.push('DOK distribution must total 100%.');
+      if (bloomTotal !== 100) problems.push("Bloom's distribution must total 100%.");
+      if (questionTypeIds.length === 0) problems.push('Select at least one question type.');
+    }
     if (problems.length > 0) {
       setInfoText('');
       setErrorText(problems.join(' '));
@@ -457,6 +496,10 @@ export default function AiExamPaperPage() {
     setInfoText('');
     setValidating(true);
     try {
+      if (activeBlueprint) {
+        await assembleFromBlueprint(activeBlueprint.definition as BlueprintDefinition);
+        return;
+      }
       const fetched = await fetchScopeBuckets(
         { subjectId, chapterIds, questionTypeIds },
         dokDistribution.map((entry) => entry.id),
@@ -469,6 +512,7 @@ export default function AiExamPaperPage() {
       });
       const generated = generatePaper(fetched, generateConfig());
       setBuckets(fetched);
+      setPool([...fetched.allById.values()]);
       setAvailability(result);
       setSets(generated);
       setActiveSetIndex(0);
@@ -487,7 +531,35 @@ export default function AiExamPaperPage() {
     }
   };
 
+  const assembleFromBlueprint = async (definition: BlueprintDefinition) => {
+    const pool = await fetchQuestionPool({ subjectId, chapterIds });
+    const papers = Array.from({ length: generateSets }, () => buildBlueprintPaper(definition, pool));
+    const generated: GeneratedSet[] = papers.map((paper, index) => {
+      return {
+        setName: `Set ${String.fromCharCode(65 + index)}`,
+        sections: paper.sections,
+        totalQuestions: paper.questionIds.length,
+        totalMarks: paper.totalMarks,
+        questionIds: paper.questionIds,
+      };
+    });
+    const { gaps } = papers[0];
+    setPool(pool);
+    setBuckets(null);
+    setAvailability(null);
+    setSets(generated);
+    setActiveSetIndex(0);
+    if (gaps.length > 0) setInfoText(`Gaps against the blueprint: ${gaps.join(' ')}`);
+    if (generated[0].totalQuestions === 0) {
+      setErrorText('No questions in the selected scope fit this blueprint.');
+    }
+  };
+
   const handleRegenerate = () => {
+    if (activeBlueprint) {
+      void handleValidate();
+      return;
+    }
     if (!buckets) return;
     const generated = generatePaper(buckets, generateConfig());
     setSets(generated);
@@ -899,6 +971,31 @@ export default function AiExamPaperPage() {
           title="Sections & sets"
           description="Split the paper into sections and choose how many shuffled sets to generate."
         >
+          <div className="mb-4">
+            <label htmlFor="paper-blueprint" className="mb-1.5 block text-sm font-medium text-slate-700">
+              Blueprint (optional)
+            </label>
+            <select
+              id="paper-blueprint"
+              value={activeBlueprint ? blueprintKey : ''}
+              onChange={(event) => setBlueprintKey(event.target.value)}
+              className={fieldClass}
+            >
+              <option value="">No blueprint</option>
+              {usableBlueprints.map((blueprint) => (
+                <option key={blueprintKeyOf(blueprint)} value={blueprintKeyOf(blueprint)}>
+                  {blueprint.name}
+                </option>
+              ))}
+            </select>
+            {activeBlueprint ? (
+              <p className="mt-1.5 text-xs text-slate-500">
+                The blueprint sets the sections, question forms, marks and chapter weightage. The
+                percentages, question types and section counts on this page are not used.
+              </p>
+            ) : null}
+          </div>
+
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div>
               <label className="mb-1.5 block text-sm font-medium text-slate-700">
@@ -1084,6 +1181,9 @@ export default function AiExamPaperPage() {
                 <p className="mt-0.5 text-xs text-slate-500">
                   {activeSet.totalQuestions} questions · {activeSet.totalMarks} marks
                   {availability ? ` · ${availability.totalAvailable} available in scope` : ''}
+                  {coverage && coverage.available > 0
+                    ? ` · tests ${coverage.covered} of ${coverage.available} learning outcomes`
+                    : ''}
                 </p>
               </div>
               <div className="flex flex-wrap gap-2">

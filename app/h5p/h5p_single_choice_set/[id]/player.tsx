@@ -358,7 +358,8 @@ function SingleChoiceSetPlayerContent({ preloaded }: { preloaded?: PreloadedSing
       objectId: `single_choice_set:${set.id}`,
       verb: 'answered',
       ctx,
-      success: correct,
+      // An assessment row carries no key (a stand-in option is flagged), so there is no verdict to report.
+      success: instantFeedback ? correct : undefined,
       response: plainText(option?.option_text ?? ''),
     });
 

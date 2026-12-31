@@ -142,7 +142,7 @@ export default function EntryPage() {
                     disabled={document.availability !== 'yes'}
                     onChange={(event) => setFiles((current) => ({ ...current, [document.documentId]: event.target.files?.[0] }))}
                   />
-                  {document.file && <a href={sqaaFileUrl(document.file)} target="_blank" rel="noreferrer" className="mt-2 inline-flex items-center gap-1 text-sm text-blue-700 hover:underline">{document.file}<ExternalLink className="h-3 w-3" /></a>}
+                  {document.file && <a href={sqaaFileUrl(document.file, document.file_url)} target="_blank" rel="noreferrer" className="mt-2 inline-flex items-center gap-1 text-sm text-blue-700 hover:underline">{document.file}<ExternalLink className="h-3 w-3" /></a>}
                 </Field>
                 <Field label="Files to be uploaded">
                   <Textarea value={document.reasons} readOnly rows={3} className="bg-slate-100" />

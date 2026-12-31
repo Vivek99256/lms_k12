@@ -19,6 +19,7 @@ import {
   fetchAdaptiveQuestions,
   fetchConceptLearn,
   generateFallbackAdaptiveQuestions,
+  submitAdaptiveAnswer,
   type AdaptiveQuestionSet,
 } from '@/app/pal/data/pal-diagnostic';
 import {
@@ -391,6 +392,7 @@ function EsoFallbackPracticeDrill({
   const [currentIndex, setCurrentIndex] = useState(0);
   const [selectedOption, setSelectedOption] = useState<string | null>(null);
   const [submitted, setSubmitted] = useState(false);
+  const grading = useRef(false);
   const [score, setScore] = useState({ correct: 0, total: 0 });
   const [completed, setCompleted] = useState(false);
   const [isAnswerCorrect, setIsAnswerCorrect] = useState<boolean | null>(null);
@@ -458,15 +460,30 @@ function EsoFallbackPracticeDrill({
   const total = items.length;
   const currentQuestion = items[currentIndex] ?? null;
 
-  const handleSubmit = () => {
-    if (!selectedOption || !currentQuestion || submitted) return;
+  const handleSubmit = async () => {
+    if (!selectedOption || !currentQuestion || submitted || grading.current) return;
 
     const chosen = currentQuestion.options.find((o) => o.id === selectedOption);
-    const right =
-      currentQuestion.options.find((o) => o.isCorrect) ||
-      (chosen?.isCorrect ? chosen : currentQuestion.options[0]);
-
-    const isCorrect = chosen?.isCorrect === true || chosen?.id === right?.id;
+    let right = currentQuestion.options.find((o) => o.isCorrect);
+    let isCorrect = chosen?.isCorrect === true;
+    // Generated stand-in questions carry their own key; stored ones are marked by the server.
+    if (!String(currentQuestion.questionId).startsWith('gen-')) {
+      grading.current = true;
+      try {
+        const verdict = await submitAdaptiveAnswer({
+          conceptId,
+          questionId: currentQuestion.questionId,
+          answerMasterId: selectedOption,
+        });
+        isCorrect = verdict.isCorrect;
+        right = currentQuestion.options.find((o) => String(o.id) === verdict.correctAnswerId);
+      } catch {
+        setFeedbackText('Your answer could not be checked. Try submitting it again.');
+        return;
+      } finally {
+        grading.current = false;
+      }
+    }
     setIsAnswerCorrect(isCorrect);
 
     const feedback = isCorrect
@@ -661,6 +678,10 @@ function EsoFallbackPracticeDrill({
                 );
               })}
             </div>
+
+            {!submitted && feedbackText && (
+              <p role="alert" className="mt-3 text-sm text-red-600">{feedbackText}</p>
+            )}
 
             {submitted && feedbackText && (
               <div
@@ -2318,6 +2339,8 @@ function CheckUnderstandingStep({
               {playable ? (
                 <div className="mt-2">
                   <QuestionPlayer
+
+                    instantFeedback={false}
                     question={toPlayerQuestion(item)}
                     onResult={(result) => {
                       const optionId = selectedOptionId(item, result);
@@ -2548,6 +2571,8 @@ function TeachOrPracticeStep({
             {playable ? (
               <div className="mt-2">
                 <QuestionPlayer
+
+                  instantFeedback={false}
                   question={toPlayerQuestion(item)}
                   onResult={(result) => {
                     const optionId = selectedOptionId(item, result);

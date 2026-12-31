@@ -73,6 +73,7 @@ import { useCurriculumMeta } from '../../data/curriculum';
 import type { LmsSubject } from '../../data/lmsCourses';
 import { getSemanticIntelligenceForSelection } from '../../data/semanticIntelligence';
 import type { Course } from '../../data/courses';
+import { LessonTeacherSelect } from '@/app/_components/lesson-teacher-select';
 
 function getStatusColor(status: Course['status']) {
   switch (status) {
@@ -103,6 +104,7 @@ function CreateLessonPlanDialog({
   setLessonPlanDraft,
   setLessonPlanDraftErrors,
   onSave,
+  teacherField,
 }: CreateLessonPlanDialogProps) {
   if (!open) return null;
 
@@ -284,6 +286,8 @@ function CreateLessonPlanDialog({
               </p>
             ) : null}
           </div>
+
+          {teacherField}
 
           <div>
             <div className="mb-2 flex items-center justify-between">
@@ -517,6 +521,8 @@ type CreateLessonPlanDialogProps = {
   setLessonPlanDraft: React.Dispatch<React.SetStateAction<LessonPlanDraft>>;
   setLessonPlanDraftErrors: React.Dispatch<React.SetStateAction<LessonPlanDraftErrors>>;
   onSave: () => void | Promise<void>;
+  /** The teacher picker, built by the page that knows the class and session. */
+  teacherField: React.ReactNode;
 };
 
 function readString(value: unknown): string {
@@ -1042,6 +1048,7 @@ export default function LessonPlanPage() {
   const [lessonPlanDraftErrors, setLessonPlanDraftErrors] = useState<LessonPlanDraftErrors>({});
   const [isSavingLessonPlan, setIsSavingLessonPlan] = useState(false);
   const [lessonPlanSaveError, setLessonPlanSaveError] = useState('');
+  const [lessonTeacherId, setLessonTeacherId] = useState('');
   const closeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const subInstituteIdParam = searchParams?.get('sub_institute_id');
@@ -1414,6 +1421,22 @@ export default function LessonPlanPage() {
   const selectedSubjectLabel = subjectData?.subject?.subject_name ?? course?.subject ?? '';
   const selectedStandardLabel = gradeLabel;
   const lessonPlanContextLabel = `${selectedSubjectLabel} · ${selectedStandardLabel} · ${selectedDivisionLabel}`;
+  // Built only while the dialog is open: getSyear reads localStorage.
+  const lessonTeacherField = isCreateLessonPlanOpen ? (
+    <LessonTeacherSelect
+      baseUrl={(sessionContext.hostName || API_BASE_URL).replace(/\/$/, '')}
+      headers={{ Accept: 'application/json', ...(sessionContext.token ? { Authorization: `Bearer ${sessionContext.token}` } : {}) }}
+      subInstituteId={String(sessionContext.subInstituteId || '')}
+      syear={String(getSyear() || '')}
+      standardId={String(currentStandardId || '')}
+      subjectId={String(selectedSubjectId || '')}
+      divisionId={String(selectedDivisionId || '')}
+      currentUserId={String(getRequestContext()?.user_id ?? '')}
+      value={lessonTeacherId}
+      onChange={setLessonTeacherId}
+      className="h-11 w-full rounded-xl border border-[#E2E8F0] bg-white px-3 text-[14px] text-[#0F172A]"
+    />
+  ) : null;
   const conceptOptions = useMemo(() => {
     const concepts = (selectedChapter?.concepts ?? []).map((concept) => concept.title);
 
@@ -1712,7 +1735,7 @@ export default function LessonPlanPage() {
 
     const syear = getSyear();
     const { subInstituteId, termId, token, hostName } = sessionContext;
-    const teacherId = getRequestContext()?.user_id ?? 0;
+    const teacherId = Number(lessonTeacherId) || 0;
 
     // Every one of these identifies the plan the period hangs off. Saving without
     // one would either fail validation server-side or file the lesson under a
@@ -1733,7 +1756,7 @@ export default function LessonPlanPage() {
       return;
     }
     if (!teacherId) {
-      setLessonPlanSaveError('Current session has no user id, so the lesson has no teacher to assign.');
+      setLessonPlanSaveError('Select the teacher who takes this lesson.');
       return;
     }
 
@@ -2243,6 +2266,7 @@ export default function LessonPlanPage() {
           setLessonPlanDraft={setLessonPlanDraft}
           setLessonPlanDraftErrors={setLessonPlanDraftErrors}
           onSave={handleSaveLessonPlan}
+          teacherField={lessonTeacherField}
         />
       </div>
     </div>
@@ -2560,6 +2584,7 @@ export default function LessonPlanPage() {
           setLessonPlanDraft={setLessonPlanDraft}
           setLessonPlanDraftErrors={setLessonPlanDraftErrors}
           onSave={handleSaveLessonPlan}
+          teacherField={lessonTeacherField}
         />
 
         <LessonPlanDetailDialog

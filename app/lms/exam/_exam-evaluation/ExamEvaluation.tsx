@@ -38,6 +38,7 @@ import { canReprocess, describeBulkResult, eligibleSummary, rerunTitle, stalledM
 import ConfirmActionDialog from './ConfirmActionDialog';
 import EvaluationWorkerBanner from './EvaluationWorkerBanner';
 import IdentityReviewPanel from './IdentityReviewPanel';
+import ReportCardPanel from './ReportCardPanel';
 import { BATCH_STATUS_STYLES, SHEET_STATUS_LABELS, SHEET_STATUS_STYLES } from './status-styles';
 import {
   confirmIdentities,
@@ -712,6 +713,8 @@ export default function ExamEvaluation() {
                   </p>
                 </div>
               )}
+
+              {published && detail ? <ReportCardPanel key={detail.batch.id} batchId={detail.batch.id} /> : null}
 
               {published ? null : (
                 <IdentityReviewPanel

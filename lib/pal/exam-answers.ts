@@ -54,6 +54,14 @@ export interface PalExamOption {
   correctFlag: string;
 }
 
+/** What to ask a learner for, from `LearnerPaper` on the server. It never carries the key. */
+export type LearnerInput =
+  | { kind: 'choice' | 'boolean' | 'longtext' }
+  | { kind: 'text'; unit: string }
+  | { kind: 'blanks'; count: number; bank: string[] }
+  | { kind: 'words'; words: string[] }
+  | { kind: 'pairs'; lefts: string[]; rights: string[] };
+
 /**
  * A PAL question with everything the H5P projection needs to choose a player.
  *
@@ -94,6 +102,8 @@ export interface PalExamQuestion {
   standardId: number | null;
   subjectId: number | null;
   chapterId: number | null;
+  /** Set when the key was withheld; absent for staff preview, which keeps the players. */
+  input?: LearnerInput | null;
 }
 
 /**
@@ -179,6 +189,8 @@ export interface InteractiveSubmission {
   correct: boolean;
   /** What the learner did, for the result screen and the audit trail. */
   response: string;
+  /** One entry per blank / word, or left item -> chosen item: what the server marks from. */
+  answers?: string[] | Record<string, string>;
   score: number | null;
   maxScore: number | null;
 }
@@ -264,11 +276,18 @@ export function submissionFor(
   question: PalExamQuestion,
   result: QuestionResult
 ): PalSubmission | null {
-  if (result.correct === null || result.correct === undefined) return null;
+  // A written answer has no verdict here. It is still submitted, so the server keeps it for a teacher to mark
+  // instead of counting the question as unanswered.
+  const written = (result.response ?? '').trim() !== '';
+  if ((result.correct === null || result.correct === undefined) && !written) return null;
+
+  // Keyless paper: a chosen option goes by its id, everything else by what was entered.
+  const picked = question.input ? chosenOption(question, result) : null;
+  if (picked) return { kind: 'option', questionId: question.questionId, value: `${picked.id}##` };
 
   const bank = toBankQuestion(question);
 
-  if (answeredByOption(bank)) {
+  if (!question.input && answeredByOption(bank)) {
     const option =
       chosenOption(question, result) ?? trueFalseOption(question, result.correct === true);
 
@@ -286,6 +305,7 @@ export function submissionFor(
     questionId: question.questionId,
     correct: result.correct === true,
     response: result.response ?? '',
+    ...(result.answers ? { answers: result.answers } : {}),
     score: result.score,
     maxScore: result.maxScore,
   };

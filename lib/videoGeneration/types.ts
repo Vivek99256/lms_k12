@@ -231,6 +231,8 @@ export interface VideoPlanValidation {
     warnings: number;
   };
   issues: VideoPlanIssue[];
+  /** Problems that stop approval; absent on plans written before the check existed. */
+  blocking?: VideoPlanIssue[];
   rounds: { round: number; errors: number; warnings: number }[];
 }
 

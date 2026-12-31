@@ -13,6 +13,7 @@ import {
   publishVideoProject,
   reopenVideoPlan,
   retryVideoPlan,
+  reviseVideoPlan,
   saveVideoPlan,
   startVideoRender,
   unpublishVideoProject,
@@ -321,6 +322,9 @@ export function VideoProjectStep({
             </div>
           ) : null}
 
+          {project.status === 'plan_ready' && project.errorMessage ? (
+            <p role="alert" className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-800">{project.errorMessage}</p>
+          ) : null}
           {plan.validation ? (
             <div className="rounded-xl border border-slate-200 bg-white px-4 py-3 text-xs text-slate-700" data-testid="plan-validation">
               <p className="font-semibold text-slate-900">Checked before review</p>
@@ -331,6 +335,22 @@ export function VideoProjectStep({
                 {plan.validation.report.out_of_order_scenes} out of textbook order
                 {plan.validation.rounds.length > 1 ? ' · issues were fixed automatically before this review' : ''}
               </p>
+              {project.status === 'plan_ready' && canCreate && plan.validation.blocking?.length ? (
+                <div className="mt-2 flex flex-wrap items-center gap-2">
+                  <span>{plan.validation.blocking.length} problem(s) stop approval.</span>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    disabled={busy !== null || dirty}
+                    onClick={() => run('revise', () => reviseVideoPlan(project.id))}
+                  >
+                    {busy === 'revise' ? <Loader2 size={14} className="mr-1.5 animate-spin" /> : <RefreshCw size={14} className="mr-1.5" />}
+                    Rewrite failing scenes
+                  </Button>
+                  {dirty ? <span>Save your edits first.</span> : null}
+                </div>
+              ) : null}
               {plan.validation.issues.length > 0 ? (
                 <ul className="mt-2 list-disc space-y-0.5 pl-4 text-rose-800">
                   {plan.validation.issues.slice(0, 8).map((issue, i) => (

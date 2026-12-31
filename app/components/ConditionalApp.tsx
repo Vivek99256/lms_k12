@@ -26,6 +26,8 @@ installErpAuthFetch();
 const FULL_BLEED_ROUTES = [
   '/document-templates/editor',
   '/mobile-bridge',
+  // A shared resource link on its way to the viewer (students included).
+  '/content-view',
 ];
 
 export default function ConditionalApp({ children }: { children: React.ReactNode }) {

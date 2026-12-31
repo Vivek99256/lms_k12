@@ -31,6 +31,9 @@ function typeCodeOf(question: EsoLikeQuestion): string | null {
 }
 
 export function toBankQuestion(question: EsoLikeQuestion): BankQuestion {
+  // The server withholds the key from learners. A player needs one marked option to build itself, so the first
+  // stands in; these players run with instant feedback off and the server does the marking.
+  const keyed = question.options.some((option) => option.isCorrect);
   return {
     id: question.questionId,
     question: question.title,
@@ -40,7 +43,7 @@ export function toBankQuestion(question: EsoLikeQuestion): BankQuestion {
     options: question.options.map((option, index) => ({
       label: String.fromCharCode(65 + index),
       text: option.answer,
-      is_correct: option.isCorrect,
+      is_correct: keyed ? option.isCorrect : index === 0,
       source_option_id: option.id,
     })),
   };

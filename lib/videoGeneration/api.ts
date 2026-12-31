@@ -218,6 +218,8 @@ function projectAction<T = VideoProjectSummary>(projectId: number, action: strin
 export const approveVideoPlan = (projectId: number) => projectAction(projectId, 'approve-plan');
 export const startVideoRender = (projectId: number) => projectAction(projectId, 'render');
 export const retryVideoPlan = (projectId: number) => projectAction(projectId, 'retry-plan');
+/** Rewrites only the scenes that fail the checks; scenes that pass are kept word for word. */
+export const reviseVideoPlan = (projectId: number) => projectAction(projectId, 'revise');
 /** Takes an approved, finished or failed project back to review so its narration can be edited (the voice of unchanged scenes is kept). */
 export const reopenVideoPlan = (projectId: number) => projectAction<VideoProjectDetail>(projectId, 'reopen-plan');
 export const publishVideoProject = (projectId: number) => projectAction(projectId, 'publish');
