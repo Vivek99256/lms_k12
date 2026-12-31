@@ -195,8 +195,19 @@ export interface ContentVocabulary {
   pedagogy: Record<string, string>;
 }
 
-export async function fetchContentVocabulary(signal?: AbortSignal): Promise<ContentVocabulary> {
-  const data = toRecord(await callContentApi('api/pal/content/vocabulary', { signal }));
+/**
+ * `entityType` only changes the `quality_transitions` field it returns (see
+ * PalVocabulary::transitionsFor()'s docblock on the backend) -- a `question` row may
+ * go straight from draft to approved/rejected, which the review screen's "move to X"
+ * buttons read from here rather than hardcoding, so they can never drift from what the
+ * server actually allows. Omitted, the response is identical to before this existed.
+ */
+export async function fetchContentVocabulary(
+  entityType?: ContentEntityType,
+  signal?: AbortSignal
+): Promise<ContentVocabulary> {
+  const query = entityType ? `?entity_type=${entityType}` : '';
+  const data = toRecord(await callContentApi(`api/pal/content/vocabulary${query}`, { signal }));
 
   const bloomRaw = toRecord(data.bloom_levels);
   const bloomLevels: BloomLevelDef[] = Object.entries(bloomRaw)

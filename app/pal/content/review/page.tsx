@@ -71,7 +71,7 @@ export default function PalContentReviewPage() {
       try {
         const [queue, vocab] = await Promise.all([
           fetchReviewQueue(entityType, { status, limit: 50 }, signal),
-          vocabulary ? Promise.resolve(vocabulary) : fetchContentVocabulary(signal),
+          fetchContentVocabulary(entityType, signal),
         ]);
         setItems(queue.items);
         setVocabulary(vocab);
@@ -85,7 +85,7 @@ export default function PalContentReviewPage() {
         setLoading(false);
       }
     },
-    [entityType, status, vocabulary]
+    [entityType, status]
   );
 
   useEffect(() => {
@@ -97,8 +97,10 @@ export default function PalContentReviewPage() {
     };
     void run();
     return () => controller.abort();
-    // `load` closes over vocabulary, which would re-fire this the moment the
-    // vocabulary arrives; the queue only needs to reload when the filters change.
+    // `load` is stable for a given [entityType, status] (its own useCallback deps),
+    // so depending on it here would be equivalent to this array anyway -- spelled out
+    // explicitly rather than via `load` so eslint can see it without re-running on
+    // every render `load` itself is recreated.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [entityType, status]);
 

@@ -2147,6 +2147,36 @@ const EXECUTORS: Record<string, Executor> = {
     };
   },
 
+  // ---- Knowledge Graph ------------------------------------------------------
+  //
+  // Four thin MCP pass-throughs, same shape as every other read tool in this file.
+  // The two tenant-wide probes take no arguments; the other two need a real scope
+  // to mean anything, so their arguments are shaped the same way fees.arrears does.
+  'kg.health_status': (args, context) => readViaMcp(context, 'kg.health_status', {}).then((output) => ({ output })),
+
+  'kg.graph_rag_status': (args, context) => readViaMcp(context, 'kg.graph_rag_status', {}).then((output) => ({ output })),
+
+  'kg.relationship_discovery_check': (args, context) =>
+    readViaMcp(
+      context,
+      'kg.relationship_discovery_check',
+      given({
+        standard_id: count(args.standard_id),
+        subject_id: count(args.subject_id),
+        mode: text(args.mode),
+      }),
+    ).then((output) => ({ output })),
+
+  'graph.reason': (args, context) =>
+    readViaMcp(
+      context,
+      'graph.reason',
+      given({
+        subject: args.subject && typeof args.subject === 'object' ? args.subject : undefined,
+        domain: text(args.domain),
+      }),
+    ).then((output) => ({ output })),
+
   'shared.compose_note': (args) => {
     const heading = text(args.heading, 'Note');
     const points = list(args.points);

@@ -239,6 +239,11 @@ export const AGENT_MODULES: AgentModule[] = [
     label: 'New PAL',
     description: 'Personalised learning: content model, gamification and coherence mapping.',
   },
+  {
+    key: 'knowledge_graph',
+    label: 'Knowledge Graph',
+    description: 'Diagnostic checks across the Shared Graph Intelligence engines — health, retrieval, reasoning and relationship discovery. Read-only.',
+  },
 ];
 
 export const AGENT_TOOLS: AgentTool[] = [
@@ -1802,6 +1807,58 @@ export const AGENT_TOOLS: AgentTool[] = [
       total_marks: 100,
       work_type: 'online exam',
     },
+  },
+
+  // ---- Knowledge Graph ------------------------------------------------------
+  //
+  // Four reads, each a status probe over one Shared Graph Intelligence engine's own
+  // existing service — no new detection logic, no write path. kg.relationship_discovery_check
+  // and graph.reason need a real scope to mean anything (unlike the other two, which are
+  // tenant-wide), so their example inputs name a real standard/subject/student shape rather
+  // than leaving everything null.
+  {
+    key: 'kg.health_status',
+    label: 'Check Knowledge Graph health',
+    description:
+      'Checks whether the Knowledge Graph Health Monitoring engine can reach Neo4j for this institute, and reports its quality grade and open issue count. Changes nothing.',
+    module: 'knowledge_graph',
+    risk: 'read',
+    kind: 'mcp',
+    available: true,
+    exampleInput: {},
+  },
+  {
+    key: 'kg.graph_rag_status',
+    label: 'Check Graph RAG configuration',
+    description:
+      'Checks whether the Shared Graph RAG engine has a usable AI provider key configured for this institute, the same check it makes before answering a real question. Changes nothing.',
+    module: 'knowledge_graph',
+    risk: 'read',
+    kind: 'mcp',
+    available: true,
+    exampleInput: {},
+  },
+  {
+    key: 'kg.relationship_discovery_check',
+    label: 'Check Relationship Discovery for a class and subject',
+    description:
+      'Runs the Relationship Discovery engine for one standard and subject and reports whether it completed, how many candidates it found, or why it could not (for example, no coherence map projected yet — a data gap, not a failure). Changes nothing.',
+    module: 'knowledge_graph',
+    risk: 'read',
+    kind: 'mcp',
+    available: true,
+    exampleInput: { standard_id: null, subject_id: null, mode: 'missing' },
+  },
+  {
+    key: 'graph.reason',
+    label: 'Run Graph Reasoning',
+    description:
+      'Runs the Graph Reasoning engine’s pattern, root-cause and future-risk detectors live for one student or this institute, each finding scored with its own confidence and evidence. Never stored. Changes nothing.',
+    module: 'knowledge_graph',
+    risk: 'read',
+    kind: 'mcp',
+    available: true,
+    exampleInput: { subject: { entity: 'sub_institute', id: null }, domain: 'knowledge_graph_integrity' },
   },
 
   // ---- Shared -------------------------------------------------------------
