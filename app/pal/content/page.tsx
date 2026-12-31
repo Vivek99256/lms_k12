@@ -106,7 +106,7 @@ export default function PalContentDashboardPage() {
       // whole dashboard, so it is settled separately from the two that matter.
       const [coverage, vocabulary] = await Promise.all([
         fetchContentCoverage(signal),
-        fetchContentVocabulary(signal),
+        fetchContentVocabulary(undefined, signal),
       ]);
 
       let sample: ReviewItem[] = [];
