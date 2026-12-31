@@ -6,6 +6,7 @@ import RequireStaff from '@/app/lms/_shared/RequireStaff';
 import { createAuthHeaders, useLmsSessionContext } from '@/app/lms/_shared/useLmsSession';
 import { SearchDropdown, type DropdownField, type SearchDropdownValues } from '@/components/search-dropdown';
 import type { SessionContext } from '@/lib/erp-client';
+import { LessonTeacherSelect } from '@/app/_components/lesson-teacher-select';
 
 const classPickerFields: DropdownField[] = ['section', 'standard', 'division'];
 
@@ -515,6 +516,7 @@ function AddLessonDialog({
   const [scheduledDate, setScheduledDate] = useState(defaultDateIso);
   const [periodId, setPeriodId] = useState('');
   const [notes, setNotes] = useState('');
+  const [teacherId, setTeacherId] = useState('');
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -536,6 +538,10 @@ function AddLessonDialog({
       setError('Subject, date and period are all required.');
       return;
     }
+    if (!teacherId) {
+      setError('Select the teacher who takes this lesson.');
+      return;
+    }
     const dayOfWeek = new Date(`${scheduledDate}T00:00:00`).getDay();
     if (dayOfWeek === 0 || dayOfWeek === 6) {
       setError('The monthly calendar only shows weekdays - pick a Monday-Friday date.');
@@ -553,7 +559,7 @@ function AddLessonDialog({
         standard_id: standardId,
         division_id: divisionId,
         subject_id: subjectId,
-        teacher_id: session.userId,
+        teacher_id: teacherId,
         scheduled_date: scheduledDate,
         period_id: periodId,
         period_slot: selectedPeriod?.short_name ?? periodId,
@@ -691,6 +697,22 @@ function AddLessonDialog({
               <ChevronDown size={16} className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-[#9a958e]" />
             </span>
           </label>
+
+          <div className="sm:col-span-2">
+            <LessonTeacherSelect
+              baseUrl={session.baseUrl}
+              headers={createAuthHeaders(session)}
+              subInstituteId={session.subInstituteId}
+              syear={session.syear}
+              standardId={standardId}
+              subjectId={subjectId}
+              divisionId={divisionId}
+              currentUserId={session.userId}
+              value={teacherId}
+              onChange={setTeacherId}
+              className="h-10 w-full rounded-lg border border-[#d7d3cd] bg-white px-3 text-sm text-[#27231f] outline-none focus:border-[#2f7dd9] focus:ring-2 focus:ring-[#2f7dd9]/15"
+            />
+          </div>
 
           <label className="block sm:col-span-2">
             <span className="mb-2 block text-sm font-medium text-[#66615b]">Notes (optional)</span>

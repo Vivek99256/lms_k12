@@ -13,6 +13,8 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { cn } from '@/lib/utils';
+import { waitForTeacherTraining, type TeacherTrainingState } from '@/lib/teacher-training-status';
+import { WeakConceptPicker } from './WeakConceptPicker';
 import { fetchSemanticIntelligenceResult } from '../../data/chapters';
 import type { Chapter, SemanticIntelligenceResult } from '../../data/chapters';
 import type { Course } from '../../data/courses';
@@ -1151,9 +1153,23 @@ ${groundTruthContent}`;
         };
       }
 
-      // The agent writes a teacher training deck in the background; the caller follows it to the end.
+      // A teacher training deck is queued, not written yet: follow the run so a failure reaches the teacher.
       if (isTeacherTraining && raw.pending === true) {
-        return { ok: true, pending: true, message: readErrorMessage(raw) || 'Teacher training deck is being written.' };
+        const query = new URLSearchParams({ chapter_id: String(chapter.id), sub_institute_id: String(identity.sub_institute_id) });
+        if (scope.kind === 'teacher-concept' && scope.conceptId) query.set('concept_id', String(scope.conceptId));
+        const outcome = await waitForTeacherTraining(
+          async () => {
+            const status = await fetch(`${API_BASE_URL}/api/lms/teacher-training-status?${query}`, {
+              headers: { Accept: 'application/json', Authorization: `Bearer ${token}` },
+            });
+            if (!status.ok) return null;
+            const body = (await status.json()) as { data?: TeacherTrainingState };
+            return body.data ?? null;
+          },
+          { timeoutMs: GAMMA_GENERATION_TIMEOUT_MS }
+        );
+        if (outcome.ok && !outcome.pending) onSuccess?.(raw);
+        return outcome;
       }
 
       // A document started from Teacher Workspace is read under Classroom Resource, so the page reloading in place
@@ -1373,6 +1389,9 @@ ${groundTruthContent}`;
             ? `Generated ${succeeded} of ${results.length} content types.`
             : `Generated ${succeeded} of ${results.length}. Failed: ${failed.map((f) => f.type).join(', ')}.`
       );
+
+      // A deck still being written is not in the library yet: keep the message on screen instead of reloading over it.
+      if (results.some((r) => r.pending)) return;
 
       // Reload once, after the whole run - not once per type.
       setTimeout(() => {
@@ -1735,6 +1754,13 @@ ${groundTruthContent}`;
                 {presentationMode === 'Classroom' || isTeacherDocument || teacherScope === 'chapter' ? (
                   <div className="mt-4">
                     <p className="text-[13px] font-semibold text-slate-700">Concepts to cover</p>
+                    {isTeacherDocument && teacherDocument?.value === 'Remedial Class' && presentationChapterId ? (
+                      <WeakConceptPicker
+                        key={presentationChapterId}
+                        chapterId={presentationChapterId}
+                        onPick={(names) => setSelectedConceptNames(chapterConceptNames.filter((name) => names.includes(name)))}
+                      />
+                    ) : null}
                     {pickerConceptNames.length === 0 ? (
                       <p className="mt-2 text-[13px] text-slate-500">
                         {isTeacherDocument

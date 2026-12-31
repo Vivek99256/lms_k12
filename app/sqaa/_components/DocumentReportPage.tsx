@@ -147,7 +147,7 @@ export default function DocumentReportPage() {
                   <TableCell>{displayAvailability(row.availability)}</TableCell>
                   <TableCell>
                     {row.file ? (
-                      <a href={sqaaFileUrl(row.file)} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-blue-700 hover:underline">
+                      <a href={sqaaFileUrl(row.file, row.file_url)} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-blue-700 hover:underline">
                         {row.file}<ExternalLink className="h-3 w-3" />
                       </a>
                     ) : '-'}

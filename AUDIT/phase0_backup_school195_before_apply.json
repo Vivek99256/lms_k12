@@ -1,0 +1,23 @@
+[
+    {
+        "id": 18,
+        "sub_institute_id": 195,
+        "agent_key": "k12_course_catalogue",
+        "is_active": 1,
+        "auto_generate_content": 1,
+        "content_agent_status": "active",
+        "content_tasks_completed": 436,
+        "content_tasks_generated": 436,
+        "content_tasks_verified": 0,
+        "interval_seconds": 60,
+        "last_run_at": "2026-12-29 18:49:21",
+        "last_run_status": "failed",
+        "next_run_at": "2026-12-29 18:50:29",
+        "last_heartbeat_at": "2026-12-29 18:50:22",
+        "daemon_pid": null,
+        "latest_hash": "5247966ebd788c92032daa0c73c4ba2796907aaf7e016651753836d7d1b99d9e",
+        "summary_counts": "{\"standards_checked\":18,\"subjects_checked\":186,\"chapters_checked\":1578,\"topics_checked\":2034,\"intelligence_configs_checked\":2034,\"complete_hierarchies_validated\":2034,\"missing_subjects_count\":0,\"missing_chapters_count\":55,\"missing_topics_count\":74,\"missing_intelligence_count\":0,\"broken_mappings_count\":4308,\"total_issues_detected\":4437,\"pipeline_generated_count\":0,\"pipeline_verified_count\":0,\"pipeline_failed_count\":0,\"pipeline_pending_count\":0,\"last_pipeline_status\":\"failed\"}",
+        "created_at": "2026-10-28 09:30:31",
+        "updated_at": "2026-12-29 18:50:22"
+    }
+]

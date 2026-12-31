@@ -76,7 +76,9 @@ export async function createActivateAndRun(
 
   say('Approving and activating…');
   p = await approveModuleAutomation(context, p.id);
-  p = input.scheduleMinutes ? await activateModuleAutomation(context, p.id, input.scheduleMinutes) : await activateModuleAutomation(context, p.id);
+  // A watcher is only useful if it looks by itself, so it gets a schedule even when none was picked.
+  const minutes = input.scheduleMinutes ?? (p.module === 'system_health' ? 5 : undefined);
+  p = minutes ? await activateModuleAutomation(context, p.id, minutes) : await activateModuleAutomation(context, p.id);
   seen(p);
 
   // The requirement just added is the newest job; run exactly that one.

@@ -361,3 +361,49 @@ export async function fetchSheetFileUrl(sheetId: number, annotated: boolean): Pr
 
   return URL.createObjectURL(await response.blob());
 }
+
+export interface ReportCardExam {
+  id: number;
+  title: string;
+  points: number;
+}
+
+export interface ReportCardSummary {
+  added: number;
+  updated: number;
+  unchanged: number;
+  kept: { student_id: number; name: string; current: number | string; scanned: number }[];
+  dry_run: boolean;
+}
+
+async function reportCardRequest<T>(batchId: number, body?: Record<string, unknown>): Promise<T> {
+  const session = requireSession();
+  const response = await fetch(url(session, `batches/${batchId}/report-card`), {
+    method: body ? 'POST' : 'GET',
+    cache: 'no-store',
+    headers: createAuthHeaders(session, body ? 'application/json' : undefined),
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  const payload = (await response.json().catch(() => null)) as { success?: boolean; message?: string; data?: T } | null;
+  if (!response.ok || !payload?.success || !payload.data) {
+    throw new Error(payload?.message || 'Couldn’t reach the report card. Try again.');
+  }
+  return payload.data;
+}
+
+export function fetchReportCardExams(batchId: number): Promise<{ exams: ReportCardExam[]; selected: number | null }> {
+  return reportCardRequest(batchId);
+}
+
+/** With `dryRun` nothing is written. A typed mark is only replaced for students named in `overwrite`. */
+export function sendToReportCard(
+  batchId: number,
+  resultExamId: number,
+  options: { dryRun: boolean; overwrite?: number[] }
+): Promise<ReportCardSummary> {
+  return reportCardRequest(batchId, {
+    result_exam_id: resultExamId,
+    dry_run: options.dryRun,
+    overwrite: options.overwrite ?? [],
+  });
+}

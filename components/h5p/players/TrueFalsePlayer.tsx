@@ -3,7 +3,8 @@
 import { TrueFalsePlayer as H5pTrueFalsePlayer } from '@/app/h5p/h5p_true_false/[id]/player';
 import type { H5pTrueFalse } from '@/app/h5p/data/h5p-content-types';
 import { buildFor, NotPlayable, scopeOfQuestion } from './shared';
-import type { PlayerProps } from './types';
+import { trueFalseChoiceIds } from '@/lib/h5p/true-false';
+import type { PlayerProps, QuestionResult } from './types';
 
 /**
  * True or false, rendered through H5P.TrueFalse.
@@ -13,7 +14,7 @@ import type { PlayerProps } from './types';
  * that says neither is refused rather than defaulted to false, because
  * defaulting marks every learner wrong on a question that never had an answer.
  */
-export function TrueFalsePlayer({ question, onResult, embedded = true }: PlayerProps) {
+export function TrueFalsePlayer({ question, onResult, embedded = true, instantFeedback }: PlayerProps) {
   const { activity, reason } = buildFor(question, 'true_false');
 
   if (!activity || activity.kind !== 'true_false') {
@@ -31,7 +32,13 @@ export function TrueFalsePlayer({ question, onResult, embedded = true }: PlayerP
         subject_id: String(scope.subject_id ?? ''),
       }}
       embedded={embedded}
-      onResult={onResult}
+      instantFeedback={instantFeedback}
+      onResult={
+        instantFeedback === false && onResult
+          ? (result: QuestionResult) =>
+              onResult({ ...result, choiceIds: trueFalseChoiceIds(question.options, result.response === 'true') })
+          : onResult
+      }
     />
   );
 }

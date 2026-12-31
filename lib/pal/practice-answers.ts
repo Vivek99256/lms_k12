@@ -43,6 +43,9 @@ export interface PracticeScope {
 const EMPTY_SCOPE = { standard_id: null, subject_id: null, chapter_id: null };
 
 export function toBankQuestion(question: PracticeLikeQuestion): BankQuestion {
+  // The server withholds the key from learners. A player needs one marked option to build itself, so the first
+  // stands in; these players run with instant feedback off and the server does the marking.
+  const keyed = question.options.some((option) => option.correct);
   return {
     id: Number(question.id) || 0,
     question: question.title,
@@ -54,7 +57,7 @@ export function toBankQuestion(question: PracticeLikeQuestion): BankQuestion {
     options: question.options.map((option, index) => ({
       label: String.fromCharCode(65 + index),
       text: option.answer,
-      is_correct: option.correct,
+      is_correct: keyed ? option.correct : index === 0,
       source_option_id: Number(option.id) || null,
     })),
   };

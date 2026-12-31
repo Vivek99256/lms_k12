@@ -253,3 +253,23 @@ test('the two channels are split, never merged', () => {
   assert.deepEqual(Object.keys(interactive), ['2']);
   assert.equal(interactive['2'].correct, false);
 });
+
+test('a paper without its key sends the chosen option id and lets the server mark everything else', () => {
+  const unkeyed = mcq({ input: { kind: 'choice' } });
+  unkeyed.options = unkeyed.options.map((option) => ({ ...option, correctFlag: '' }));
+  const base = { questionId: 501, score: null, maxScore: null, correct: null, durationSeconds: 0 };
+
+  assert.deepEqual(submissionFor(unkeyed, { ...base, response: '9003', choiceIds: [9003] }), {
+    kind: 'option',
+    questionId: '501',
+    value: '9003##',
+  });
+
+  const typed = submissionFor(mcq({ options: [], input: { kind: 'text', unit: '' } }), {
+    ...base,
+    response: '42',
+    answers: ['42'],
+  });
+  assert.equal(typed?.kind, 'interactive');
+  assert.equal(typed?.kind === 'interactive' && typed.correct, false);
+});

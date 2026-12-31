@@ -10,8 +10,10 @@
 // The page body was split into siblings in this folder when the tabs landed;
 // OverviewTab, the two full-screen views and the dialogs are verbatim moves.
 
-import { useEffect, useMemo, useState } from 'react';
-import { Filter, Pencil, Plus } from 'lucide-react';
+import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
+import Link from 'next/link';
+import { FileText, Filter, Pencil, Plus } from 'lucide-react';
+import { canAccessDocuments } from '@/app/documents/_lib/document-access';
 import RequireStaff from '@/app/lms/_shared/RequireStaff';
 import { createAuthHeaders, useLmsSessionContext } from '@/app/lms/_shared/useLmsSession';
 import type {
@@ -62,6 +64,8 @@ export default function CurriculumPlanningPage() {
   const prefs = useDashboardPreferences('lms.curriculum-overview', OVERVIEW_WIDGETS);
 
   const session = useLmsSessionContext();
+  // Reads localStorage, so it is false on the server and resolved after hydration.
+  const canOpenDocuments = useSyncExternalStore(() => () => {}, canAccessDocuments, () => false);
 
   const [apiData, setApiData] = useState<CurriculumPlanningApiData | null>(null);
   const [isLoading, setIsLoading] = useState(false);
@@ -328,6 +332,15 @@ export default function CurriculumPlanningPage() {
           <h1 className="text-xl font-semibold tracking-[0] text-[#24211d]">{headerTitle}</h1>
           <p className="mt-1 text-sm text-[#706b64]">{headerSubtitle}</p>
         </div>
+        {activeTab === 'lesson-plans' && canOpenDocuments ? (
+          <Link
+            href="/documents_new?tab=curriculum"
+            className="inline-flex h-10 shrink-0 items-center gap-2 self-end rounded-lg border border-[#d7d3cd] bg-white px-4 text-sm font-medium text-[#332f2a] shadow-sm transition-colors hover:bg-[#f1f0ed] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2f7dd9] lg:self-auto"
+          >
+            <FileText size={16} aria-hidden="true" />
+            Curriculum Documents
+          </Link>
+        ) : null}
 </div>        {/* <div className="flex flex-wrap gap-2">
           {activeTab === 'overview' && prefs.ready && (
             <CustomizeDashboard widgets={OVERVIEW_WIDGETS} {...prefs.customizeProps} size="lg" className="h-10" />

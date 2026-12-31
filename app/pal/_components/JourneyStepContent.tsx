@@ -779,6 +779,7 @@ function PracticeStepView({
       });
 
       const correct = res.isCorrect;
+      const verifiedText = currentQuestion.options.find((o) => String(o.id) === res.correctAnswerId)?.answer;
       setIsAnswerCorrect(correct);
 
       const feedback =
@@ -799,39 +800,15 @@ function PracticeStepView({
           questionId: currentQuestion.questionId,
           title: currentQuestion.title,
           selectedOptionText: chosenOpt?.answer || selectedOption,
-          correctOptionText: rightOpt?.answer,
+          correctOptionText: verifiedText,
           feedback,
           difficulty: currentQuestion.difficulty || practiceSet?.difficulty || 'medium',
           isCorrect: correct,
         },
       ]);
     } catch {
-      // Local fallback in case offline or simulated response
-      const isCorrectGuess = chosenOpt?.isCorrect === true || chosenOpt?.id === rightOpt?.id;
-      setIsAnswerCorrect(isCorrectGuess);
-
-      const feedback = isCorrectGuess
-        ? 'Correct! Solid demonstration of concept mastery.'
-        : 'Not quite. Check your calculation or definition before moving to the next item.';
-      setFeedbackText(feedback);
-      setSubmitted(true);
-      setScore((prev) => ({
-        correct: prev.correct + (isCorrectGuess ? 1 : 0),
-        total: prev.total + 1,
-      }));
-
-      setQuestionHistory((prev) => [
-        ...prev,
-        {
-          questionId: currentQuestion.questionId,
-          title: currentQuestion.title,
-          selectedOptionText: chosenOpt?.answer || selectedOption,
-          correctOptionText: rightOpt?.answer,
-          feedback,
-          difficulty: currentQuestion.difficulty || practiceSet?.difficulty || 'medium',
-          isCorrect: isCorrectGuess,
-        },
-      ]);
+      // No verdict without the server: leave the question open so it can be submitted again.
+      setFeedbackText('Your answer could not be checked. Try submitting it again.');
     } finally {
       setSubmitting(false);
     }
@@ -1164,6 +1141,10 @@ function PracticeStepView({
             </div>
 
             {/* Instant Answer Feedback */}
+            {!submitted && feedbackText && (
+              <p role="alert" className="mt-3 text-sm text-red-600">{feedbackText}</p>
+            )}
+
             {submitted && (
               <div
                 className={cn(

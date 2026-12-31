@@ -21,6 +21,8 @@ export type SqaaDocumentRow = {
   documentTitle: string;
   availability: string;
   file: string;
+
+  file_url?: string;
 };
 
 export type SqaaDocumentReport = {
@@ -36,6 +38,8 @@ export type SqaaEntryDocument = {
   reasons: string;
   availability: '' | 'yes' | 'no' | 'inprocess';
   file: string;
+
+  file_url?: string;
 };
 
 export type SqaaEntryData = {

@@ -83,6 +83,8 @@ function mapDocument(value: JsonRecord): SqaaDocumentRow {
     documentTitle: readString(value.title ?? value.document_title),
     availability: readString(value.availability).toLowerCase(),
     file: readString(value.file),
+
+    file_url: readString(value.file_url),
   };
 }
 
@@ -129,6 +131,8 @@ function mapEntryDocument(value: JsonRecord): SqaaEntryDocument {
       ? availability
       : '',
     file: readString(value.file),
+
+    file_url: readString(value.file_url),
   };
 }
 
@@ -163,7 +167,9 @@ export async function saveSqaaEntry(
   return request('api/sqaa/entry', new URLSearchParams(), { method: 'POST', body: form });
 }
 
-export function sqaaFileUrl(filename: string) {
+/** `signed` is the address the server gives when the file is private; without it the public one is built. */
+export function sqaaFileUrl(filename: string, signed?: string | null) {
+  if (signed) return signed;
   return filename
     ? `https://s3-triz.fra1.digitaloceanspaces.com/public/sqaa/${encodeURIComponent(filename)}`
     : '';
