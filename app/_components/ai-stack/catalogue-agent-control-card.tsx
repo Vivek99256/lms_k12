@@ -47,7 +47,6 @@ import { PendingResourcesPanel } from './pending-resources-panel';
 import { examAssessmentAgentsHref } from '@/lib/exam-assessment/exam-assessment-ai-stack';
 import { backgroundStatus, type BackgroundStatus, type PendingProgress } from '@/lib/teach-learn/pending-summary';
 import { loadPending, mergePending, removePending, resourceKey, savePending, type SavedPending } from '@/lib/teach-learn/pending-store';
-import { resolveAiBaseUrl } from '@/app/components/utils/api_url';
 import {
   getCatalogueAgentState,
   startCatalogueAgentContinuous,
@@ -975,8 +974,8 @@ export function CatalogueAgentControlCard({ onValidated }: CatalogueAgentControl
         return rawUrl;
       }
     }
-    const base = resolveAiBaseUrl();
-    return `${base.replace(/\/+$/, '')}/api/lms-content-view/${contentId || ''}`;
+    // The viewer needs a signed address; this page asks for one with the caller's login.
+    return `/content-view/${contentId || ''}`;
   }, []);
 
   // Stage 4: Classroom Resources & Assessment

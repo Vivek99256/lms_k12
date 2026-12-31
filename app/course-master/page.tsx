@@ -1,6 +1,7 @@
 'use client';
 //add semi
 import { useEffect, useMemo, useRef, useState } from 'react';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useRegisterPageAiContext } from '@/contexts/PageAiContext';
 import { isStudentSession } from '@/app/pal/data/pal-lookups';
@@ -751,6 +752,16 @@ export default function CourseMasterPage() {
               <h1 className=" text-[28px] font-semibold tracking-[-0.03em] text-[#172554] sm:text-[34px]">
                 Learning management
               </h1>
+              {isStaff ? (
+                <Link href="/course-master/practical-review" className="text-sm text-primary underline-offset-4 hover:underline">
+                  Review practical activities
+                </Link>
+              ) : null}
+              {isStaff ? (
+                <Link href="/course-master/marking-queue" className="text-sm text-primary underline-offset-4 hover:underline">
+                  Mark written answers
+                </Link>
+              ) : null}
             </div>
 
             {hasSharedLibrary && (

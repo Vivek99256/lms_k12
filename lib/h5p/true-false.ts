@@ -128,6 +128,31 @@ export function drawTrueFalsePaper(
 // Feedback
 // ---------------------------------------------------------------------------
 
+const OPTION_WORDS = {
+  true: ['true', 't', 'yes', 'y', 'correct', 'right', '1'],
+  false: ['false', 'f', 'no', 'n', 'incorrect', 'wrong', '0'],
+};
+
+/**
+ * The stored option a True or False press means, read from the option's own text, so no answer key is involved.
+ * Empty when the options are not those words, or carry no id.
+ */
+export function trueFalseChoiceIds(
+  options: ReadonlyArray<{ text?: string | null; source_option_id?: number | null }> | null | undefined,
+  said: boolean
+): number[] {
+  const words = OPTION_WORDS[said ? 'true' : 'false'];
+  const match = (options ?? []).find((option) =>
+    words.includes(
+      String(option.text ?? '')
+        .replace(/<[^>]*>/g, ' ')
+        .toLowerCase()
+        .replace(/[^a-z0-9]/g, '')
+    )
+  );
+  return match?.source_option_id ? [match.source_option_id] : [];
+}
+
 /** Whether an answer is right. A null answer is unanswered, not wrong. */
 export function isCorrectAnswer(question: TrueFalseQuestion, given: TrueFalseAnswer): boolean {
   if (given === null || given === undefined) return false;

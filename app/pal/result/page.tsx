@@ -279,6 +279,8 @@ function StatCard({
 function ReviewCard({ question, index }: { question: PalResultQuestion; index: number }) {
   const attempted = question.rightWrong === 'right' || question.rightWrong === 'wrong';
   const isRight = question.rightWrong === 'right';
+  // Written and other answers the system cannot check wait for a teacher; they are not counted as wrong.
+  const isPending = question.rightWrong === 'pending_review';
 
   return (
     <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
@@ -294,7 +296,11 @@ function ReviewCard({ question, index }: { question: PalResultQuestion; index: n
             />
           </div>
           <div className="mt-2">
-            {!attempted ? (
+            {isPending ? (
+              <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2.5 py-0.5 text-[11px] font-semibold text-amber-800">
+                Awaiting teacher review
+              </span>
+            ) : !attempted ? (
               <span className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2.5 py-0.5 text-[11px] font-semibold text-slate-500">
                 Not attempted
               </span>

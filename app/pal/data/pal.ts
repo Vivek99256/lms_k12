@@ -890,27 +890,9 @@ export async function fetchPalQuiz(
   const answerArr = toRecord(payload.answer_arr);
   const qp = toRecord(payload.questionpaper_data);
 
-  const questions: PalQuestion[] = toArray(payload.question_arr).map((entry, entryIndex) => {
+  const questions: PalQuestion[] = toArray(payload.question_arr).map((entry) => {
     const record = toRecord(entry);
     const questionId = readString(record.question_id);
-    // TEMP DIAGNOSTIC -- pinpointing why some /lms/pal/create rows still
-    // resolve to "no form is recorded" after question_type_raw was wired
-    // through. Logs the RAW row exactly as the API sent it, before this
-    // function reshapes anything. Remove once resolved.
-    if (typeof window !== 'undefined') {
-      // eslint-disable-next-line no-console
-      console.debug(`[PAL DEBUG] raw question_arr[${entryIndex}] (on-screen #${entryIndex + 1})`, {
-        question_id: record.question_id,
-        question_type_code: record.question_type_code,
-        question_type_raw: record.question_type_raw,
-        question_type: record.question_type,
-        question_type_id: record.question_type_id,
-        question_type_catalog_id: record.question_type_catalog_id,
-        h5p_type: record.h5p_type,
-        all_keys: Object.keys(record),
-        full_record: record,
-      });
-    }
     const options = toArray(answerArr[questionId]).map((opt) => {
       const option = toRecord(opt);
       return {
@@ -939,6 +921,7 @@ export async function fetchPalQuiz(
       assertion: readString(record.assertion) || null,
       reason: readString(record.reason) || null,
       pairs: readPairs(record.pairs),
+      input: (record.input as PalExamQuestion['input']) ?? null,
       standardId: readId(record.standard_id),
       subjectId: readId(record.subject_id),
       chapterId: readId(record.chapter_id),
@@ -1025,6 +1008,7 @@ export async function submitPalQuiz(
       JSON.stringify({
         correct: verdict.correct ? 1 : 0,
         response: verdict.response,
+        answers: verdict.answers,
         score: verdict.score,
         max_score: verdict.maxScore,
       })

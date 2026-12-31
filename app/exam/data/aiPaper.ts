@@ -88,6 +88,7 @@ export interface AiQuestion {
   points: number;
   questionTypeId: string;
   chapterId: string;
+  outcomeCode?: string;
 }
 
 /** {id, name, percentage} — matches the Laravel distribution shape. */
@@ -249,6 +250,7 @@ function mapQuestion(entry: unknown): AiQuestion {
     points: readNumber(r.points) || 1,
     questionTypeId: readString(r.question_type_id),
     chapterId: readString(r.chapter_id),
+    outcomeCode: readString(r.g_lo_code),
   };
 }
 
@@ -318,6 +320,14 @@ export async function fetchScopeBuckets(
   });
 
   return { dokQuestions, bloomIds, allById };
+}
+
+/** Every live question in scope, with no level filter: the pool a blueprint is drawn from. */
+export async function fetchQuestionPool(
+  scope: { subjectId: string; chapterIds: string[] },
+  signal?: AbortSignal
+): Promise<AiQuestion[]> {
+  return fetchQuestions(requireSession(), { ...scope, questionTypeIds: [] }, {}, signal);
 }
 
 // ---------------------------------------------------------------------------
@@ -412,9 +422,17 @@ function selectQuestions(buckets: ScopeBuckets, config: GenerateConfig): AiQuest
     }
   }
 
-  // Upward fallback: fill any shortfall from the remaining pool (matches Laravel).
+  // Fill any shortfall (rounding, or a level that ran out) from the DOK levels that were asked for
+  // before anything else; the shortfall itself is reported by computeAvailability.
   if (selected.length < total) {
-    for (const q of shuffle([...buckets.allById.values()].filter((x) => !used.has(x.id)))) {
+    const asked = new Set(
+      config.dokDistribution
+        .filter((d) => d.percentage > 0)
+        .flatMap((d) => (buckets.dokQuestions.get(d.id) ?? []).map((q) => q.id))
+    );
+    const rest = shuffle([...buckets.allById.values()].filter((x) => !used.has(x.id)));
+    rest.sort((a, b) => Number(asked.has(b.id)) - Number(asked.has(a.id)));
+    for (const q of rest) {
       if (selected.length >= total) break;
       take(q);
     }

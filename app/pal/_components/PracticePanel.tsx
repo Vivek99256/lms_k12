@@ -368,6 +368,7 @@ function PracticeQuestionRow({
           {playable ? (
             <div className="mt-2">
               <QuestionPlayer
+                instantFeedback={false}
                 question={toPlayerQuestion(question, {
                   standardId: scope.standardId,
                   subjectId: scope.subjectId,
