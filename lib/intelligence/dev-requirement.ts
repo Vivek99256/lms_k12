@@ -38,13 +38,21 @@ export function requirementBody(m: TargetModule, text: string, source?: TargetMo
   return (head + text.trim()).slice(0, BODY_LIMIT);
 }
 
-const norm = (v: string) => v.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+const norm = (v: string) => v.toLowerCase().replace(/[^a-z0-9\u0a80-\u0aff]+/g, ' ').trim();
 
-/** Other modules the text names (whole-phrase match on the sidebar label, 4+ characters), excluding the ones already chosen. */
+/**
+ * Other modules the text names as something to reuse from, excluding the ones already chosen. A bare word is not enough:
+ * "Student name" or "Fee details" are fields, so the name must follow "from / like / same as / reuse / copy" or be followed
+ * by "module / screen / page / mathi / jevu" (also in Gujarati).
+ */
 export function mentionedModules<T extends TargetModule>(text: string, all: T[], ...chosen: Array<TargetModule | null | undefined>): T[] {
   const hay = ` ${norm(text)} `;
   const skip = new Set(chosen.filter(Boolean).map((c) => (c as TargetModule).module));
-  return all.filter((m) => !skip.has(m.module) && norm(m.label).length >= 4 && hay.includes(` ${norm(m.label)} `));
+  return all.filter((m) => {
+    const name = norm(m.label);
+    if (skip.has(m.module) || name.length < 4) return false;
+    return new RegExp(` (from|like|same as|reuse|copy) (the )?${name} | ${name} (module|screen|page|mathi|jevu|jevi|jevo|માંથી|જેવું|જેવી|જેવો) `).test(hay);
+  });
 }
 
 export function requirementTitle(m: TargetModule, text: string, source?: TargetModule | null): string {

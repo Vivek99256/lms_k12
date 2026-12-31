@@ -95,8 +95,16 @@ export default function NotificationBell() {
   useEffect(() => {
     setSeen(readSeen());
     load();
-    const timer = window.setInterval(load, POLL_MS);
-    return () => window.clearInterval(timer);
+    // A hidden tab does not poll: many open tabs would otherwise queue up on a busy server and starve the page in use.
+    const poll = () => {
+      if (!document.hidden) load();
+    };
+    const timer = window.setInterval(poll, POLL_MS);
+    document.addEventListener('visibilitychange', poll);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', poll);
+    };
   }, [load]);
 
   useEffect(() => {

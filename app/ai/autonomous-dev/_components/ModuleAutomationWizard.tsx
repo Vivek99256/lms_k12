@@ -27,6 +27,7 @@ import { SectionCard } from '../../_components/console-ui';
 import { AutomationManageActions } from './AutomationManageActions';
 import { ScheduleSelect } from './AutomationSchedule';
 import { BackgroundJobMonitorCard } from './BackgroundJobMonitorCard';
+import { ModuleAgentsHealth } from '../../system/_components/simple/ModuleAgentsHealth';
 import { type AutomationSuggestion, createActivateAndRun, isAutomationSuggestion, runExistingRequirement } from '@/lib/intelligence/auto-create-automation';
 import { AdvicePanel, ExistingAgentsPanel } from './ModuleUnderstanding';
 import { useAutomationModules } from './useAutomationModules';
@@ -116,6 +117,24 @@ export function AutoProgress({ steps, failed }: { steps: string[]; failed?: bool
 
 const EXAMPLE = 'Analyze this module’s existing manual workflow and implement the same functionality through sequential automation agents. The agents must read and process the actual module data and produce the same expected outputs as the manual workflow.';
 const STARTED_KEY = 'modauto:started';
+/** Ready sentences a first-time user can press instead of facing an empty box. */
+const TRY_THESE = ['Show students absent 3 days in a row', 'List fees that are overdue', 'Show books not returned after the due date'];
+
+/** For someone seeing this screen for the first time: what it is for, what to do, and what happens next. */
+export function NewHereGuide() {
+  return (
+    <details open className="rounded-lg border border-border bg-muted/30 p-3 text-xs" aria-label="How to use this screen">
+      <summary className="cursor-pointer text-sm font-semibold text-foreground">New here? How this works</summary>
+      <p className="mt-2 text-muted-foreground">Use this for work you check again and again by hand, such as finding absent students or overdue fees. The system then does that checking for you.</p>
+      <ol className="mt-2 list-decimal space-y-1 pl-5 text-foreground">
+        <li>Choose the module where you do that work today.</li>
+        <li>Write what you want to find or do, in one plain sentence.</li>
+        <li>Choose how often it should repeat, then press <b>Create &amp; run automatically</b>.</li>
+      </ol>
+      <p className="mt-2 text-muted-foreground"><b className="text-foreground">What happens next:</b> the result appears on this page. If it would change your data, it stops and asks you first. You can pause or delete it later under History.</p>
+    </details>
+  );
+}
 function startedIds(): Record<string, string> {
   try {
     const v = JSON.parse(window.localStorage.getItem(STARTED_KEY) ?? '{}');
@@ -258,6 +277,7 @@ export function ModuleAutomationWizard({ preselect, menu, cards }: { preselect?:
     <div className="space-y-4">
     <SectionCard title="Create automation for a module" description="Pick a module, describe the manual work in your own words, and press one button. We build the agents, test them safely and run them on your data. Anything that would change your data waits for your approval first.">
       <div className="space-y-4">
+        <NewHereGuide />
         <SimpleSteps module={!!module || !!completedNotice} ready={!!completedNotice || (!!module && instruction.trim().length >= 10)} running={busy === 'auto'} finished={!!completedNotice || started === 'completed' || proposal?.status === 'active'} />
         <div className="grid gap-3 md:grid-cols-[16rem_1fr]">
           <label className="text-xs font-medium text-foreground">
@@ -276,6 +296,10 @@ export function ModuleAutomationWizard({ preselect, menu, cards }: { preselect?:
             <textarea value={instruction} onChange={(e) => setInstruction(e.target.value)} rows={3} maxLength={2000} placeholder={EXAMPLE} className="mt-1 w-full rounded border border-border bg-background p-2 text-sm font-normal" />
             <span className="mt-1 block text-xs font-normal text-muted-foreground">Example: “Show students absent 3 days in a row”. Write at least 10 characters.</span>
             <button type="button" className="mt-1 text-xs font-normal underline" onClick={() => setInstruction(EXAMPLE)}>Not sure? Use the standard instruction</button>
+            <span className="mt-1.5 flex flex-wrap items-center gap-1.5 font-normal text-muted-foreground">
+              Or try:
+              {TRY_THESE.map((t) => <button key={t} type="button" className="rounded-full border border-border bg-background px-2 py-0.5 text-xs text-foreground hover:bg-muted" onClick={() => setInstruction(t)}>{t}</button>)}
+            </span>
           </label>
         </div>
 
@@ -290,6 +314,8 @@ export function ModuleAutomationWizard({ preselect, menu, cards }: { preselect?:
         <div className="space-y-2 rounded-lg border border-primary/30 bg-primary/5 p-3">
           <p className="text-xs font-medium text-foreground">Step 3 · Create &amp; run</p>
           <ScheduleSelect value={scheduleMinutes} onChange={setScheduleMinutes} disabled={busy !== null} />
+          {!scheduleMinutes && <p className="text-xs text-amber-800">It will run once now and not again. Pick a time above if it should keep running.</p>}
+          {(!module || instruction.trim().length < 10) && <p className="text-xs text-muted-foreground">To turn the button on: {!module ? 'choose a module in step 1' : 'write at least 10 characters in step 2'}.</p>}
           <div className="flex flex-wrap items-center gap-3">
             <button
               type="button"
@@ -375,7 +401,7 @@ export function ModuleAutomationWizard({ preselect, menu, cards }: { preselect?:
           <div role="status" className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-emerald-500/40 bg-emerald-500/10 p-3 text-sm text-emerald-900">
             <p className="flex items-center gap-2 font-medium">
               <CheckCircle2 className="size-4 shrink-0 text-emerald-600" aria-hidden />
-              <span><b>{completedNotice.id}</b> ({completedNotice.label}) completed successfully! Agents are registered, active, and ran cleanly. Its result is below, and it now lives in that module&apos;s AI Stack → Automations.</span>
+              <span><b>{completedNotice.id}</b> ({completedNotice.label}) is created and has run once. What happened is shown below.</span>
             </p>
             <button type="button" className="rounded border border-emerald-600/30 bg-white px-2.5 py-1 text-xs font-medium text-emerald-900 hover:bg-emerald-50" onClick={() => setCompletedNotice(null)}>Dismiss</button>
           </div>
@@ -406,8 +432,7 @@ export function ModuleAutomationWizard({ preselect, menu, cards }: { preselect?:
         {result && (
           <section aria-label="Result of your requirement" className="space-y-2 rounded-lg border border-primary/40 bg-primary/5 p-3 text-sm">
             <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Your requirement · {result.label}</p>
-            <p className="text-foreground">{result.instruction}</p>
-            <p className="text-xs text-muted-foreground">Output of {result.id}. It is also under {result.label} → AI Stack → Automations.</p>
+            <p className="text-xs text-muted-foreground">Automation {result.id}. You can switch it off or delete it under History below.</p>
             <GeneratedAutomationDashboard module={result.module} />
           </section>
         )}
@@ -456,8 +481,9 @@ export function ModuleAutomationWizard({ preselect, menu, cards }: { preselect?:
         })()}
       </div>
     </SectionCard>
-    {/* Remounts when a requirement typed above turns into a watcher, so it appears without a reload. */}
-    <BackgroundJobMonitorCard key={`${proposal?.id ?? ''}-${proposal?.status ?? ''}`} />
+    {/* Not shown twice: a watcher just created is already in the result above. Remounts so a new one appears without a reload. */}
+    {result?.module !== 'system_health' && <BackgroundJobMonitorCard key={`${proposal?.id ?? ''}-${proposal?.status ?? ''}`} />}
+    {cards && <ModuleAgentsHealth cards={cards} menu={menu} />}
     </div>
   );
 }

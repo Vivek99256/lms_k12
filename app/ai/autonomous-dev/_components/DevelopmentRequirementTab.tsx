@@ -72,6 +72,7 @@ export function DevelopmentRequirementTab({ menu, cards, preselect }: { menu?: M
   const [sourceKey, setSourceKey] = useState('');
   const [confirming, setConfirming] = useState<{ sourceKey: string } | null>(null);
   const [justPushed, setJustPushed] = useState(false);
+  const [showHistory, setShowHistory] = useState(false);
   const [completedNotice, setCompletedNotice] = useState<{ reference: string; label: string } | null>(null);
 
   const selected = modules.find((m) => m.module === moduleKey) ?? modules.find((m) => preselect && m.label === preselect && !moduleKey) ?? null;
@@ -89,6 +90,11 @@ export function DevelopmentRequirementTab({ menu, cards, preselect }: { menu?: M
       const mg = await api.migrations(ctx, id).catch(() => null);
       setMig(mg); setMigPicked((mg?.migrations ?? []).filter((m) => !m.blocked).map((m) => m.path));
       setGit(await api.publishPreview(ctx, id).catch(() => null));
+    } else if (['executing', 'awaiting_approval', 'blocked'].includes(p.phase)) {
+      // Show the code as soon as some is written, without waiting for the tests.
+      setLive(await api.liveChanges(ctx, id).catch(() => null)); setPicked([]);
+    } else {
+      setLive(null);
     }
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -194,7 +200,7 @@ export function DevelopmentRequirementTab({ menu, cards, preselect }: { menu?: M
           <div className="grid gap-3 md:grid-cols-[16rem_1fr]">
             <label className="text-xs font-medium text-foreground">
               1 · Module
-              <select value={selected?.module ?? ''} onChange={(e) => setModuleKey(e.target.value)} disabled={!!reqId && !isFinished(progress?.phase ?? 'draft')} className="mt-1 h-9 w-full rounded border border-border bg-background px-2 text-sm">
+              <select value={selected?.module ?? ''} onChange={(e) => setModuleKey(e.target.value)} className="mt-1 h-9 w-full rounded border border-border bg-background px-2 text-sm">
                 <option value="">Choose a module…</option>
                 {[...new Set(modules.map((m) => m.group ?? ''))].map((g) => {
                   const opts = modules.filter((m) => (m.group ?? '') === g).map((m) => <option key={m.module} value={m.module}>{m.label}</option>);
@@ -202,7 +208,7 @@ export function DevelopmentRequirementTab({ menu, cards, preselect }: { menu?: M
                 })}
               </select>
               <span className="mt-3 block">Source module <span className="font-normal text-muted-foreground">(optional)</span></span>
-              <select value={sourceKey} onChange={(e) => setSourceKey(e.target.value)} disabled={!!reqId && !isFinished(progress?.phase ?? 'draft')} className="mt-1 h-9 w-full rounded border border-border bg-background px-2 text-sm">
+              <select value={sourceKey} onChange={(e) => setSourceKey(e.target.value)} className="mt-1 h-9 w-full rounded border border-border bg-background px-2 text-sm">
                 <option value="">None: change only the module</option>
                 {[...new Set(modules.map((m) => m.group ?? ''))].map((g) => {
                   const opts = modules.filter((m) => (m.group ?? '') === g && m.module !== selected?.module).map((m) => <option key={m.module} value={m.module}>{m.label}</option>);
@@ -249,17 +255,23 @@ export function DevelopmentRequirementTab({ menu, cards, preselect }: { menu?: M
           <div role="status" className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-emerald-500/40 bg-emerald-500/10 p-3 text-sm text-emerald-900">
             <p className="flex items-center gap-2 font-medium">
               <CheckCircle2 className="size-4 shrink-0 text-emerald-600" aria-hidden />
-              <span><b>{completedNotice.reference}</b> ({completedNotice.label}) completed successfully! All changes are tested, applied, and pushed to git. You can view it anytime from Recent requirements.</span>
+              <span><b>{completedNotice.reference}</b> ({completedNotice.label}) completed successfully! All changes are tested, applied, and pushed to git. You can view it anytime from History.</span>
             </p>
             <button type="button" className={btn} onClick={() => setCompletedNotice(null)}>Dismiss</button>
           </div>
         )}
 
-        {recent.length > 0 && (() => {
+        {recent.length > 0 && (
+          <button type="button" className={btn} aria-expanded={showHistory} onClick={() => setShowHistory((v) => !v)}>
+            {showHistory ? 'Hide history' : `History (${recent.length})`}
+          </button>
+        )}
+
+        {showHistory && recent.length > 0 && (() => {
           const pushedIds = liveIds();
           return (
-            <section aria-label="Recent requirements" className="space-y-2 rounded-lg border border-border p-3 text-sm">
-              <p className="font-medium text-foreground">Recent requirements</p>
+            <section aria-label="Requirement history" className="space-y-2 rounded-lg border border-border p-3 text-sm">
+              <p className="font-medium text-foreground">History</p>
               <ul className="space-y-1.5">
                 {recent.map((r) => {
                   const status = String(r.status ?? '');
@@ -273,7 +285,7 @@ export function DevelopmentRequirementTab({ menu, cards, preselect }: { menu?: M
                       <span className={`rounded px-1.5 py-0.5 font-medium ${isCompleted ? 'bg-emerald-500/20 text-emerald-800' : 'bg-muted'}`}>
                         {isPushed ? 'completed & pushed' : status}
                       </span>
-                      <button type="button" className={btn} disabled={!!busy} onClick={() => reopen(r)}>
+                      <button type="button" className={btn} disabled={!!busy} onClick={() => { setShowHistory(false); reopen(r); }}>
                         {r.id === reqId ? 'Refresh' : (isCompleted ? 'View' : 'Open')}
                       </button>
                     </li>
@@ -329,7 +341,11 @@ export function DevelopmentRequirementTab({ menu, cards, preselect }: { menu?: M
               <div key={a.id} className="rounded border border-amber-500/40 bg-amber-500/5 p-3 text-xs">
                 <p className="text-foreground"><b>{a.kind.replace('_', ' ')}:</b> {a.summary}</p>
                 <div className="mt-2 flex gap-2">
-                  <button type="button" className={primary} disabled={!!busy} onClick={() => run('approve', () => api.decideApproval(ctx, a.id, 'approve'))}>Approve</button>
+                  <button type="button" className={primary} disabled={!!busy} onClick={() => run('approve', async () => {
+                    await api.decideApproval(ctx, a.id, 'approve');
+                    // The last decision is what the run was waiting for, so carry on without a second click.
+                    if (progress.pending_approvals.length === 1) await api.advanceRequirement(ctx, reqId);
+                  })}>{progress.pending_approvals.length === 1 ? 'Approve and continue' : 'Approve'}</button>
                   <button type="button" className={btn} disabled={!!busy} onClick={() => run('reject', () => api.decideApproval(ctx, a.id, 'reject'))}>Reject</button>
                 </div>
               </div>
@@ -391,6 +407,13 @@ export function DevelopmentRequirementTab({ menu, cards, preselect }: { menu?: M
                     Run the selected migration on the database
                   </button>
                 )}
+              </div>
+            )}
+            {progress.phase !== 'done' && live?.preview && live.files.length > 0 && (
+              <div className="space-y-2 rounded border border-border p-3 text-sm">
+                <p className="font-medium text-foreground">Code written so far</p>
+                <p className="text-xs text-muted-foreground">The tests have not passed yet, so nothing can be applied. The code may still change.</p>
+                <ChangeReview preview files={live.files} picked={[]} locked={false} onToggle={() => {}} />
               </div>
             )}
             {progress.phase === 'done' && live && (
